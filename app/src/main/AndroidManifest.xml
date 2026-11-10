@@ -48,6 +48,19 @@
             android:name=".data.sync.ReleaseActionReceiver"
             android:exported="false" />
 
+        <!-- The one widget: what is up next, with a prefetched poster. -->
+        <receiver
+            android:name=".widget.UpNextWidgetReceiver"
+            android:label="@string/app_widget_up_next"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/up_next_widget_info" />
+        </receiver>
+
         <!-- Backup export writes to cacheDir and hands the share sheet one read-only URI. -->
         <provider
             android:name="androidx.core.content.FileProvider"

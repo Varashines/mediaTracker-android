@@ -28,6 +28,7 @@ import com.vara.mediatracker.ui.common.LibraryViewModel
 import com.vara.mediatracker.ui.m3e.M3ERoughScreen
 import com.vara.mediatracker.ui.m3e.M3ESpacing
 import com.vara.mediatracker.ui.theme.AppMotion as motion
+import com.vara.mediatracker.widget.UpNextWidgetUpdater
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -86,6 +87,15 @@ class MainActivity : ComponentActivity() {
         SyncScheduler.enrichOnForeground(this)
         // Badges expire on a timer, so refresh them when the app opens.
         SyncScheduler.refreshBadgesOnForeground(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // The launcher is not watching while the app is foregrounded. Refresh the widget here
+        // rather than on every DB change, so a binge does not write the widget once per episode.
+        container.appScope.launch {
+            UpNextWidgetUpdater.update(applicationContext)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

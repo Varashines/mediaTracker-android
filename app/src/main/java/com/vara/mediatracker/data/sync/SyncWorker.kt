@@ -10,6 +10,7 @@ import com.vara.mediatracker.data.badge.SmartBadge
 import com.vara.mediatracker.data.model.MediaIds
 import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.util.withPerformanceHint
+import com.vara.mediatracker.widget.UpNextWidgetUpdater
 
 /**
  * Expected duration of one sync pass, for the performance hint. A diff against the cloud is usually
@@ -75,6 +76,9 @@ class SyncWorker(
         // Fresh data means a different upcoming set; re-plan so new releases are scheduled and
         // ones watched or removed in this pass stop reminding.
         NotificationScheduler.syncAll(applicationContext, ReleaseReminderPlanner.plan(container))
+
+        // New rows can change what is up next; the widget should not wait for the next app pause.
+        UpNextWidgetUpdater.update(applicationContext)
 
         return Result.success(workDataOf(KEY_ITEMS to count, KEY_SKIPPED to false))
     }

@@ -6,6 +6,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.util.withPerformanceHint
+import com.vara.mediatracker.widget.UpNextWidgetUpdater
 
 /**
  * Expected duration of a badge pass, for the performance hint. It is a walk over the library with no
@@ -36,6 +37,8 @@ class BadgeUpdateWorker(
             val count = withPerformanceHint(applicationContext, BADGE_TARGET_MILLIS) {
                 BadgeComputer.recompute(container.database)
             }
+            // Badges change which title is "up next"; keep the widget's snapshot in step.
+            UpNextWidgetUpdater.update(applicationContext)
             Result.success(workDataOf(KEY_BADGED to count))
         } catch (e: Exception) {
             // A badge pass over the whole library should not be retried aggressively;

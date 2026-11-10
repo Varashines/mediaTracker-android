@@ -136,6 +136,10 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
 
+    // Glance widgets
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.preview)
+
     // Coil Images
     implementation(libs.coil.compose)
     // Coil 3 keeps the network layer out of the core artifact; without this nothing loads.
