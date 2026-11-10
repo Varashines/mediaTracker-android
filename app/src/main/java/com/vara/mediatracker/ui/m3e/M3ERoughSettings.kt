@@ -70,7 +70,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -680,103 +679,89 @@ fun M3ERoughSettings(
     }
 
     if (maintenanceShown) {
-        ModalBottomSheet(onDismissRequest = { maintenanceShown = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = M3ESpacing.page)
-                    .padding(bottom = M3ESpacing.sectionGap)
-            ) {
-                Text("Maintenance", style = M3EType.sectionTitle(), color = M3EColor.text())
-                Spacer(Modifier.height(M3ESpacing.tightGap))
-                Text(
-                    "For when something looks wrong, not for every day.",
-                    style = M3EType.rowSupporting(),
-                    color = M3EColor.textMuted()
-                )
-                Spacer(Modifier.height(M3ESpacing.cardGap))
-                SettingsRow(
-                    icon = Icons.Outlined.Refresh,
-                    title = "Refresh episodes",
-                    subtitle = "Fetch episode data again",
-                    onClick = {
-                        haptics.tap()
-                        maintenanceShown = false
-                        SyncScheduler.enrichEpisodesNow(context, forceAll = true)
-                        AppToast.show("Refreshing episodes…")
-                    }
-                )
-                SettingsDivider()
-                // The watermark makes a sync cheap and also makes a bad pull permanent: once it
-                // covers every table, "nothing newer" means a wrong local state is never corrected.
-                SettingsRow(
-                    icon = Icons.Outlined.Sync,
-                    title = "Resync from cloud",
-                    subtitle = "Pull everything, ignoring what it already has",
-                    onClick = {
-                        haptics.tap()
-                        maintenanceShown = false
-                        AppToast.show("Pulling everything from the cloud…")
-                        resync()
-                    }
-                )
-                SettingsDivider()
-                SettingsRow(
-                    icon = Icons.Outlined.Public,
-                    title = "Discovery region",
-                    subtitle = if (providerRegion.isBlank()) {
-                        "Auto — follow this device"
-                    } else {
-                        regionDisplayName(providerRegion)
-                    },
-                    onClick = {
-                        haptics.tap()
-                        maintenanceShown = false
-                        regionPickerShown = true
-                    }
-                )
-            }
+        M3ESheet(onDismiss = { maintenanceShown = false }) {
+            Text("Maintenance", style = M3EType.sectionTitle(), color = M3EColor.text())
+            Spacer(Modifier.height(M3ESpacing.tightGap))
+            Text(
+                "For when something looks wrong, not for every day.",
+                style = M3EType.rowSupporting(),
+                color = M3EColor.textMuted()
+            )
+            Spacer(Modifier.height(M3ESpacing.cardGap))
+            SettingsRow(
+                icon = Icons.Outlined.Refresh,
+                title = "Refresh episodes",
+                subtitle = "Fetch episode data again",
+                onClick = {
+                    haptics.tap()
+                    maintenanceShown = false
+                    SyncScheduler.enrichEpisodesNow(context, forceAll = true)
+                    AppToast.show("Refreshing episodes…")
+                }
+            )
+            SettingsDivider()
+            // The watermark makes a sync cheap and also makes a bad pull permanent: once it
+            // covers every table, "nothing newer" means a wrong local state is never corrected.
+            SettingsRow(
+                icon = Icons.Outlined.Sync,
+                title = "Resync from cloud",
+                subtitle = "Pull everything, ignoring what it already has",
+                onClick = {
+                    haptics.tap()
+                    maintenanceShown = false
+                    AppToast.show("Pulling everything from the cloud…")
+                    resync()
+                }
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Outlined.Public,
+                title = "Discovery region",
+                subtitle = if (providerRegion.isBlank()) {
+                    "Auto — follow this device"
+                } else {
+                    regionDisplayName(providerRegion)
+                },
+                onClick = {
+                    haptics.tap()
+                    maintenanceShown = false
+                    regionPickerShown = true
+                }
+            )
         }
     }
 
     if (backupShown) {
-        ModalBottomSheet(onDismissRequest = { backupShown = false }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = M3ESpacing.page)
-                    .padding(bottom = M3ESpacing.sectionGap)
-            ) {
-                Text("Backup", style = M3EType.sectionTitle(), color = M3EColor.text())
-                Spacer(Modifier.height(M3ESpacing.tightGap))
-                Text(
-                    "A file on your own storage is the copy that survives an uninstall or a lost phone.",
-                    style = M3EType.rowSupporting(),
-                    color = M3EColor.textMuted()
-                )
-                Spacer(Modifier.height(M3ESpacing.cardGap))
-                SettingsRow(
-                    icon = Icons.Outlined.Save,
-                    title = "Export library",
-                    subtitle = "One JSON file you can keep anywhere",
-                    onClick = {
-                        haptics.tap()
-                        backupShown = false
-                        exportBackup()
-                    }
-                )
-                SettingsDivider()
-                SettingsRow(
-                    icon = Icons.Outlined.UploadFile,
-                    title = "Import backup",
-                    subtitle = "Restore from a file — replaces matching titles",
-                    onClick = {
-                        haptics.tap()
-                        backupShown = false
-                        backupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                    }
-                )
-            }
+        M3ESheet(onDismiss = { backupShown = false }) {
+            Text("Backup", style = M3EType.sectionTitle(), color = M3EColor.text())
+            Spacer(Modifier.height(M3ESpacing.tightGap))
+            Text(
+                "A file on your own storage is the copy that survives an uninstall or a lost phone.",
+                style = M3EType.rowSupporting(),
+                color = M3EColor.textMuted()
+            )
+            Spacer(Modifier.height(M3ESpacing.cardGap))
+            SettingsRow(
+                icon = Icons.Outlined.Save,
+                title = "Export library",
+                subtitle = "One JSON file you can keep anywhere",
+                onClick = {
+                    haptics.tap()
+                    backupShown = false
+                    exportBackup()
+                }
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Outlined.UploadFile,
+                title = "Import backup",
+                subtitle = "Restore from a file — replaces matching titles",
+                onClick = {
+                    haptics.tap()
+                    backupShown = false
+                    backupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                }
+            )
         }
     }
 

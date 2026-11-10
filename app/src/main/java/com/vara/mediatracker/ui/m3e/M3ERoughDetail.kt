@@ -74,7 +74,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -1335,13 +1334,7 @@ private fun ReminderSheet(
     val paused = override?.paused == true
     val snoozedUntil = override?.snoozedUntilMillis?.takeIf { it > nowMillis }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = M3ESpacing.page)
-                .padding(bottom = M3ESpacing.sectionGap)
-        ) {
+    M3ESheet(onDismiss = onDismiss) {
             Text("Reminders", style = M3EType.sectionTitle(), color = M3EColor.text())
             Spacer(Modifier.height(M3ESpacing.tightGap))
             Text(
@@ -1400,7 +1393,6 @@ private fun ReminderSheet(
                 Spacer(Modifier.height(M3ESpacing.tightGap))
                 TextButton(onClick = onReset) { Text("Remind me again") }
             }
-        }
     }
 }
 

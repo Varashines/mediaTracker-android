@@ -1,8 +1,11 @@
 package com.vara.mediatracker.ui.m3e
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -17,12 +20,13 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,10 +48,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.model.CollectionEntity
@@ -93,8 +99,7 @@ internal fun M3ERoughCollections(
     // Bumped after every write, because the DAO's read is a one-shot rather than a Flow.
     var revision by remember { mutableIntStateOf(0) }
     var creating by remember { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf<CollectionEntity?>(null) }
-    var deleting by remember { mutableStateOf<CollectionEntity?>(null) }
+    var editing by remember { mutableStateOf<CollectionEntity?>(null) }
     val collections by produceState(initialValue = emptyList<CollectionEntity>(), revision) {
         value = runCatching { container.database.collectionDao().getAllCollections() }.getOrDefault(emptyList())
     }
@@ -174,7 +179,10 @@ internal fun M3ERoughCollections(
                     name = collection.name,
                     count = titles.size,
                     covers = titles.take(3).map { it.posterUrl },
+                    icon = collectionEmoji(collection.systemImage),
+                    tint = collectionTint(titles),
                     isSmart = true,
+                    onMore = { editing = collection },
                     onClick = { onOpenList(collection.name, titles, ListSubtitle.None, ListLayout.Grid) }
                 )
             }
@@ -210,8 +218,10 @@ internal fun M3ERoughCollections(
                     name = collection.name,
                     count = titles.size,
                     covers = titles.take(3).map { it.posterUrl },
+                    icon = collectionEmoji(collection.systemImage),
+                    tint = collectionTint(titles),
                     isSmart = false,
-                    onMore = { renaming = collection },
+                    onMore = { editing = collection },
                     onClick = { onOpenList(collection.name, titles, ListSubtitle.None, ListLayout.Grid) }
                 )
             }
@@ -222,116 +232,193 @@ internal fun M3ERoughCollections(
         }
     }
 
-    if (creating || renaming != null || deleting != null) {
-        var draft by remember(creating, renaming, deleting) {
-            mutableStateOf(renaming?.name ?: "")
-        }
-        AlertDialog(
-            onDismissRequest = { creating = false; renaming = null; deleting = null },
-            title = {
-                Text(
-                    when {
-                        deleting != null -> "Delete \"${deleting!!.name}\"?"
-                        renaming != null -> "Rename collection"
-                        else -> "New collection"
-                    }
-                )
+    if (creating || editing != null) {
+        CollectionEditorSheet(
+            collection = editing,
+            onDismiss = {
+                creating = false
+                editing = null
             },
-            text = {
-                when {
-                    deleting != null -> Text(
-                        "It disappears here and on the other device. The titles stay in your library.",
-                        style = M3EType.rowSupporting()
+            onSave = { name, icon ->
+                val now = TrackingLogic.isoNow()
+                val dao = container.database.collectionDao()
+                val target = editing
+                scope.launch {
+                    val entity = target?.let { existing ->
+                        // Re-read before writing: the sheet was opened with a snapshot, and a
+                        // cloud pull may have changed the rules or pin state while it was up.
+                        (dao.getCollection(existing.id) ?: existing).copy(
+                            name = name,
+                            systemImage = icon,
+                            updatedAt = now
+                        )
+                    } ?: CollectionEntity(
+                        id = java.util.UUID.randomUUID().toString(),
+                        name = name,
+                        systemImage = icon,
+                        updatedAt = now
                     )
-                    else -> OutlinedTextField(
-                        value = draft,
-                        onValueChange = { draft = it },
-                        label = { Text("Name") },
-                        singleLine = true
-                    )
+                    dao.upsertCollection(entity)
+                    revision++
+                    runCatching { container.syncManager().pushCollections(listOf(entity)) }
+                    creating = false
+                    editing = null
                 }
             },
-            confirmButton = {
-                TextButton(
-                    enabled = deleting != null || draft.isNotBlank(),
-                    onClick = {
-                        val now = TrackingLogic.isoNow()
-                        val dao = container.database.collectionDao()
-                        val target = renaming
-                        val doomed = deleting
-                        when {
-                            doomed != null -> scope.launch {
-                                dao.softDelete(doomed.id, now)
-                                revision++
-                                // Push the tombstone immediately; the next sync would do it too, but
-                                // the collection should disappear from the other device now.
-                                runCatching {
-                                    container.syncManager().pushCollections(
-                                        listOf(doomed.copy(isDeleted = true, updatedAt = now))
-                                    )
-                                }
-                                val result = snackbar.showSnackbar(
-                                    message = "Deleted \"${doomed.name}\"",
-                                    actionLabel = "Undo",
-                                    duration = SnackbarDuration.Long
-                                )
-                                if (result == SnackbarResult.ActionPerformed) {
-                                    val restoredAt = TrackingLogic.isoNow()
-                                    dao.restore(doomed.id, restoredAt)
-                                    revision++
-                                    runCatching {
-                                        container.syncManager().pushCollections(
-                                            listOf(doomed.copy(isDeleted = false, updatedAt = restoredAt))
-                                        )
-                                    }
-                                    AppToast.show("Restored \"${doomed.name}\"")
-                                }
-                            }
-                            target != null -> scope.launch {
-                                dao.rename(target.id, draft.trim(), now)
-                                revision++
-                            }
-                            else -> scope.launch {
-                                dao.upsertCollection(
-                                    CollectionEntity(
-                                        id = java.util.UUID.randomUUID().toString(),
-                                        name = draft.trim(),
-                                        updatedAt = now
-                                    )
-                                )
-                                revision++
-                            }
-                        }
-                        creating = false
-                        renaming = null
-                        deleting = null
+            onDelete = { collection ->
+                val now = TrackingLogic.isoNow()
+                val dao = container.database.collectionDao()
+                scope.launch {
+                    dao.softDelete(collection.id, now)
+                    revision++
+                    // Push the tombstone immediately; the next sync would do it too, but the
+                    // collection should disappear from the other device now.
+                    runCatching {
+                        container.syncManager().pushCollections(
+                            listOf(collection.copy(isDeleted = true, updatedAt = now))
+                        )
                     }
-                ) {
-                    Text(if (deleting != null) "Delete" else "Save")
-                }
-            },
-            dismissButton = {
-                Row {
-                    if (renaming != null && deleting == null) {
-                        TextButton(
-                            onClick = {
-                                deleting = renaming
-                                renaming = null
-                                draft = ""
-                            }
-                        ) {
-                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                    creating = false
+                    editing = null
+                    val result = snackbar.showSnackbar(
+                        message = "Deleted \"${collection.name}\"",
+                        actionLabel = "Undo",
+                        duration = SnackbarDuration.Long
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        val restoredAt = TrackingLogic.isoNow()
+                        dao.restore(collection.id, restoredAt)
+                        revision++
+                        runCatching {
+                            container.syncManager().pushCollections(
+                                listOf(collection.copy(isDeleted = false, updatedAt = restoredAt))
+                            )
                         }
-                    }
-                    if (deleting == null) {
-                        TextButton(onClick = { creating = false; renaming = null; deleting = null }) {
-                            Text("Cancel")
-                        }
+                        AppToast.show("Restored \"${collection.name}\"")
                     }
                 }
             }
         )
     }
+}
+
+/**
+ * Name + glyph editor. Deliberately not a colour picker: the card tint is derived from the first
+ * title's palette, so a collection stays visually tied to what is inside it without another
+ * setting to keep in sync across the Mac and this device.
+ */
+@Composable
+private fun CollectionEditorSheet(
+    collection: CollectionEntity?,
+    onDismiss: () -> Unit,
+    onSave: (name: String, icon: String) -> Unit,
+    onDelete: (CollectionEntity) -> Unit
+) {
+    val baseChoices = remember {
+        listOf("📁", "🎬", "📺", "⭐️", "❤️", "📚", "🎵", "🎮", "🌙", "🔥", "💎", "🧠")
+    }
+    val choices = remember(collection) {
+        val existing = collection?.systemImage?.takeIf { it.isCollectionEmoji() }
+        if (existing != null && existing !in baseChoices) baseChoices + existing else baseChoices
+    }
+    var name by remember(collection) { mutableStateOf(collection?.name.orEmpty()) }
+    var icon by remember(collection) {
+        mutableStateOf(collection?.systemImage?.takeIf { it.isCollectionEmoji() } ?: "📁")
+    }
+
+    M3ESheet(
+        onDismiss = onDismiss,
+        footer = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (collection != null) {
+                    TextButton(onClick = { onDelete(collection) }) {
+                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+                Button(
+                    onClick = { onSave(name.trim(), icon) },
+                    enabled = name.isNotBlank()
+                ) {
+                    Text(if (collection == null) "Create" else "Save")
+                }
+            }
+        }
+    ) {
+        Text(
+            if (collection == null) "New collection" else "Edit collection",
+            style = M3EType.sectionTitle(),
+            color = M3EColor.text()
+        )
+        Spacer(Modifier.height(M3ESpacing.tightGap))
+        Text(
+            "A name and a glyph. The tint comes from the first title inside.",
+            style = M3EType.rowSupporting(),
+            color = M3EColor.textMuted()
+        )
+        Spacer(Modifier.height(M3ESpacing.cardGap))
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it },
+            label = { Text("Name") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(M3ESpacing.cardGap))
+        Text("Icon", style = M3EType.rowTitle(), color = M3EColor.text())
+        Spacer(Modifier.height(M3ESpacing.tightGap))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap),
+            verticalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
+        ) {
+            choices.forEach { choice ->
+                val selected = choice == icon
+                Surface(
+                    onClick = { icon = choice },
+                    shape = CircleShape,
+                    color = if (selected) {
+                        M3EColor.accent().copy(alpha = 0.18f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) M3EColor.accent() else MaterialTheme.colorScheme.outlineVariant
+                    )
+                ) {
+                    Box(
+                        modifier = Modifier.size(44.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(choice, fontSize = 22.sp)
+                    }
+                }
+            }
+        }
+        if (collection?.isSmart == true) {
+            Spacer(Modifier.height(M3ESpacing.cardGap))
+            Text(
+                "Smart collection — its rules are edited on the Mac.",
+                style = M3EType.rowSupporting(),
+                color = M3EColor.textMuted()
+            )
+        }
+    }
+}
+
+/** The stored glyph is an emoji on Android; SF Symbols from older Mac rows fall back to a folder. */
+private fun String.isCollectionEmoji(): Boolean = any { it.code > 0x2000 }
+
+private fun collectionEmoji(raw: String?): String =
+    raw?.takeIf { it.isCollectionEmoji() } ?: "📁"
+
+@Composable
+private fun collectionTint(titles: List<MediaItemEntity>): Color {
+    val hex = titles.firstOrNull()?.themeColorHex
+    return hex?.let {
+        runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull()
+    } ?: M3EColor.accent()
 }
 
 /**
@@ -345,6 +432,8 @@ private fun CollectionCard(
     name: String,
     count: Int,
     covers: List<String?>,
+    icon: String,
+    tint: Color,
     isSmart: Boolean,
     onMore: (() -> Unit)? = null,
     onClick: () -> Unit
@@ -373,13 +462,27 @@ private fun CollectionCard(
                 }
             }
             Spacer(Modifier.height(M3ESpacing.tightGap))
-            Text(
-                text = name,
-                style = M3EType.rowTitleStrong(),
-                color = M3EColor.text(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = CircleShape,
+                    color = tint.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = icon,
+                        fontSize = 15.sp,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = name,
+                    style = M3EType.rowTitleStrong(),
+                    color = M3EColor.text(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "$count ${if (count == 1) "title" else "titles"}",
