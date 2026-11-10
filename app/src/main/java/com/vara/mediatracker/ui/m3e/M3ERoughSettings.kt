@@ -54,6 +54,7 @@ import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
@@ -114,6 +115,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.vara.mediatracker.data.backup.LibraryBackupService
+import com.vara.mediatracker.data.backup.ParsedBackup
+import com.vara.mediatracker.data.export.WatchHistoryExportService
 import com.vara.mediatracker.ui.common.ManualSync
 import com.vara.mediatracker.data.sync.CloudSyncManager
 import com.vara.mediatracker.data.sync.DigestScheduler
@@ -131,6 +134,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.util.Locale
 
 /**
@@ -187,6 +191,10 @@ fun M3ERoughSettings(
     var lastSyncedAt by remember { mutableLongStateOf(SyncScheduler.lastSyncTimestamp(context)) }
     var lastSummary by remember { mutableStateOf<CloudSyncManager.SyncSummary?>(null) }
 
+    // The parsed file, held only while the confirmation dialog is open. Not saveable: the JSON is
+    // cheap to read again if the process dies, and restoring a dialog is worse than re-picking.
+    var pendingImport by remember { mutableStateOf<ParsedBackup?>(null) }
+
     // ── Discovery ────────────────────────────────────────────────────────────────────────────
     var providerRegion by rememberSaveable { mutableStateOf(prefs.providerRegion) }
     var regionPickerShown by rememberSaveable { mutableStateOf(false) }
@@ -239,21 +247,36 @@ fun M3ERoughSettings(
     }
 
     // Backup import is a document picker rather than an extension check: a backup restored on a
-    // new phone comes from wherever the user put it (Drive, email, a USB stick).
+    // new phone comes from wherever the user put it (Drive, email, a USB stick). Read first, then
+    // confirm: replacing a library is destructive and the counts are the only way to know what
+    // the file actually contains.
     val backupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val outcome = runCatching { LibraryBackupService.import(container, uri, context) }
+            val outcome = runCatching { LibraryBackupService.read(container, uri, context) }
             withContext(Dispatchers.Main) {
                 outcome.fold(
-                    onSuccess = { summary ->
-                        AppToast.show(
-                            "Restored ${summary.media} titles and ${summary.episodes} episodes"
-                        )
-                    },
+                    onSuccess = { pendingImport = it },
                     onFailure = { AppToast.show("Import failed: ${it.message ?: "bad file"}") }
+                )
+            }
+        }
+    }
+
+    // CSV is export-only and goes through SAF, so it never needs the FileProvider or storage
+    // permission. The spreadsheet is a view of the ledger, not another backup format.
+    val csvLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val outcome = runCatching { WatchHistoryExportService.write(container, context, uri) }
+            withContext(Dispatchers.Main) {
+                outcome.fold(
+                    onSuccess = { count -> AppToast.show("Exported $count watch events") },
+                    onFailure = { AppToast.show("CSV export failed: ${it.message ?: "unknown"}") }
                 )
             }
         }
@@ -583,6 +606,16 @@ fun M3ERoughSettings(
                             backupShown = true
                         }
                     )
+                    SettingsDivider()
+                    SettingsRow(
+                        icon = Icons.Outlined.TableChart,
+                        title = "Watch history CSV",
+                        subtitle = "One row per watch, for spreadsheets",
+                        onClick = {
+                            haptics.tap()
+                            csvLauncher.launch("mediatracker-watch-history-${LocalDate.now()}.csv")
+                        }
+                    )
                 }
             )
         }
@@ -745,6 +778,50 @@ fun M3ERoughSettings(
                 )
             }
         }
+    }
+
+    pendingImport?.let { parsed ->
+        val summary = parsed.summary
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            title = { Text("Restore backup?") },
+            text = {
+                Text(
+                    "This replaces matching titles with the file's copy. " +
+                        "${summary.media} titles, ${summary.episodes} episodes, " +
+                        "${summary.collections} collections and ${summary.events} history events.",
+                    style = M3EType.rowSupporting()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val backup = parsed.backup
+                        pendingImport = null
+                        scope.launch {
+                            val outcome = runCatching { LibraryBackupService.apply(container, backup) }
+                            withContext(Dispatchers.Main) {
+                                outcome.fold(
+                                    onSuccess = { restored ->
+                                        AppToast.show(
+                                            "Restored ${restored.media} titles, " +
+                                                "${restored.episodes} episodes, " +
+                                                "${restored.events} history events"
+                                        )
+                                    },
+                                    onFailure = {
+                                        AppToast.show("Import failed: ${it.message ?: "bad file"}")
+                                    }
+                                )
+                            }
+                        }
+                    }
+                ) { Text("Restore") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImport = null }) { Text("Cancel") }
+            }
+        )
     }
 
     timePicker?.let { which ->

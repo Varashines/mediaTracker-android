@@ -13,6 +13,14 @@ import com.vara.mediatracker.data.model.WatchCycleEntity
 import com.vara.mediatracker.data.model.WatchEventEntity
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * The Room schema version, in one place.
+ *
+ * Backup validation compares against this instead of a hand-copied literal, so a
+ * new migration cannot leave the importer accepting a schema it cannot read.
+ */
+const val MEDIA_TRACKER_DATABASE_VERSION = 16
+
 @Dao
 interface MediaDao {
     @Query("SELECT * FROM media_items WHERE isSoftDeleted = 0 ORDER BY lastInteractionDate DESC")
@@ -314,6 +322,10 @@ interface CollectionDao {
     /** Tombstone, not a delete: the Mac has to learn the collection is gone. */
     @Query("UPDATE collections SET isDeleted = 1, updatedAt = :now WHERE id = :id")
     suspend fun softDelete(id: String, now: String)
+
+    /** The undo side of [softDelete]; the row is still there, so nothing has to be rebuilt. */
+    @Query("UPDATE collections SET isDeleted = 0, updatedAt = :now WHERE id = :id")
+    suspend fun restore(id: String, now: String)
 }
 
 /** Watch history: the per-viewing cycles and the immutable events behind them. */
@@ -374,7 +386,7 @@ interface WatchHistoryDao {
         WatchCycleEntity::class,
         WatchEventEntity::class
     ],
-    version = 16,
+    version = MEDIA_TRACKER_DATABASE_VERSION,
     exportSchema = true
 )
 @TypeConverters(CollectionConverters::class)

@@ -403,6 +403,7 @@ fun M3ERoughScreen(
                 Overlay.Hub -> M3ERoughHub(
                     container = container,
                     core = core,
+                    snackbar = snackbar,
                     tab = hubTab,
                     onTabChange = { hubTab = it },
                     onOpen = { stack = stack + Overlay.Detail(it) },

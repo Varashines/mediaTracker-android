@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Recommend
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
@@ -99,6 +100,7 @@ import kotlinx.coroutines.launch
 internal fun M3ERoughHub(
     container: AppContainer,
     core: LibraryCore,
+    snackbar: SnackbarHostState,
     /** Held by the shell, because the control that changes it is in the nav bar. */
     tab: Int = 0,
     onTabChange: (Int) -> Unit = {},
@@ -152,6 +154,7 @@ internal fun M3ERoughHub(
                 else -> M3ERoughCollections(
                     container = container,
                     core = core,
+                    snackbar = snackbar,
                     onOpenList = onOpenList,
                     showHeader = false
                 )

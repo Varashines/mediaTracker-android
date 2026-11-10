@@ -27,6 +27,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,11 +49,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.model.CollectionEntity
 import com.vara.mediatracker.data.model.CollectionItemEntity
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.SmartRules
 import com.vara.mediatracker.di.AppContainer
+import com.vara.mediatracker.ui.common.AppToast
 import com.vara.mediatracker.ui.common.LibraryCore
 import com.vara.mediatracker.ui.theme.AppTextStyles
 import kotlinx.coroutines.launch
@@ -71,6 +76,7 @@ import kotlinx.coroutines.launch
 internal fun M3ERoughCollections(
     container: AppContainer,
     core: LibraryCore,
+    snackbar: SnackbarHostState,
     onOpenList: (String, List<MediaItemEntity>, ListSubtitle, ListLayout) -> Unit = { _, _, _, _ -> },
     /** False when embedded in the Hub, which supplies its own header. */
     showHeader: Boolean = true
@@ -249,13 +255,42 @@ internal fun M3ERoughCollections(
                 TextButton(
                     enabled = deleting != null || draft.isNotBlank(),
                     onClick = {
-                        val now = com.vara.mediatracker.data.TrackingLogic.isoNow()
+                        val now = TrackingLogic.isoNow()
                         val dao = container.database.collectionDao()
                         val target = renaming
                         val doomed = deleting
                         when {
-                            doomed != null -> scope.launch { dao.softDelete(doomed.id, now); revision++ }
-                            target != null -> scope.launch { dao.rename(target.id, draft.trim(), now); revision++ }
+                            doomed != null -> scope.launch {
+                                dao.softDelete(doomed.id, now)
+                                revision++
+                                // Push the tombstone immediately; the next sync would do it too, but
+                                // the collection should disappear from the other device now.
+                                runCatching {
+                                    container.syncManager().pushCollections(
+                                        listOf(doomed.copy(isDeleted = true, updatedAt = now))
+                                    )
+                                }
+                                val result = snackbar.showSnackbar(
+                                    message = "Deleted \"${doomed.name}\"",
+                                    actionLabel = "Undo",
+                                    duration = SnackbarDuration.Long
+                                )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    val restoredAt = TrackingLogic.isoNow()
+                                    dao.restore(doomed.id, restoredAt)
+                                    revision++
+                                    runCatching {
+                                        container.syncManager().pushCollections(
+                                            listOf(doomed.copy(isDeleted = false, updatedAt = restoredAt))
+                                        )
+                                    }
+                                    AppToast.show("Restored \"${doomed.name}\"")
+                                }
+                            }
+                            target != null -> scope.launch {
+                                dao.rename(target.id, draft.trim(), now)
+                                revision++
+                            }
                             else -> scope.launch {
                                 dao.upsertCollection(
                                     CollectionEntity(
@@ -276,9 +311,22 @@ internal fun M3ERoughCollections(
                 }
             },
             dismissButton = {
-                if (deleting == null) {
-                    TextButton(onClick = { creating = false; renaming = null; deleting = null }) {
-                        Text("Cancel")
+                Row {
+                    if (renaming != null && deleting == null) {
+                        TextButton(
+                            onClick = {
+                                deleting = renaming
+                                renaming = null
+                                draft = ""
+                            }
+                        ) {
+                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    if (deleting == null) {
+                        TextButton(onClick = { creating = false; renaming = null; deleting = null }) {
+                            Text("Cancel")
+                        }
                     }
                 }
             }
