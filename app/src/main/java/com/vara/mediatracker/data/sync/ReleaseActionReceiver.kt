@@ -5,14 +5,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.vara.mediatracker.MediaTrackerApp
-import com.vara.mediatracker.data.model.MediaIds
+import com.vara.mediatracker.data.TrackingLogic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * The buttons on a release reminder.
@@ -36,6 +33,7 @@ class ReleaseActionReceiver : BroadcastReceiver() {
                 when (action) {
                     ACTION_MARK_WATCHED -> markWatched(app, intent)
                     ACTION_SNOOZE -> snooze(app, intent)
+                    ACTION_SKIP -> skipRelease(app, intent)
                 }
             } finally {
                 withContext(Dispatchers.Main) {
@@ -55,39 +53,52 @@ class ReleaseActionReceiver : BroadcastReceiver() {
 
     private suspend fun markWatched(app: MediaTrackerApp, intent: Intent) {
         val mediaId = intent.getStringExtra(EXTRA_MEDIA_ID) ?: return
-        val container = app.container
-        val item = container.mediaDao.getMediaById(mediaId) ?: return
-        val now = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date())
-
-        if (item.type.contains("TV", ignoreCase = true)) {
-            // "Watched" on a show means the next episode, the same rule the detail screen uses.
-            val key = MediaIds.tvShowKey(item.id)
-            val next = container.mediaDao.getEpisodesListForShow(key)
-                .filter { it.seasonNumber > 0 && !it.isWatched }
-                .minWithOrNull(compareBy({ it.seasonNumber }, { it.episodeNumber }))
-            if (next != null) {
-                container.mediaDao.setEpisodeWatched(next.uniqueId, true, now)
-            }
-        } else {
-            container.mediaDao.upsertMedia(
-                item.copy(state = "Completed", lastStateChangeDate = now, lastInteractionDate = now)
-            )
-        }
-
-        // The reminder set is now stale: the thing it reminded about has been dealt with.
-        NotificationScheduler.syncAll(app, ReleaseReminderPlanner.plan(container))
+        // The same path as the detail screen: episode projection, ledger and cloud push. The old
+        // receiver wrote the episode/state directly and skipped all three.
+        TrackingLogic.markWatched(app.container, mediaId)
+        replan(app)
     }
 
     private suspend fun snooze(app: MediaTrackerApp, intent: Intent) {
+        val mediaId = intent.getStringExtra(EXTRA_MEDIA_ID) ?: return
         val title = intent.getStringExtra(ReleaseAlertWorker.KEY_TITLE) ?: return
         val subtitle = intent.getStringExtra(ReleaseAlertWorker.KEY_SUBTITLE).orEmpty()
-        NotificationScheduler.snooze(app, title, subtitle)
+        val releaseKey = intent.getStringExtra(EXTRA_RELEASE_KEY)
+
+        // The override suppresses the original trigger while the snooze is pending; the
+        // one-shot work is what actually re-posts the reminder after the release date has passed.
+        ReminderOverrides.snooze(app.container, mediaId, days = 1)
+        NotificationScheduler.snooze(
+            context = app,
+            title = title,
+            subtitle = subtitle,
+            mediaId = mediaId,
+            releaseKey = releaseKey,
+            days = 1
+        )
+        replan(app)
+    }
+
+    private suspend fun skipRelease(app: MediaTrackerApp, intent: Intent) {
+        val mediaId = intent.getStringExtra(EXTRA_MEDIA_ID) ?: return
+        val releaseKey = intent.getStringExtra(EXTRA_RELEASE_KEY) ?: return
+        ReminderOverrides.skipRelease(app.container, mediaId, releaseKey)
+        replan(app)
+    }
+
+    private suspend fun replan(app: MediaTrackerApp) {
+        NotificationScheduler.syncAll(
+            app,
+            ReleaseReminderPlanner.plan(app.container)
+        )
     }
 
     companion object {
         const val ACTION_MARK_WATCHED = "com.vara.mediatracker.action.MARK_WATCHED"
         const val ACTION_SNOOZE = "com.vara.mediatracker.action.SNOOZE"
+        const val ACTION_SKIP = "com.vara.mediatracker.action.SKIP_RELEASE"
         const val EXTRA_MEDIA_ID = "media_id"
+        const val EXTRA_RELEASE_KEY = "release_key"
         const val EXTRA_NOTIFICATION_ID = "notification_id"
 
         fun pendingIntent(
@@ -95,6 +106,7 @@ class ReleaseActionReceiver : BroadcastReceiver() {
             action: String,
             requestCode: Int,
             mediaId: String?,
+            releaseKey: String?,
             notificationId: Int,
             title: String,
             subtitle: String
@@ -102,6 +114,7 @@ class ReleaseActionReceiver : BroadcastReceiver() {
             val intent = Intent(context, ReleaseActionReceiver::class.java).apply {
                 this.action = action
                 putExtra(EXTRA_MEDIA_ID, mediaId)
+                putExtra(EXTRA_RELEASE_KEY, releaseKey)
                 putExtra(EXTRA_NOTIFICATION_ID, notificationId)
                 putExtra(ReleaseAlertWorker.KEY_TITLE, title)
                 putExtra(ReleaseAlertWorker.KEY_SUBTITLE, subtitle)

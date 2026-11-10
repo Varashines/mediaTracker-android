@@ -45,11 +45,21 @@ class ReleaseAlertWorker(
     override suspend fun doWork(): Result {
         val title = inputData.getString(KEY_TITLE) ?: return Result.success()
         val subtitle = inputData.getString(KEY_SUBTITLE).orEmpty()
-        post(title, subtitle, inputData.getString(KEY_MEDIA_ID))
+        post(
+            title = title,
+            subtitle = subtitle,
+            mediaId = inputData.getString(KEY_MEDIA_ID),
+            releaseKey = inputData.getString(KEY_RELEASE_KEY)
+        )
         return Result.success()
     }
 
-    private fun post(title: String, subtitle: String, mediaId: String?) {
+    private fun post(
+        title: String,
+        subtitle: String,
+        mediaId: String?,
+        releaseKey: String?
+    ) {
         val notificationId = (title + subtitle).hashCode()
         val openIntent = Intent(applicationContext, com.vara.mediatracker.MainActivity::class.java)
             .apply {
@@ -63,8 +73,8 @@ class ReleaseAlertWorker(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // The two answers worth offering from the shade: deal with it, or defer it. Both are
-        // broadcasts so the app does not have to be opened for either.
+        // Three answers worth offering from the shade: deal with it, defer it, or skip this one.
+        // All are broadcasts so the app does not have to be opened for any of them.
         val actions = buildList {
             if (mediaId != null) {
                 add(
@@ -75,6 +85,7 @@ class ReleaseAlertWorker(
                             ReleaseActionReceiver.ACTION_MARK_WATCHED,
                             notificationId,
                             mediaId,
+                            releaseKey,
                             notificationId,
                             title,
                             subtitle
@@ -90,12 +101,30 @@ class ReleaseAlertWorker(
                         ReleaseActionReceiver.ACTION_SNOOZE,
                         notificationId + 1,
                         mediaId,
+                        releaseKey,
                         notificationId,
                         title,
                         subtitle
                     )
                 )
             )
+            if (mediaId != null && releaseKey != null) {
+                add(
+                    Notify.Action(
+                        "Skip this release",
+                        ReleaseActionReceiver.pendingIntent(
+                            applicationContext,
+                            ReleaseActionReceiver.ACTION_SKIP,
+                            notificationId + 2,
+                            mediaId,
+                            releaseKey,
+                            notificationId,
+                            title,
+                            subtitle
+                        )
+                    )
+                )
+            }
         }
 
         Notify.post(
@@ -113,6 +142,7 @@ class ReleaseAlertWorker(
         const val KEY_TITLE = "title"
         const val KEY_SUBTITLE = "subtitle"
         const val KEY_MEDIA_ID = "media_id"
+        const val KEY_RELEASE_KEY = "release_key"
     }
 }
 
@@ -154,7 +184,8 @@ object NotificationScheduler {
                     workDataOf(
                         ReleaseAlertWorker.KEY_TITLE to release.title,
                         ReleaseAlertWorker.KEY_SUBTITLE to release.subtitle,
-                        ReleaseAlertWorker.KEY_MEDIA_ID to release.mediaId
+                        ReleaseAlertWorker.KEY_MEDIA_ID to release.mediaId,
+                        ReleaseAlertWorker.KEY_RELEASE_KEY to release.key
                     )
                 )
                 .addTag(TAG)
@@ -166,24 +197,35 @@ object NotificationScheduler {
     }
 
     /**
-     * Re-posts a reminder a day later.
+     * Re-posts a reminder after the user snoozes it.
      *
-     * A second unique work name rather than replacing the first: the original has already fired
-     * and been consumed, and reusing its name would make a second snooze cancel the first.
+     * A separate one-shot job, not a planner entry: the release date may be in the past by the
+     * time the snooze expires, and the planner deliberately ignores past releases. The override
+     * written by the receiver only hides the original trigger; this is what brings it back.
      */
-    fun snooze(context: Context, title: String, subtitle: String) {
+    fun snooze(
+        context: Context,
+        title: String,
+        subtitle: String,
+        mediaId: String,
+        releaseKey: String?,
+        days: Int
+    ) {
         val request = OneTimeWorkRequestBuilder<ReleaseAlertWorker>()
-            .setInitialDelay(1, TimeUnit.DAYS)
+            .setInitialDelay(days.toLong(), TimeUnit.DAYS)
             .setInputData(
                 workDataOf(
                     ReleaseAlertWorker.KEY_TITLE to title,
-                    ReleaseAlertWorker.KEY_SUBTITLE to subtitle
+                    ReleaseAlertWorker.KEY_SUBTITLE to subtitle,
+                    ReleaseAlertWorker.KEY_MEDIA_ID to mediaId,
+                    ReleaseAlertWorker.KEY_RELEASE_KEY to releaseKey
                 )
             )
             .addTag(TAG)
             .build()
+        val name = PREFIX + "snooze_" + (releaseKey ?: "$title:$subtitle")
         WorkManager.getInstance(context).enqueueUniqueWork(
-            PREFIX + "snooze_" + title,
+            name,
             ExistingWorkPolicy.REPLACE,
             request
         )

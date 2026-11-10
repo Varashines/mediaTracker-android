@@ -52,7 +52,7 @@ class LibraryBackupValidationTest {
         val backup = LibraryBackup(
             format = LibraryBackupService.FORMAT,
             version = 2,
-            schema = 17,
+            schema = 18,
             app = "MediaTracker",
             exportedAt = "2026-11-10T00:00:00",
             counts = BackupCounts()

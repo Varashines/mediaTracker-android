@@ -327,6 +327,36 @@ object TrackingLogic {
     }
 
     /**
+     * The one "mark watched" answer used outside the detail screen — notifications today, the
+     * widget action later.
+     *
+     * For a show that means the next unwatched episode, the same rule the detail screen uses.
+     * For a movie it means completing it, but only if it is not already complete: a notification
+     * action must not toggle a finished film back to In Progress. Returns true when something
+     * changed.
+     */
+    suspend fun markWatched(container: AppContainer, mediaId: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val item = container.mediaDao.getMediaById(mediaId)
+                ?: return@withContext false
+
+            if (item.type.contains("TV", ignoreCase = true)) {
+                val next = container.mediaDao.getEpisodesListForShow(MediaIds.tvShowKey(item.id))
+                    .filter { it.seasonNumber > 0 && !it.isWatched }
+                    .minWithOrNull(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+                    ?: return@withContext false
+                markEpisodeWatched(container, next, true)
+                true
+            } else {
+                if (item.state.equals("Completed", ignoreCase = true)) {
+                    return@withContext false
+                }
+                toggleMovieWatched(container, item)
+                true
+            }
+        }
+
+    /**
      * Formats runtime into clean human readable strings e.g. "2h 15m" or "45m".
      */
     fun formatRuntime(minutes: Int?, isTV: Boolean): String {

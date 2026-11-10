@@ -2,6 +2,7 @@ package com.vara.mediatracker.data.sync
 
 import com.vara.mediatracker.data.model.EpisodeEntity
 import com.vara.mediatracker.data.model.MediaIds
+import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.di.AppContainer
 import kotlinx.coroutines.flow.first
 import java.time.Instant
@@ -47,45 +48,131 @@ object ReleaseReminderPlanner {
         val episodesByShow = runCatching { dao.getAllEpisodesFlow().first() }
             .getOrDefault(emptyList())
             .groupBy { it.showId }
+        val overrides = runCatching { container.database.reminderOverrideDao().getAll() }
+            .getOrDefault(emptyList())
+            .associateBy { it.mediaId }
 
-        val out = ArrayList<PlannedRelease>()
-        for (item in media) {
+        return media.mapNotNull { item ->
             val isTv = item.type.contains("TV", ignoreCase = true)
-            if (isTv && !prefs.notificationsTv) continue
-            if (!isTv && !prefs.notificationsMovies) continue
-
-            val dateString: String?
-            val subtitle: String
-            val next: EpisodeEntity?
-            if (isTv) {
-                val showKey = MediaIds.tvShowKey(item.id)
-                next = episodesByShow[showKey].orEmpty()
-                    .filter { !it.isWatched && !it.airDate.isNullOrBlank() }
-                    .minByOrNull { it.airDate!! }
-                dateString = next?.airDate
-                subtitle = "New episode"
+            val episodes = if (isTv) {
+                episodesByShow[MediaIds.tvShowKey(item.id)].orEmpty()
             } else {
-                next = null
-                dateString = item.releaseDate?.take(10)
-                subtitle = "Premiering"
+                emptyList()
             }
-
-            val date = dateString?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: continue
-            if (date < today || date > horizon) continue
-
-            val trigger = triggerMillis(date, next?.airstamp, next?.airTime, deliverySeconds, zone)
-            // An announcement already due today is the announcer's job, not a reminder's.
-            if (trigger <= nowMillis) continue
-
-            out += PlannedRelease(
-                key = "${item.id}@$dateString",
-                title = item.title,
-                subtitle = subtitle,
-                triggerAtMillis = trigger,
-                mediaId = item.id
-            )
+            planItem(
+                item = item,
+                episodes = episodes,
+                notificationsTv = prefs.notificationsTv,
+                notificationsMovies = prefs.notificationsMovies,
+                zone = zone,
+                today = today,
+                horizon = horizon,
+                deliverySeconds = deliverySeconds,
+                nowMillis = nowMillis,
+                skippedKeys = overrides[item.id]?.skippedReleaseKeys.orEmpty().toSet()
+            )?.takeUnless {
+                ReminderGate.isSuppressed(overrides[item.id], it.key, nowMillis)
+            }
         }
-        return out
+    }
+
+    /**
+     * The next release for one title, used by the detail sheet so it can offer "Skip this
+     * release" without scanning the whole library. Returns null when the title has no release
+     * inside the same horizon the planner uses, or when an override suppresses it.
+     */
+    suspend fun next(
+        container: AppContainer,
+        mediaId: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): PlannedRelease? {
+        val prefs = container.preferences
+        if (!prefs.notificationsEnabled) return null
+        val item = container.mediaDao.getMediaById(mediaId) ?: return null
+
+        val zone = ZoneId.systemDefault()
+        val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+        val isTv = item.type.contains("TV", ignoreCase = true)
+        val episodes = if (isTv) {
+            container.mediaDao.getEpisodesListForShow(MediaIds.tvShowKey(item.id))
+        } else {
+            emptyList()
+        }
+        val override = runCatching {
+            container.database.reminderOverrideDao().getFor(mediaId)
+        }.getOrNull()
+        val release = planItem(
+            item = item,
+            episodes = episodes,
+            notificationsTv = prefs.notificationsTv,
+            notificationsMovies = prefs.notificationsMovies,
+            zone = zone,
+            today = today,
+            horizon = today.plusDays(HORIZON_DAYS),
+            deliverySeconds = prefs.notificationsTime.toLong(),
+            nowMillis = nowMillis,
+            skippedKeys = override?.skippedReleaseKeys.orEmpty().toSet()
+        ) ?: return null
+        return release.takeUnless { ReminderGate.isSuppressed(override, it.key, nowMillis) }
+    }
+
+    private fun planItem(
+        item: MediaItemEntity,
+        episodes: List<EpisodeEntity>,
+        notificationsTv: Boolean,
+        notificationsMovies: Boolean,
+        zone: ZoneId,
+        today: LocalDate,
+        horizon: LocalDate,
+        deliverySeconds: Long,
+        nowMillis: Long,
+        skippedKeys: Set<String>
+    ): PlannedRelease? {
+        val isTv = item.type.contains("TV", ignoreCase = true)
+        if (isTv && !notificationsTv) return null
+        if (!isTv && !notificationsMovies) return null
+
+        val next: EpisodeEntity?
+        val dateString: String?
+        val subtitle: String
+        if (isTv) {
+            // Skipping one release must not silence the following week's episode. Walk past any
+            // skipped episode instead of stopping at the first unwatched one.
+            next = episodes
+                .filter { !it.isWatched && !it.airDate.isNullOrBlank() }
+                .filter { episode ->
+                    val day = runCatching { LocalDate.parse(episode.airDate!!.take(10)) }
+                        .getOrNull()
+                    day != null && day >= today && day <= horizon
+                }
+                .sortedBy { it.airDate!! }
+                .firstOrNull { "${item.id}@${it.airDate?.take(10)}" !in skippedKeys }
+            dateString = next?.airDate?.take(10)
+            subtitle = "New episode"
+        } else {
+            next = null
+            dateString = item.releaseDate?.take(10)
+            subtitle = "Premiering"
+        }
+
+        if (dateString == null) return null
+        val key = "${item.id}@$dateString"
+        if (key in skippedKeys) return null
+
+        val date = runCatching { LocalDate.parse(dateString) }.getOrNull() ?: return null
+        if (date < today || date > horizon) return null
+
+        val trigger = triggerMillis(date, next?.airstamp, next?.airTime, deliverySeconds, zone)
+        // An announcement already due today is the announcer's job, not a reminder's.
+        if (trigger <= nowMillis) return null
+
+        return PlannedRelease(
+            key = key,
+            title = item.title,
+            subtitle = subtitle,
+            triggerAtMillis = trigger,
+            mediaId = item.id
+        )
     }
 }
 

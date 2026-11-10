@@ -57,6 +57,8 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
@@ -72,7 +74,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -122,7 +126,12 @@ import com.vara.mediatracker.data.api.TMDBSearchItem
 import com.vara.mediatracker.data.model.EpisodeEntity
 import com.vara.mediatracker.data.model.MediaIds
 import com.vara.mediatracker.data.model.MediaItemEntity
+import com.vara.mediatracker.data.model.ReminderOverrideEntity
 import com.vara.mediatracker.data.sync.EpisodeEnrichment
+import com.vara.mediatracker.data.sync.NotificationScheduler
+import com.vara.mediatracker.data.sync.PlannedRelease
+import com.vara.mediatracker.data.sync.ReleaseReminderPlanner
+import com.vara.mediatracker.data.sync.ReminderOverrides
 import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.common.rememberHaptics
 import com.vara.mediatracker.ui.home.HomeEligibility
@@ -208,6 +217,18 @@ fun M3ERoughDetail(
     var cast by remember(item.id) { mutableStateOf(emptyList<TMDBCastMember>()) }
     var directors by remember(item.id) { mutableStateOf(emptyList<String>()) }
     var creators by remember(item.id) { mutableStateOf(emptyList<String>()) }
+
+    // Reminder state is local to one title, and deliberately not part of `live`: it is not
+    // library state, it does not sync, and changing it must not look like editing the title.
+    var reminderSheetOpen by rememberSaveable(item.id) { mutableStateOf(false) }
+    var reminderOverride by remember(item.id) { mutableStateOf<ReminderOverrideEntity?>(null) }
+    var nextRelease by remember(item.id) { mutableStateOf<PlannedRelease?>(null) }
+    val context = LocalContext.current
+
+    LaunchedEffect(item.id) {
+        reminderOverride = runCatching { ReminderOverrides.get(container, item.id) }.getOrNull()
+        nextRelease = runCatching { ReleaseReminderPlanner.next(container, item.id) }.getOrNull()
+    }
 
     // Re-read the library's copy, then fill in what TMDB knows. A title added from search is a
     // stub, and one that arrived through sync can be missing its metadata entirely — which is how a
@@ -378,6 +399,65 @@ fun M3ERoughDetail(
         haptics.toggle()
         scope.launch {
             TrackingLogic.toggleMovieWatched(container, live) { updated -> live = updated }
+        }
+    }
+
+    /**
+     * Writes one reminder override, then replans the whole reminder set. Replanning globally is
+     * cheap (it is a read plus WorkManager enqueues) and is the only way a paused/snoozed title
+     * actually loses its already-scheduled job.
+     */
+    fun applyReminder(block: (ReminderOverrideEntity) -> ReminderOverrideEntity) {
+        haptics.tap()
+        scope.launch {
+            val current = reminderOverride ?: ReminderOverrideEntity(item.id)
+            val updated = block(current)
+            ReminderOverrides.save(container, updated)
+            reminderOverride = updated
+            nextRelease = runCatching {
+                ReleaseReminderPlanner.next(container, item.id)
+            }.getOrNull()
+            runCatching {
+                NotificationScheduler.syncAll(
+                    context.applicationContext,
+                    ReleaseReminderPlanner.plan(container)
+                )
+            }
+        }
+    }
+
+    /**
+     * Snooze is not just an override: the planner ignores past releases, so the original trigger
+     * has to be re-posted by a one-shot job after the release date has passed.
+     */
+    fun snoozeReminder(days: Int) {
+        val release = nextRelease ?: return
+        haptics.tap()
+        scope.launch {
+            val current = reminderOverride ?: ReminderOverrideEntity(item.id)
+            val updated = current.copy(
+                snoozedUntilMillis = System.currentTimeMillis() +
+                    java.util.concurrent.TimeUnit.DAYS.toMillis(days.toLong())
+            )
+            ReminderOverrides.save(container, updated)
+            reminderOverride = updated
+            NotificationScheduler.snooze(
+                context = context.applicationContext,
+                title = release.title,
+                subtitle = release.subtitle,
+                mediaId = item.id,
+                releaseKey = release.key,
+                days = days
+            )
+            nextRelease = runCatching {
+                ReleaseReminderPlanner.next(container, item.id)
+            }.getOrNull()
+            runCatching {
+                NotificationScheduler.syncAll(
+                    context.applicationContext,
+                    ReleaseReminderPlanner.plan(container)
+                )
+            }
         }
     }
 
@@ -615,15 +695,19 @@ fun M3ERoughDetail(
                 label = "Status",
                 value = live.state,
                 tint = statusTint(live.state),
-                modifier = Modifier.weight(0.7f).fillMaxHeight(),
+                modifier = Modifier.weight(0.64f).fillMaxHeight(),
                 onClick = { statusPickerOpen = true }
             )
             TastePill(
                 taste = live.taste,
-                modifier = Modifier.weight(0.25f).fillMaxHeight(),
+                modifier = Modifier.weight(0.24f).fillMaxHeight(),
                 onClick = { tastePickerOpen = true }
             )
-            Spacer(Modifier.weight(0.05f))
+            ReminderPill(
+                override = reminderOverride,
+                modifier = Modifier.weight(0.12f).fillMaxHeight(),
+                onClick = { reminderSheetOpen = true }
+            )
         }
     }
     Spacer(Modifier.height(M3ESpacing.cardGap))
@@ -1049,6 +1133,38 @@ fun M3ERoughDetail(
             onDismiss = { tastePickerOpen = false }
         )
     }
+
+    if (reminderSheetOpen) {
+        ReminderSheet(
+            isTv = isTv,
+            override = reminderOverride,
+            nextRelease = nextRelease,
+            nowMillis = System.currentTimeMillis(),
+            onDismiss = { reminderSheetOpen = false },
+            onPausedChange = { paused ->
+                applyReminder { it.copy(paused = paused) }
+            },
+            onSnooze = { days -> snoozeReminder(days) },
+            onSkip = {
+                nextRelease?.let { release ->
+                    applyReminder {
+                        it.copy(
+                            skippedReleaseKeys = (it.skippedReleaseKeys + release.key).distinct()
+                        )
+                    }
+                }
+            },
+            onReset = {
+                applyReminder {
+                    it.copy(
+                        paused = false,
+                        snoozedUntilMillis = null,
+                        skippedReleaseKeys = emptyList()
+                    )
+                }
+            }
+        )
+    }
 }
 
 private enum class DetailSection(val label: String) {
@@ -1162,6 +1278,136 @@ private fun tasteEmoji(taste: String): String = when {
     taste.equals("Dislike", ignoreCase = true) -> "\uD83D\uDC4E"
     else -> "\uD83D\uDE10"
 }
+
+/**
+ * The reminder control. A bell rather than a labelled pill: the state (on, paused, snoozed) is
+ * one glyph, and the sheet behind it is where the words are.
+ */
+@Composable
+private fun ReminderPill(
+    override: ReminderOverrideEntity?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val paused = override?.paused == true
+    val snoozed = (override?.snoozedUntilMillis ?: 0L) > System.currentTimeMillis()
+    val active = !paused && !snoozed
+    val tint = if (active) M3EColor.accent() else M3EColor.textMuted()
+    Surface(
+        onClick = onClick,
+        shape = M3EShape.chip(),
+        color = if (active) tint.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(
+            1.dp,
+            if (active) tint.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
+        ),
+        modifier = modifier
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            Icon(
+                imageVector = if (active) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff,
+                contentDescription = if (active) "Reminders on" else "Reminders paused or snoozed",
+                tint = tint
+            )
+        }
+    }
+}
+
+/**
+ * Pause, snooze and skip for one title.
+ *
+ * The options are deliberately few: this is a "stop telling me about this" control, not a second
+ * settings screen. Everything writes an override and replans globally, so a change takes effect
+ * immediately rather than at the next sync.
+ */
+@Composable
+private fun ReminderSheet(
+    isTv: Boolean,
+    override: ReminderOverrideEntity?,
+    nextRelease: PlannedRelease?,
+    nowMillis: Long,
+    onDismiss: () -> Unit,
+    onPausedChange: (Boolean) -> Unit,
+    onSnooze: (Int) -> Unit,
+    onSkip: () -> Unit,
+    onReset: () -> Unit
+) {
+    val paused = override?.paused == true
+    val snoozedUntil = override?.snoozedUntilMillis?.takeIf { it > nowMillis }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = M3ESpacing.page)
+                .padding(bottom = M3ESpacing.sectionGap)
+        ) {
+            Text("Reminders", style = M3EType.sectionTitle(), color = M3EColor.text())
+            Spacer(Modifier.height(M3ESpacing.tightGap))
+            Text(
+                if (isTv) "New episodes" else "Release day",
+                style = M3EType.rowSupporting(),
+                color = M3EColor.textMuted()
+            )
+            Spacer(Modifier.height(M3ESpacing.cardGap))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Remind me", style = M3EType.rowTitle())
+                    Text(
+                        if (paused) "Paused for this title" else "Reminders are on",
+                        style = M3EType.rowSupporting(),
+                        color = M3EColor.textMuted()
+                    )
+                }
+                Switch(checked = !paused, onCheckedChange = onPausedChange)
+            }
+
+            if (snoozedUntil != null) {
+                Spacer(Modifier.height(M3ESpacing.tightGap))
+                Text(
+                    "Snoozed until ${formatReminderDate(snoozedUntil)}",
+                    style = M3EType.rowSupporting(),
+                    color = M3EColor.textMuted()
+                )
+            }
+
+            if (nextRelease != null && !paused) {
+                Spacer(Modifier.height(M3ESpacing.cardGap))
+                Text(
+                    "Next: ${nextRelease.subtitle} · " +
+                        nextRelease.key.substringAfterLast('@'),
+                    style = M3EType.rowSupporting(),
+                    color = M3EColor.textMuted()
+                )
+                Spacer(Modifier.height(M3ESpacing.tightGap))
+                TextButton(onClick = { onSnooze(1) }) { Text("Snooze 1 day") }
+                TextButton(onClick = { onSnooze(7) }) { Text("Snooze 1 week") }
+                TextButton(onClick = onSkip) { Text("Skip this release") }
+            } else if (!paused) {
+                Spacer(Modifier.height(M3ESpacing.cardGap))
+                Text(
+                    "No upcoming release in the next 90 days.",
+                    style = M3EType.rowSupporting(),
+                    color = M3EColor.textMuted()
+                )
+            }
+
+            if (paused || snoozedUntil != null || override?.skippedReleaseKeys?.isNotEmpty() == true) {
+                Spacer(Modifier.height(M3ESpacing.tightGap))
+                TextButton(onClick = onReset) { Text("Remind me again") }
+            }
+        }
+    }
+}
+
+private fun formatReminderDate(epochMillis: Long): String =
+    java.time.Instant.ofEpochMilli(epochMillis)
+        .atZone(java.time.ZoneId.systemDefault())
+        .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.getDefault()))
 
 /** One popup for one decision: a row of chips, applied as it is chosen. */
 @Composable

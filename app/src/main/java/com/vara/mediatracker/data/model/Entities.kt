@@ -209,6 +209,25 @@ data class CollectionEntity(
 )
 
 /**
+ * Per-title reminder preferences.
+ *
+ * Deliberately **local-only**: the Mac has no per-title reminder opt-in, and pushing these
+ * columns through Supabase would make a device-local preference look like shared library state.
+ * The planner reads this table, so a paused show or a skipped release survives process death and
+ * the next WorkManager pass.
+ */
+@Entity(tableName = "reminder_overrides")
+data class ReminderOverrideEntity(
+    @PrimaryKey val mediaId: String,
+    val paused: Boolean = false,
+    /** Epoch millis; null means "not snoozed". Compared directly by the planner. */
+    val snoozedUntilMillis: Long? = null,
+    /** Release keys (`mediaId@YYYY-MM-DD`) the user explicitly skipped. */
+    val skippedReleaseKeys: List<String> = emptyList(),
+    val updatedAt: String? = null
+)
+
+/**
  * Collection membership (the join table). [isDeleted] is a tombstone so removing a title
  * from a collection propagates instead of being re-added by the next pull.
  */

@@ -8,6 +8,7 @@ import com.vara.mediatracker.data.model.EpisodeEntity
 import com.vara.mediatracker.data.model.FacetLogoEntity
 import com.vara.mediatracker.data.model.MediaBadgeEntity
 import com.vara.mediatracker.data.model.MediaItemEntity
+import com.vara.mediatracker.data.model.ReminderOverrideEntity
 import com.vara.mediatracker.data.model.TVSeasonEntity
 import com.vara.mediatracker.data.model.WatchCycleEntity
 import com.vara.mediatracker.data.model.WatchEventEntity
@@ -19,7 +20,7 @@ import kotlinx.coroutines.flow.Flow
  * Backup validation compares against this instead of a hand-copied literal, so a
  * new migration cannot leave the importer accepting a schema it cannot read.
  */
-const val MEDIA_TRACKER_DATABASE_VERSION = 16
+const val MEDIA_TRACKER_DATABASE_VERSION = 17
 
 @Dao
 interface MediaDao {
@@ -328,6 +329,19 @@ interface CollectionDao {
     suspend fun restore(id: String, now: String)
 }
 
+/** Per-title pause/snooze/skip state for release reminders. Local-only by design. */
+@Dao
+interface ReminderOverrideDao {
+    @Query("SELECT * FROM reminder_overrides")
+    suspend fun getAll(): List<ReminderOverrideEntity>
+
+    @Query("SELECT * FROM reminder_overrides WHERE mediaId = :mediaId LIMIT 1")
+    suspend fun getFor(mediaId: String): ReminderOverrideEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(override: ReminderOverrideEntity)
+}
+
 /** Watch history: the per-viewing cycles and the immutable events behind them. */
 @Dao
 interface WatchHistoryDao {
@@ -383,6 +397,7 @@ interface WatchHistoryDao {
         FacetLogoEntity::class,
         CollectionEntity::class,
         CollectionItemEntity::class,
+        ReminderOverrideEntity::class,
         WatchCycleEntity::class,
         WatchEventEntity::class
     ],
@@ -396,5 +411,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun seasonDao(): SeasonDao
     abstract fun facetLogoDao(): FacetLogoDao
     abstract fun collectionDao(): CollectionDao
+    abstract fun reminderOverrideDao(): ReminderOverrideDao
     abstract fun watchHistoryDao(): WatchHistoryDao
 }
