@@ -7,6 +7,7 @@ import com.vara.mediatracker.data.model.MediaIds
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.Taste
 import com.vara.mediatracker.util.AirTimeResolver
+import com.vara.mediatracker.util.WireTime
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -88,7 +89,10 @@ object HomeEligibility {
                 storedIsUpcoming = release?.after(now) == true,
                 remainingEpisodesCount = 0,
                 storedProgress = 0.0,
-                latestWatchDate = parseDay(item.lastInteractionDate)
+                // macOS uses the movie's own interaction date as its watch date. It is
+                // an instant, not a calendar day: truncating it moved the 30-day
+                // boundary by up to 24 hours.
+                latestWatchDate = latestWatchDate(item, emptyList())
             )
         }
 
@@ -103,18 +107,45 @@ object HomeEligibility {
         val firstUnwatchedAir = sorted.firstOrNull { !it.isWatched }?.let { epInstant(it, item) }
         val cached = firstUnwatchedAir ?: storedInstant(item)
 
-        val latestWatch = sorted.mapNotNull { parseDay(it.watchedDate) }.maxByOrNull { it.time }
-            ?: parseDay(item.lastInteractionDate)
-
         return ShowState(
             isTv = true,
             cachedNextAiringDate = cached,
             storedIsUpcoming = (cached ?: release)?.after(now) == true,
             remainingEpisodesCount = remaining,
             storedProgress = progress,
-            latestWatchDate = latestWatch
+            latestWatchDate = latestWatchDate(item, sorted)
         )
     }
+
+    /**
+     * The latest actual watch instant, mirroring macOS `WatchActivityResolver`.
+     *
+     * A TV show must have watched episodes; a recent state edit is not evidence that
+     * anything was watched. Movies have no episode rows, so macOS deliberately uses
+     * their interaction date here.
+     */
+    fun latestWatchDate(item: MediaItemEntity, episodes: List<EpisodeEntity>): Date? =
+        if (item.type.contains("TV", ignoreCase = true)) {
+            episodes
+                .filter { it.isWatched }
+                .mapNotNull { parseTimestamp(it.watchedDate) }
+                .maxByOrNull { it.time }
+        } else {
+            parseTimestamp(item.lastInteractionDate)
+        }
+
+    /** The same value for every title on Home, built once for ranking. */
+    fun latestWatchDates(
+        items: List<MediaItemEntity>,
+        episodesByShow: Map<String, List<EpisodeEntity>>
+    ): Map<String, Date> = items.mapNotNull { item ->
+        val episodes = if (item.type.contains("TV", ignoreCase = true)) {
+            episodesByShow[MediaIds.tvShowKey(item.id)].orEmpty()
+        } else {
+            emptyList()
+        }
+        latestWatchDate(item, episodes)?.let { item.id to it }
+    }.toMap()
 
     /**
      * Continue Watching membership, port of macOS `isHomeEligible`. Uses elapsed-time
@@ -258,6 +289,9 @@ object HomeEligibility {
             .filter { !it.isWatched }
             .mapNotNull { ep -> epInstant(ep, item)?.takeIf { it.after(now) } }
             .minOrNull()
+            // Caught-up shows have no unwatched row to carry the date. TVMaze still
+            // stores the real next airing on the title, and macOS falls back to it.
+            ?: storedInstant(item)
     }
 
     /**
@@ -291,7 +325,12 @@ object HomeEligibility {
             val eps = key?.let { episodesByShow[it] }.orEmpty()
             isContinueWatchingCandidate(item, badges[item.id]?.badge, eps, now)
         }
-        return HomeRanking.rank(candidates, badges, limit)
+        return HomeRanking.rank(
+            candidates,
+            badges,
+            latestWatchDates(candidates, episodesByShow),
+            limit
+        )
     }
 
     /** New and In Progress are the two halves of Continue Watching. */
@@ -330,6 +369,10 @@ object HomeEligibility {
             SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dateStr.take(10))
         }.getOrNull()
     }
+
+    /** Full ISO instant, with a date-only fallback for rows written before wire stamps. */
+    private fun parseTimestamp(dateStr: String?): Date? =
+        WireTime.parseExact(dateStr) ?: parseDay(dateStr)
 
     /**
      * Human label for how far off a title's next drop is: "READY" (past), "AIRING TODAY"

@@ -6,6 +6,8 @@ import com.vara.mediatracker.data.model.MediaItemEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
+import java.util.Date
 
 /**
  * Continue Watching ranking and the hero-row split.
@@ -28,6 +30,9 @@ class HomeRankingTest {
 
     private fun badges(vararg pairs: Pair<String, SmartBadge>): Map<String, BadgeResult> =
         pairs.associate { (id, badge) -> id to BadgeResult(badge) }
+
+    private fun watches(vararg pairs: Pair<String, String>): Map<String, Date> =
+        pairs.associate { (id, stamp) -> id to Date.from(Instant.parse(stamp)) }
 
     @Test
     fun `badge priority orders time sensitive badges above engagement ones`() {
@@ -53,17 +58,32 @@ class HomeRankingTest {
     }
 
     @Test
-    fun `unbadged titles fall back to recency rather than input order`() {
-        // Everything ties at priority 60, so the tie-break has to decide. If it did
-        // not, the hero row would look arbitrarily stuck.
+    fun `unbadged titles fall back to latest actual watch rather than input order`() {
+        // Interaction dates are deliberately reversed: editing a like or a poster
+        // must not beat actually watching something.
         val candidates = listOf(
-            item("tv_old", "2026-01-01T00:00:00Z"),
-            item("tv_new", "2026-10-01T00:00:00Z"),
+            item("tv_old", "2026-10-01T00:00:00Z"),
+            item("tv_new", "2026-01-01T00:00:00Z"),
             item("tv_mid", "2026-05-01T00:00:00Z")
+        )
+        val watches = watches(
+            "tv_old" to "2026-01-01T00:00:00Z",
+            "tv_new" to "2026-10-01T00:00:00Z",
+            "tv_mid" to "2026-05-01T00:00:00Z"
         )
 
         assertEquals(
             listOf("tv_new", "tv_mid", "tv_old"),
+            HomeRanking.rank(candidates, emptyMap(), watches).map { it.id }
+        )
+    }
+
+    @Test
+    fun `equal watch dates tie break by ascending id like macOS`() {
+        val candidates = listOf(item("tv_c"), item("tv_a"), item("tv_b"))
+
+        assertEquals(
+            listOf("tv_a", "tv_b", "tv_c"),
             HomeRanking.rank(candidates, emptyMap()).map { it.id }
         )
     }
@@ -138,15 +158,15 @@ class HomeRankingTest {
         val candidates = (1..10).map { item("tv_$it") }
         val before = HomeRanking.split(HomeRanking.rank(candidates, emptyMap()))
 
-        // tv_10 was last, therefore in the lower row.
-        assertTrue(before.second.any { it.id == "tv_10" })
+        // tv_9 sorts last by the deterministic ID tie-break, so it starts below.
+        assertTrue(before.second.any { it.id == "tv_9" })
 
         val after = HomeRanking.split(
-            HomeRanking.rank(candidates, badges("tv_10" to SmartBadge.PREMIERE))
+            HomeRanking.rank(candidates, badges("tv_9" to SmartBadge.PREMIERE))
         )
 
-        assertTrue(after.first.any { it.id == "tv_10" })
-        assertTrue(after.second.none { it.id == "tv_10" })
+        assertTrue(after.first.any { it.id == "tv_9" })
+        assertTrue(after.second.none { it.id == "tv_9" })
     }
 
     @Test
@@ -199,20 +219,24 @@ class HomeRankingTest {
     }
 
     @Test
-    fun `in progress group still orders by recency`() {
+    fun `in progress group still orders by latest actual watch`() {
         val candidates = listOf(
-            item("tv_old", "2026-01-01T00:00:00Z"),
-            item("tv_new", "2026-10-01T00:00:00Z")
+            item("tv_old", "2026-10-01T00:00:00Z"),
+            item("tv_new", "2026-01-01T00:00:00Z")
+        )
+        val watches = watches(
+            "tv_old" to "2026-01-01T00:00:00Z",
+            "tv_new" to "2026-10-01T00:00:00Z"
         )
 
-        assertEquals("tv_new", HomeRanking.rank(candidates, emptyMap()).first().id)
+        assertEquals("tv_new", HomeRanking.rank(candidates, emptyMap(), watches).first().id)
     }
 
     @Test
     fun `active state detection covers the macOS state names`() {
-        listOf("Watching", "watching", "Active", "ACTIVE", "In Progress", "in progress")
+        listOf("Watching", "watching", "Active", "ACTIVE", "In Progress", "in progress", "Re-watching")
             .forEach { assertTrue("'$it' should count as in progress", HomeRanking.isActivelyInProgress(item("tv_1", state = it))) }
-        listOf("Wishlist", "Completed", "Dropped", "On Hold", "Paused", "Re-watching")
+        listOf("Wishlist", "Completed", "Dropped", "On Hold", "Paused")
             .forEach { assertTrue("'$it' should not count as in progress", !HomeRanking.isActivelyInProgress(item("tv_1", state = it))) }
     }
 }

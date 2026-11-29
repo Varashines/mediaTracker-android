@@ -3,6 +3,7 @@ package com.vara.mediatracker.ui.home
 import com.vara.mediatracker.data.badge.BadgeResult
 import com.vara.mediatracker.data.badge.SmartBadge
 import com.vara.mediatracker.data.model.MediaItemEntity
+import java.util.Date
 
 /**
  * Ranking rules for the Continue Watching rail.
@@ -37,7 +38,7 @@ object HomeRanking {
         null -> 60
     }
 
-    private val ACTIVE_STATES = setOf("watching", "active", "in progress")
+    private val ACTIVE_STATES = setOf("watching", "active", "in progress", "re-watching")
 
     /**
      * Titles the user is actually part-way through.
@@ -53,15 +54,17 @@ object HomeRanking {
         item.state.lowercase() in ACTIVE_STATES
 
     /**
-     * Orders the rail: badge priority first, then most recent interaction.
+     * Orders the rail: badge priority, then latest actual watch, then ID.
      *
-     * The tie-break matters. Without it, titles with no badge all tie at 60 and the
-     * order falls back to input order, which makes the top row look arbitrarily stuck
-     * even though nothing is wrong with the badge data.
+     * The tie-break is the Mac's: an interaction stamp moves for a like, a state edit
+     * or a metadata repair, so it is not evidence of watching. Only a real watch date
+     * should move a title up Continue Watching. The ID fallback keeps equal rows
+     * deterministic regardless of query order.
      */
     fun rank(
         candidates: List<MediaItemEntity>,
         badges: Map<String, BadgeResult?>,
+        latestWatchDates: Map<String, Date> = emptyMap(),
         limit: Int = RAIL_LIMIT
     ): List<MediaItemEntity> = candidates
         .sortedWith(
@@ -69,7 +72,8 @@ object HomeRanking {
             // evict something the user is part-way through.
             compareByDescending<MediaItemEntity> { if (isActivelyInProgress(it)) 1 else 0 }
                 .thenByDescending { badgePriority(badges[it.id]?.badge) }
-                .thenByDescending { it.lastInteractionDate ?: it.updatedAt ?: it.id }
+                .thenByDescending { latestWatchDates[it.id]?.time ?: Long.MIN_VALUE }
+                .thenBy { it.id }
         )
         .take(limit)
 

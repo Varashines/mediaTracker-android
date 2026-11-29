@@ -451,6 +451,23 @@ class BadgeEngineMacParityTest {
     }
 
     @Test
+    fun `HOOKED uses the exact watch instant at the forty eight hour boundary`() {
+        val show = show()
+        val fortySevenHoursAgo = Date(now.time - 47 * 3_600_000L).toInstant().toString()
+        val fortyNineHoursAgo = Date(now.time - 49 * 3_600_000L).toInstant().toString()
+        fun eps(watchedAt: String) = listOf(
+            ep(1, 1, watched = true, airDate = day(-90), watchedDate = watchedAt),
+            ep(1, 2, watched = true, airDate = day(-90), watchedDate = watchedAt),
+            ep(1, 3, watched = true, airDate = day(-90), watchedDate = watchedAt),
+            ep(1, 4, watched = false, airDate = day(-40)),
+            ep(1, 5, watched = false, airDate = day(30))
+        )
+
+        assertEquals(3, BadgeEngine.scanEpisodes(eps(fortySevenHoursAgo), now).recentlyWatchedCount)
+        assertEquals(0, BadgeEngine.scanEpisodes(eps(fortyNineHoursAgo), now).recentlyWatchedCount)
+    }
+
+    @Test
     fun `watchedDate within two days still counts toward HOOKED`() {
         val episodes = listOf(
             ep(1, 1, watched = true, airDate = day(-90), watchedDate = day(0)),

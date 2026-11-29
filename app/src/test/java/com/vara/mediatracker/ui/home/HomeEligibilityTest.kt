@@ -37,11 +37,12 @@ class HomeEligibilityTest {
         release: String? = null,
         softDeleted: Boolean = false,
         taste: String = "Like",
-        lastInteraction: String? = null
+        lastInteraction: String? = null,
+        nextAiring: String? = null
     ) = MediaItemEntity(
         id = id, title = id, type = type, state = state, taste = taste,
         releaseDate = release, isSoftDeleted = softDeleted,
-        lastInteractionDate = lastInteraction
+        lastInteractionDate = lastInteraction, nextAiringInstant = nextAiring
     )
 
     private fun ep(
@@ -49,12 +50,18 @@ class HomeEligibilityTest {
         number: Int = 1,
         watched: Boolean = false,
         airDate: String? = null,
-        airstamp: String? = null
+        airstamp: String? = null,
+        watchedDate: String? = null,
+        showId: String = "tv_1"
     ) = EpisodeEntity(
-        uniqueId = MediaIds.buildEpisodeUniqueId("tv_1", season, number),
-        showId = "tv_1", seasonNumber = season, episodeNumber = number,
-        isWatched = watched, airDate = airDate, airstamp = airstamp
+        uniqueId = MediaIds.buildEpisodeUniqueId(showId, season, number),
+        showId = showId, seasonNumber = season, episodeNumber = number,
+        isWatched = watched, airDate = airDate, airstamp = airstamp,
+        watchedDate = watchedDate
     )
+
+    private fun instant(offsetMillis: Long): String =
+        Date(now.time + offsetMillis).toInstant().toString()
 
     private fun eligible(
         item: MediaItemEntity,
@@ -101,9 +108,38 @@ class HomeEligibilityTest {
 
     @Test
     fun `active show with something to resume qualifies`() {
-        // macOS requires recent activity for an explicitly-Active title with no
-        // watched episodes, so it carries a recent interaction date.
-        assertTrue(eligible(item(lastInteraction = "2026-10-10T00:00:00Z"), null, listOf(ep(watched = false, airDate = day(-3)))))
+        val eps = listOf(
+            ep(1, 1, watched = true, airDate = day(-10), watchedDate = instant(-2 * 86_400_000L)),
+            ep(1, 2, watched = false, airDate = day(-3))
+        )
+        assertTrue(eligible(item(), null, eps))
+    }
+
+    @Test
+    fun `active show with no watched episode does not qualify from an interaction edit`() {
+        // macOS only falls back to lastInteractionDate for movies. A state edit or a
+        // like is not a watch, so an Active show with zero progress stays off Home.
+        assertFalse(
+            eligible(
+                item(lastInteraction = "2026-10-11T00:00:00Z"),
+                null,
+                listOf(ep(watched = false, airDate = day(-3)))
+            )
+        )
+    }
+
+    @Test
+    fun `active movie uses the exact interaction instant at the thirty day boundary`() {
+        val movie = item(
+            id = "movie_1",
+            type = "Movie",
+            state = "Active",
+            lastInteraction = instant(-(30 * 86_400_000L) + 3_600_000L)
+        )
+        assertTrue(eligible(movie, null))
+
+        val stale = movie.copy(lastInteractionDate = instant(-(31 * 86_400_000L)))
+        assertFalse(eligible(stale, null))
     }
 
     @Test
@@ -264,6 +300,20 @@ class HomeEligibilityTest {
     }
 
     @Test
+    fun `caught up show falls back to the stored next airing instant`() {
+        // A fully watched show has no unwatched episode row to carry a date. TVMaze
+        // still stored the real next airing, and macOS uses it for Coming Soon.
+        val stored = instant(3 * 86_400_000L)
+        val caughtUp = item(nextAiring = stored)
+        val eps = listOf(ep(1, 1, watched = true, airDate = day(-20), watchedDate = day(-19)))
+
+        val next = HomeEligibility.nextAiringInstant(caughtUp, eps, now)
+
+        assertEquals(stored, next?.toInstant()?.toString())
+        assertTrue(HomeEligibility.isComingSoonAt(caughtUp, next, now))
+    }
+
+    @Test
     fun `unwatched aired detection ignores future episodes`() {
         val eps = listOf(
             ep(1, 1, watched = false, airDate = day(-5)),
@@ -314,14 +364,19 @@ class HomeEligibilityTest {
 
     @Test
     fun `resume candidates preserve badge priority within the active group`() {
-        val eps = listOf(ep(watched = false, airDate = day(-2)))
         val items = listOf(
             item(id = "tv_plain", lastInteraction = "2026-10-10T00:00:00Z"),
             item(id = "tv_new", lastInteraction = "2026-01-01T00:00:00Z")
         )
+        val byShow = items.associate { candidate ->
+            candidate.id to listOf(
+                ep(watched = true, airDate = day(-10), watchedDate = day(-1), showId = candidate.id),
+                ep(number = 2, watched = false, airDate = day(-2), showId = candidate.id)
+            )
+        }
         val badges = mapOf("tv_new" to BadgeResult(SmartBadge.NEW))
 
-        val ranked = HomeEligibility.resumeCandidates(items, mapOf("tv_1" to eps), badges, now)
+        val ranked = HomeEligibility.resumeCandidates(items, byShow, badges, now)
 
         // NEW outranks a plain active title despite far older interaction.
         assertEquals(listOf("tv_new", "tv_plain"), ranked.map { it.id })
@@ -329,7 +384,10 @@ class HomeEligibilityTest {
 
     @Test
     fun `resume candidates use the shared actively watched first ranker`() {
-        val eps = listOf(ep(watched = false, airDate = day(-2)))
+        val eps = listOf(
+            ep(watched = true, airDate = day(-10), watchedDate = day(-2)),
+            ep(number = 2, watched = false, airDate = day(-2))
+        )
         val items = listOf(
             item(
                 id = "tv_wishlist_premiere",
@@ -340,10 +398,14 @@ class HomeEligibilityTest {
             item(id = "tv_1", lastInteraction = "2026-10-01T00:00:00Z")
         )
         val badges = mapOf("tv_wishlist_premiere" to BadgeResult(SmartBadge.PREMIERE))
+        val byShow = mapOf("tv_1" to eps)
 
-        val ranked = HomeEligibility.resumeCandidates(items, mapOf("tv_1" to eps), badges, now)
+        val ranked = HomeEligibility.resumeCandidates(items, byShow, badges, now)
 
-        assertEquals(HomeRanking.rank(items, badges).map { it.id }, ranked.map { it.id })
+        assertEquals(
+            HomeRanking.rank(items, badges, HomeEligibility.latestWatchDates(items, byShow)).map { it.id },
+            ranked.map { it.id }
+        )
         assertEquals(listOf("tv_1", "tv_wishlist_premiere"), ranked.map { it.id })
     }
 
@@ -355,9 +417,13 @@ class HomeEligibilityTest {
 
     @Test
     fun `resume candidates are capped`() {
-        val eps = listOf(ep(watched = false, airDate = day(-2)))
-        val items = (1..40).map { item(id = "tv_$it", lastInteraction = "2026-10-11T00:00:00Z") }
-        val byShow = (1..40).associate { "tv_$it" to eps }
+        val items = (1..40).map { item(id = "tv_$it") }
+        val byShow = (1..40).associate { index ->
+            "tv_$index" to listOf(
+                ep(watched = true, airDate = day(-10), watchedDate = day(-2), showId = "tv_$index"),
+                ep(number = 2, watched = false, airDate = day(-2), showId = "tv_$index")
+            )
+        }
         assertEquals(20, HomeEligibility.resumeCandidates(items, byShow, emptyMap(), now).size)
     }
 }

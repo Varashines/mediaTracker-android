@@ -1,6 +1,7 @@
 package com.vara.mediatracker.util
 
 import java.time.Instant
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Date
@@ -60,6 +61,20 @@ object WireTime {
     fun parseInstant(value: String?): Date? =
         value?.let { runCatching { Date.from(Instant.parse(it)) }.getOrNull() }
             ?.let { clampToNow(it) }
+
+    /**
+     * Parses an ISO-8601 instant without clamping.
+     *
+     * Elapsed-time decisions (the 48-hour HOOKED window, Home's 30-day resume window)
+     * need the real timestamp, not the calendar day. Truncating one to local midnight
+     * moved a watch 23 hours across a boundary. Sync keeps its own future-clamping
+     * parser above because a wire edit time has different semantics.
+     */
+    fun parseExact(value: String?): Date? {
+        val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return runCatching { Date.from(Instant.parse(raw)) }.getOrNull()
+            ?: runCatching { Date.from(OffsetDateTime.parse(raw).toInstant()) }.getOrNull()
+    }
 
     /**
      * A cloud row's edit time — the stamp every conflict is decided on.

@@ -5,6 +5,7 @@ import com.vara.mediatracker.data.model.EpisodeEntity
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.Taste
 import com.vara.mediatracker.util.AirTimeResolver
+import com.vara.mediatracker.util.WireTime
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -86,6 +87,10 @@ object BadgeEngine {
             null
         }
     }
+
+    /** An exact watch instant, falling back to a day for legacy rows. */
+    private fun parseWatchDate(dateStr: String?): Date? =
+        WireTime.parseExact(dateStr) ?: parseDate(dateStr)
 
     /**
      * Resolves an episode's real airing instant, delegating to [AirTimeResolver] so the
@@ -208,7 +213,9 @@ object BadgeEngine {
                 // macOS tests `ep.lastWatchedDate >= cutoff`. Falling back to updatedAt
                 // here counted any episode touched by a metadata sync as "recently
                 // watched", which could fabricate the HOOKED badge.
-                val watchedDate = parseDate(ep.watchedDate)
+                // Full instant, not the calendar day: a watch late in the evening is
+                // less than 48 hours old even when its date is two days back.
+                val watchedDate = parseWatchDate(ep.watchedDate)
                 if (watchedDate != null && watchedDate.time >= cutoff) {
                     recentlyWatched++
                 }
