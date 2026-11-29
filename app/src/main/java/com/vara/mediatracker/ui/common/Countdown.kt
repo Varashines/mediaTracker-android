@@ -1,10 +1,17 @@
 package com.vara.mediatracker.ui.common
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalDate
@@ -45,7 +52,24 @@ val LocalNowMillis = staticCompositionLocalOf { System.currentTimeMillis() }
  */
 @Composable
 fun rememberNowMillis(intervalMs: Long = 30_000L): Long {
-    val millis: State<Long> = produceState(initialValue = System.currentTimeMillis(), intervalMs) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isActive by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> isActive = true
+                Lifecycle.Event.ON_STOP -> isActive = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val millis: State<Long> = produceState(initialValue = System.currentTimeMillis(), isActive, intervalMs) {
+        if (!isActive) return@produceState
         while (true) {
             value = System.currentTimeMillis()
             delay(intervalMs)

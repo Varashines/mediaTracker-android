@@ -35,3 +35,23 @@ Native Android companion app for [MediaTracker](https://github.com/Varashines/me
 > ```
 >
 > or plan on re-syncing afterwards.
+
+## Signed release builds
+
+`.github/workflows/android-release.yml` builds a minified, resource-shrunk release
+APK on manual dispatch or a `v*` tag. Configure these repository secrets before
+running it:
+
+- `ANDROID_KEYSTORE_BASE64` — Base64-encoded release keystore.
+- `ANDROID_KEYSTORE_PASSWORD`
+- `ANDROID_KEY_ALIAS`
+- `ANDROID_KEY_PASSWORD`
+
+The workflow verifies the APK signature and uploads the APK plus R8 `mapping.txt`
+as a 30-day artifact. It does not publish a GitHub Release.
+
+## Baseline profile
+
+Baseline-profile generation is deferred. The existing producer module has not yet
+been validated with the current Android Gradle Plugin, and the release APK does
+not depend on a generated profile.

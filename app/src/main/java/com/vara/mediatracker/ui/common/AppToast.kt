@@ -19,10 +19,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -60,7 +63,7 @@ object AppToast {
 
 @Composable
 fun AppToastHost(modifier: Modifier = Modifier) {
-    val message by AppToast.message.collectAsState()
+    val message by AppToast.message.collectAsStateWithLifecycle()
 
     AnimatedVisibility(
         visible = message != null,
@@ -72,7 +75,8 @@ fun AppToastHost(modifier: Modifier = Modifier) {
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-            shadowElevation = 12.dp
+            shadowElevation = 12.dp,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),

@@ -226,6 +226,7 @@ internal fun LibrarySection(
                             SegmentedButton(
                                 selected = !listView,
                                 onClick = { listView = false },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
                                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
                             ) {
                                 Icon(
@@ -242,6 +243,7 @@ internal fun LibrarySection(
                             SegmentedButton(
                                 selected = listView,
                                 onClick = { listView = true },
+                                modifier = Modifier.minimumInteractiveComponentSize(),
                                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
                             ) {
                                 Icon(
@@ -360,7 +362,8 @@ internal fun LibraryShortcut(icon: ImageVector, label: String, onClick: () -> Un
         onClick = onClick,
         shape = M3EShape.chip(),
         color = M3EColor.card(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.minimumInteractiveComponentSize()
     ) {
         Row(
             modifier = Modifier.padding(horizontal = M3ESpacing.cardGap, vertical = M3ESpacing.tightGap),
@@ -497,6 +500,7 @@ internal fun TitleRow(
             PosterTile(
                 posterUrl = item.posterUrl,
                 title = item.title,
+                decorative = true,
                 modifier = Modifier
                     .width(44.dp)
                     .height(66.dp)

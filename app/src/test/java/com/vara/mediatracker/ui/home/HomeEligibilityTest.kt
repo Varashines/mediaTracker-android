@@ -45,11 +45,15 @@ class HomeEligibilityTest {
     )
 
     private fun ep(
-        season: Int = 1, number: Int = 1, watched: Boolean = false, airDate: String? = null
+        season: Int = 1,
+        number: Int = 1,
+        watched: Boolean = false,
+        airDate: String? = null,
+        airstamp: String? = null
     ) = EpisodeEntity(
         uniqueId = MediaIds.buildEpisodeUniqueId("tv_1", season, number),
         showId = "tv_1", seasonNumber = season, episodeNumber = number,
-        isWatched = watched, airDate = airDate
+        isWatched = watched, airDate = airDate, airstamp = airstamp
     )
 
     private fun eligible(
@@ -210,6 +214,56 @@ class HomeEligibilityTest {
     }
 
     @Test
+    fun `next airing instant fallback skips watched past and null episodes`() {
+        val undated = ep(1, 2, watched = false, airDate = null)
+        val watchedPast = ep(1, 1, watched = true, airDate = day(-20))
+        val unwatchedPast = ep(1, 3, watched = false, airDate = day(-5))
+        val watchedFuture = ep(1, 4, watched = true, airDate = day(4))
+        val future = ep(1, 5, watched = false, airDate = day(6))
+        val laterFuture = ep(1, 6, watched = false, airDate = day(9))
+
+        val actual = HomeEligibility.nextAiringInstant(
+            item(),
+            listOf(laterFuture, watchedFuture, undated, unwatchedPast, watchedPast, future),
+            now
+        )
+
+        assertEquals(HomeEligibility.episodeInstant(item(), future)!!.time, actual!!.time)
+    }
+
+    @Test
+    fun `next airing instant fallback is null without a future unwatched episode`() {
+        val eps = listOf(
+            ep(1, 1, watched = true, airDate = day(-20)),
+            ep(1, 2, watched = false, airDate = null),
+            ep(1, 3, watched = true, airDate = day(4)),
+            ep(1, 4, watched = false, airDate = day(-5))
+        )
+
+        assertNull(HomeEligibility.nextAiringInstant(item(), eps, now))
+    }
+
+    @Test
+    fun `next airing instant fallback excludes an episode airing exactly now`() {
+        val eps = listOf(
+            ep(1, 1, watched = false, airDate = null),
+            ep(1, 2, watched = false, airDate = null, airstamp = now.toInstant().toString())
+        )
+
+        assertNull(HomeEligibility.nextAiringInstant(item(), eps, now))
+    }
+
+    @Test
+    fun `next airing instant keeps a past first unwatched episode`() {
+        val past = ep(1, 1, watched = false, airDate = day(-2))
+        val future = ep(1, 2, watched = false, airDate = day(5))
+
+        val actual = HomeEligibility.nextAiringInstant(item(), listOf(future, past), now)
+
+        assertEquals(HomeEligibility.episodeInstant(item(), past)!!.time, actual!!.time)
+    }
+
+    @Test
     fun `unwatched aired detection ignores future episodes`() {
         val eps = listOf(
             ep(1, 1, watched = false, airDate = day(-5)),
@@ -259,7 +313,7 @@ class HomeEligibilityTest {
     }
 
     @Test
-    fun `resume candidates are ordered by priority then recency`() {
+    fun `resume candidates preserve badge priority within the active group`() {
         val eps = listOf(ep(watched = false, airDate = day(-2)))
         val items = listOf(
             item(id = "tv_plain", lastInteraction = "2026-10-10T00:00:00Z"),
@@ -271,6 +325,26 @@ class HomeEligibilityTest {
 
         // NEW outranks a plain active title despite far older interaction.
         assertEquals(listOf("tv_new", "tv_plain"), ranked.map { it.id })
+    }
+
+    @Test
+    fun `resume candidates use the shared actively watched first ranker`() {
+        val eps = listOf(ep(watched = false, airDate = day(-2)))
+        val items = listOf(
+            item(
+                id = "tv_wishlist_premiere",
+                state = "Wishlist",
+                release = day(-2),
+                lastInteraction = "2026-10-11T00:00:00Z"
+            ),
+            item(id = "tv_1", lastInteraction = "2026-10-01T00:00:00Z")
+        )
+        val badges = mapOf("tv_wishlist_premiere" to BadgeResult(SmartBadge.PREMIERE))
+
+        val ranked = HomeEligibility.resumeCandidates(items, mapOf("tv_1" to eps), badges, now)
+
+        assertEquals(HomeRanking.rank(items, badges).map { it.id }, ranked.map { it.id })
+        assertEquals(listOf("tv_1", "tv_wishlist_premiere"), ranked.map { it.id })
     }
 
     @Test

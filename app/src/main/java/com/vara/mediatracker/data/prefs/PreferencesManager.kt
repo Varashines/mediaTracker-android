@@ -2,83 +2,217 @@ package com.vara.mediatracker.data.prefs
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.vara.mediatracker.data.sync.SyncCheckpoints
+import com.vara.mediatracker.data.sync.SyncCheckpointStore
+import com.vara.mediatracker.data.sync.SyncTable
+import java.security.GeneralSecurityException
 
-class PreferencesManager(context: Context) {
-    private val prefs: SharedPreferences = context.getSharedPreferences("media_tracker_prefs", Context.MODE_PRIVATE)
+/** Stores ordinary preferences separately from Keystore-encrypted, backup-excluded credentials. */
+class PreferencesManager private constructor(
+    private val prefs: SharedPreferences,
+    private val secrets: SharedPreferences,
+    private val cipher: CredentialCipher
+) {
+    constructor(context: Context) : this(
+        context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE),
+        context.getSharedPreferences(SECRETS_FILE, Context.MODE_PRIVATE),
+        AndroidCredentialCipher()
+    )
 
-    /**
-     * Credentials live in a file of their own so they can be excluded from Android backup.
-     *
-     * The sync key is a write credential for the Supabase library: anyone holding it can rewrite
-     * every title on every device. It used to sit in [prefs] next to the theme setting, which is
-     * also the file Android auto-backs-up to the user's Google account — so the key left the device
-     * in a backup nobody had to unlock. Splitting it out means the backup rules can name exactly
-     * one file to leave behind, while the library and the settings still restore normally.
-     *
-     * Losing the keys on a restore is the correct outcome: the alternative is a key in a cloud
-     * backup, and re-entering four fields is what the Mac asks for after a clean install too.
-     */
-    private val secrets: SharedPreferences =
-        context.getSharedPreferences(SECRETS_FILE, Context.MODE_PRIVATE)
+    internal constructor(context: Context, cipher: CredentialCipher) : this(
+        context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE),
+        context.getSharedPreferences(SECRETS_FILE, Context.MODE_PRIVATE),
+        cipher
+    )
 
     init {
-        migrateSecretsOutOfBackedUpPrefs()
+        // The DI and UI call sites predate per-table checkpoints. Registering the same durable
+        // store here lets CloudSyncManager own checkpoint writes without expanding this change
+        // into AppContainer or ManualSync. Tests can still inject their own store into the manager.
+        processCheckpointStore = object : SyncCheckpointStore {
+            override fun load(): SyncCheckpoints = this@PreferencesManager.syncCheckpoints
+            override fun saveBlocking(value: SyncCheckpoints) =
+                this@PreferencesManager.writeSyncCheckpointsBlocking(value)
+        }
+        migrateLegacySyncWatermark()
+        migratePlaintextCredentials()
     }
 
     /**
-     * Moves credentials written by an older build into [secrets] and deletes them from the backed-up
-     * file. Committed rather than applied: a getter called on the next line has to see the moved
-     * value, and `apply()` is asynchronous. One-time and a handful of strings, so the commit is free.
+     * Encrypts plaintext left by either previous storage layout. The ciphertext is committed and
+     * decrypted again before either old copy is removed, so a failed write or an unavailable
+     * Keystore key can never destroy the only usable credential.
      */
-    private fun migrateSecretsOutOfBackedUpPrefs() {
-        val legacyKeys = listOf("supabase_url", "supabase_anon_key", "sync_key", "tmdb_api_key")
-        val editor = secrets.edit()
-        var found = false
-        legacyKeys.forEach { key ->
-            if (secrets.getString(key, "").isNullOrEmpty()) {
-                val old = prefs.getString(key, null)
-                if (!old.isNullOrEmpty()) {
-                    editor.putString(key, old)
-                    found = true
-                }
+    private fun migratePlaintextCredentials() {
+        CREDENTIAL_KEYS.forEach(::migrateCredential)
+    }
+
+    private fun migrateCredential(key: String) {
+        try {
+            val encryptedKey = ciphertextKey(key)
+            val existingCiphertext = secrets.getString(encryptedKey, null)
+            if (existingCiphertext != null && cipher.decrypt(existingCiphertext) != null) {
+                removePlaintextCredential(key)
+                return
             }
+
+            val secretPlaintext = secrets.getString(key, null)
+            val legacyPlaintext = prefs.getString(key, null)
+            val plaintext = when {
+                !secretPlaintext.isNullOrEmpty() -> secretPlaintext
+                !legacyPlaintext.isNullOrEmpty() -> legacyPlaintext
+                else -> secretPlaintext ?: legacyPlaintext ?: return
+            }
+            if (!secrets.edit().putString(encryptedKey, cipher.encrypt(plaintext)).commit()) return
+
+            val readBack = secrets.getString(encryptedKey, null) ?: return
+            if (cipher.decrypt(readBack) != plaintext) return
+            removePlaintextCredential(key)
+        } catch (_: GeneralSecurityException) {
+            // Keep both plaintext sources intact. A later construction can retry the migration.
         }
-        if (found) editor.commit()
-        if (legacyKeys.any { prefs.contains(it) }) {
-            prefs.edit().apply { legacyKeys.forEach { remove(it) } }.commit()
+    }
+
+    private fun removePlaintextCredential(key: String) {
+        if (secrets.contains(key)) secrets.edit().remove(key).commit()
+        if (prefs.contains(key)) prefs.edit().remove(key).commit()
+    }
+
+    private fun readCredential(key: String): String {
+        secrets.getString(ciphertextKey(key), null)?.let { encrypted ->
+            cipher.decrypt(encrypted)?.let { return it }
         }
+        // Migration can fail without making the app unusable. Never return ciphertext as a key.
+        val secretPlaintext = secrets.getString(key, null)
+        val legacyPlaintext = prefs.getString(key, null)
+        return when {
+            !secretPlaintext.isNullOrEmpty() -> secretPlaintext
+            !legacyPlaintext.isNullOrEmpty() -> legacyPlaintext
+            else -> secretPlaintext ?: legacyPlaintext ?: ""
+        }
+    }
+
+    private fun writeCredentials(values: Map<String, String>) {
+        val encryptedValues = try {
+            values.mapValues { (_, value) -> cipher.encrypt(value) }
+        } catch (e: GeneralSecurityException) {
+            throw IllegalStateException("Could not encrypt credentials", e)
+        }
+
+        val editor = secrets.edit()
+        encryptedValues.forEach { (key, encrypted) -> editor.putString(ciphertextKey(key), encrypted) }
+        if (!editor.commit()) throw IllegalStateException("Could not persist encrypted credentials")
+
+        val verifiedKeys = encryptedValues.filter { (key, _) ->
+            val readBack = secrets.getString(ciphertextKey(key), null)
+            readBack != null && cipher.decrypt(readBack) == values.getValue(key)
+        }.keys
+        if (verifiedKeys.size != values.size) {
+            throw IllegalStateException("Could not verify encrypted credentials")
+        }
+
+        val secretsEditor = secrets.edit()
+        verifiedKeys.forEach { key -> if (secrets.contains(key)) secretsEditor.remove(key) }
+        secretsEditor.commit()
+        val prefsEditor = prefs.edit()
+        verifiedKeys.forEach { key -> if (prefs.contains(key)) prefsEditor.remove(key) }
+        prefsEditor.commit()
     }
 
     var supabaseUrl: String
-        get() = secrets.getString("supabase_url", "") ?: ""
-        set(value) = secrets.edit().putString("supabase_url", value.trim()).apply()
+        get() = readCredential("supabase_url")
+        set(value) = writeCredentials(mapOf("supabase_url" to value.trim()))
 
     var supabaseAnonKey: String
-        get() = secrets.getString("supabase_anon_key", "") ?: ""
-        set(value) = secrets.edit().putString("supabase_anon_key", value.trim()).apply()
+        get() = readCredential("supabase_anon_key")
+        set(value) = writeCredentials(mapOf("supabase_anon_key" to value.trim()))
 
     var syncKey: String
-        get() = secrets.getString("sync_key", "") ?: ""
-        set(value) = secrets.edit().putString("sync_key", value.trim()).apply()
+        get() = readCredential("sync_key")
+        set(value) = writeCredentials(mapOf("sync_key" to value.trim()))
 
     var tmdbApiKey: String
-        get() = secrets.getString("tmdb_api_key", "") ?: ""
-        set(value) = secrets.edit().putString("tmdb_api_key", value.trim()).apply()
+        get() = readCredential("tmdb_api_key")
+        set(value) = writeCredentials(mapOf("tmdb_api_key" to value.trim()))
 
     var lastSyncTimestamp: Long
         get() = prefs.getLong("last_sync_timestamp", 0L)
         set(value) = prefs.edit().putLong("last_sync_timestamp", value).apply()
 
     /**
-     * Incremental pull watermark: the newest server `updated_at` the last sync saw.
+     * Six independent server-time pull positions.
      *
-     * Server time, not the device clock (a fast clock would skip rows). Every table filters on
-     * `updated_at > this`, so an unchanged library pulls nothing — a full pull is ~8 MB and the
-     * background sync runs every 30 minutes.
+     * These are not secrets, but they deliberately live in the backup-excluded preferences file:
+     * restoring an old library alongside a newer checkpoint would hide cloud rows. Each table's
+     * value is inclusive, because keyset pulls must revisit rows tied at the boundary timestamp.
+     */
+    var syncCheckpoints: SyncCheckpoints
+        get() {
+            val values = SyncCheckpoints.storageKeys.mapValues { (_, key) -> secrets.getString(key, null) }
+            if (values.any { it.value != null }) return SyncCheckpoints(
+                media = values[SyncTable.MEDIA],
+                episodes = values[SyncTable.EPISODES],
+                collections = values[SyncTable.COLLECTIONS],
+                collectionItems = values[SyncTable.COLLECTION_ITEMS],
+                cycles = values[SyncTable.CYCLES],
+                events = values[SyncTable.EVENTS]
+            )
+            // Fallback also covers an invalid legacy value that could not be migrated: reading it
+            // throws, so sync fails closed rather than quietly starting a destructive full pull.
+            return SyncCheckpoints.legacy(prefs.getString("sync_watermark", null))
+        }
+        set(value) = writeSyncCheckpointsBlocking(value)
+
+    /**
+     * Compatibility seam for the existing Settings/Home manual-sync path. It now encodes all six
+     * positions; a caller may still supply the old single ISO timestamp, which seeds every table.
      */
     var syncWatermark: String?
-        get() = prefs.getString("sync_watermark", null)
-        set(value) = prefs.edit().putString("sync_watermark", value).apply()
+        get() = syncCheckpoints.takeIf { !it.isEmpty }?.encode()
+        set(value) {
+            if (value == null) clearSyncCheckpointBlocking()
+            else writeSyncCheckpointsBlocking(SyncCheckpoints.decode(value))
+        }
+
+    private fun writeSyncCheckpointsBlocking(value: SyncCheckpoints) {
+        val editor = secrets.edit()
+        SyncCheckpoints.storageKeys.forEach { (table, key) ->
+            val watermark = value.forTable(table)
+            if (watermark == null) editor.remove(key) else editor.putString(key, watermark)
+        }
+        if (!editor.commit()) throw IllegalStateException("Could not persist sync checkpoints")
+        val stored = syncCheckpoints
+        if (stored != value) throw IllegalStateException("Could not verify sync checkpoints")
+    }
+
+    private fun migrateLegacySyncWatermark() {
+        val legacy = prefs.getString("sync_watermark", null) ?: return
+        if (SyncCheckpoints.storageKeys.values.any(secrets::contains)) {
+            // A previous migration committed the six values but died before removing the old
+            // backed-up scalar. Never let that stale scalar overwrite newer per-table progress.
+            prefs.edit().remove("sync_watermark").commit()
+            return
+        }
+        val migrated = try {
+            SyncCheckpoints.decode(legacy)
+        } catch (_: IllegalArgumentException) {
+            return // Leave the evidence intact; a later read fails closed.
+        }
+        writeSyncCheckpointsBlocking(migrated)
+        // Remove the backed-up copy only after the six excluded values are durable.
+        prefs.edit().remove("sync_watermark").commit()
+    }
+
+    /** Clears every pull checkpoint durably before a restore transaction begins. */
+    fun clearSyncCheckpointBlocking() {
+        val editor = secrets.edit()
+        SyncCheckpoints.storageKeys.values.forEach(editor::remove)
+        if (!editor.commit()) throw IllegalStateException("Could not clear sync checkpoints")
+        prefs.edit()
+            .remove("sync_watermark")
+            .remove("last_sync_timestamp")
+            .commit()
+    }
 
     /**
      * Whether the first-run screen has been dismissed.
@@ -255,17 +389,34 @@ class PreferencesManager(context: Context) {
         syncKey: String,
         tmdbApiKey: String
     ) {
-        secrets.edit()
-            .putString("supabase_url", supabaseUrl.trim())
-            .putString("supabase_anon_key", supabaseAnonKey.trim())
-            .putString("sync_key", syncKey.trim())
-            .putString("tmdb_api_key", tmdbApiKey.trim())
-            .apply()
+        writeCredentials(
+            linkedMapOf(
+                "supabase_url" to supabaseUrl.trim(),
+                "supabase_anon_key" to supabaseAnonKey.trim(),
+                "sync_key" to syncKey.trim(),
+                "tmdb_api_key" to tmdbApiKey.trim()
+            )
+        )
     }
 
+    companion object {
+        @Volatile
+        private var processCheckpointStore: SyncCheckpointStore? = null
+
+        /** Fail clearly if a manager is built without first constructing the app's preferences. */
+        internal fun syncCheckpointStore(): SyncCheckpointStore =
+            checkNotNull(processCheckpointStore) { "PreferencesManager has not been initialized" }
+    }
 }
 
-/** The one preferences file the backup rules exclude — see the class KDoc. */
+private val CREDENTIAL_KEYS = listOf("supabase_url", "supabase_anon_key", "sync_key", "tmdb_api_key")
+
+private fun ciphertextKey(key: String) = "${key}_ciphertext"
+
+/** Ordinary settings remain eligible for backup. */
+private const val PREFS_FILE = "media_tracker_prefs"
+
+/** The one preferences file the backup rules exclude. */
 private const val SECRETS_FILE = "media_tracker_secrets"
 
 private const val LEGACY_KEY_RELEASE_ALERTS = "release_alerts"

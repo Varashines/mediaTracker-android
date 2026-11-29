@@ -1,5 +1,6 @@
 package com.vara.mediatracker.data.sync
 
+import androidx.room.withTransaction
 import com.vara.mediatracker.data.api.TMDBClient
 import com.vara.mediatracker.data.api.TVMazeClient
 import com.vara.mediatracker.data.db.AppDatabase
@@ -142,25 +143,43 @@ object EpisodeEnrichment {
             }
         }
 
-        if (showInfo != null) {
-            db.mediaDao().upsertMedia(
-                show.copy(
-                    // The ISO string is stored verbatim; BadgeEngine parses it back.
-                    nextAiringInstant = showInfo.nextAirstamp?.takeIf { it.isNotBlank() }
+        if (newEpisodes.isEmpty() && seasonRows.isEmpty() && showInfo == null) return false
+        val resolvedShowInfo = showInfo
+        db.withTransaction {
+            if (resolvedShowInfo != null) {
+                db.mediaDao().updateEpisodeSchedule(
+                    id = show.id,
+                    nextAiringInstant = resolvedShowInfo.nextAirstamp?.takeIf { it.isNotBlank() }
                         ?: show.nextAiringInstant,
-                    timezone = showInfo.timezone ?: show.timezone,
-                    network = showInfo.network ?: show.network
+                    timezone = resolvedShowInfo.timezone ?: show.timezone,
+                    network = resolvedShowInfo.network ?: show.network
                 )
-            )
-        }
+            }
 
-        if (newEpisodes.isEmpty()) return showInfo != null
-        db.mediaDao().upsertEpisodes(newEpisodes)
-        // An authoritative list means rows it omits should go — except watched ones.
-        if (isThai && mazeByKey.isNotEmpty()) {
-            db.mediaDao().pruneUnwatchedEpisodes(showId, newEpisodes.map { it.uniqueId })
+            if (newEpisodes.isNotEmpty()) {
+                // IGNORE protects a row created by sync/user activity during the network calls;
+                // the metadata-only update below then fills columns without touching watch state.
+                db.mediaDao().insertNewEpisodes(newEpisodes)
+                newEpisodes.forEach { episode ->
+                    db.mediaDao().updateEpisodeMetadata(
+                        uniqueId = episode.uniqueId,
+                        name = episode.name,
+                        overview = episode.overview,
+                        stillPath = episode.stillPath,
+                        airDate = episode.airDate,
+                        airTime = episode.airTime,
+                        airstamp = episode.airstamp,
+                        runtime = episode.runtime
+                    )
+                }
+            }
+
+            // An authoritative list means rows it omits should go — except watched ones.
+            if (isThai && mazeByKey.isNotEmpty()) {
+                db.mediaDao().pruneUnwatchedEpisodes(showId, newEpisodes.map { it.uniqueId })
+            }
+            if (seasonRows.isNotEmpty()) db.seasonDao().upsertSeasons(seasonRows)
         }
-        if (seasonRows.isNotEmpty()) db.seasonDao().upsertSeasons(seasonRows)
         return true
     }
 

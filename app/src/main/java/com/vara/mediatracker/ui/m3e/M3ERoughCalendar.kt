@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +51,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -283,7 +287,7 @@ fun M3ERoughCalendar(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = { stepMonth(-1) },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.minimumInteractiveComponentSize().size(32.dp)
                         ) {
                             Icon(
                                 Icons.Default.ChevronLeft,
@@ -299,6 +303,7 @@ fun M3ERoughCalendar(
                                     haptics.tap()
                                     listMode = !listMode
                                 }
+                                .minimumInteractiveComponentSize()
                                 .padding(horizontal = M3ESpacing.tightGap, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -322,7 +327,7 @@ fun M3ERoughCalendar(
                         }
                         IconButton(
                             onClick = { stepMonth(1) },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.minimumInteractiveComponentSize().size(32.dp)
                         ) {
                             Icon(
                                 Icons.Default.ChevronRight,
@@ -341,7 +346,9 @@ fun M3ERoughCalendar(
                     today = today,
                     selectedDay = selectedDay,
                     dayLabel = dayLabel,
+                    fullLabel = fullLabel,
                     intensityOf = { intensityOf(it) },
+                    releaseCountOf = { byDay[it]?.size ?: 0 },
                     onSelect = {
                         haptics.tap()
                         selected = it.toString()
@@ -503,8 +510,7 @@ private fun DayChip(
     label: DateTimeFormatter
 ) {
     val fill = dayFill(intensity)
-    val textColor = dayTextColor(intensity)
-    val onDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val textColor = contentColorForFill(fill, M3EColor.page())
 
     Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
         Surface(
@@ -530,7 +536,7 @@ private fun DayChip(
                         modifier = Modifier
                             .size(4.dp)
                             .clip(CircleShape)
-                            .background(if (onDark) Color.White else Color.Black)
+                            .background(textColor)
                     )
                 }
             }
@@ -554,10 +560,20 @@ private fun dayFill(intensity: Float): Color {
     return M3EColor.accent().copy(alpha = base + intensity * extra)
 }
 
-/** The Mac's label rule, matched: white once the fill is heavy, otherwise on-surface held back. */
-@Composable
-private fun dayTextColor(intensity: Float): Color =
-    if (intensity > 0.4f) Color.White.copy(alpha = 0.9f) else M3EColor.text().copy(alpha = 0.7f)
+/** A screen reader needs the date and what is on it, not the grid cell's isolated day number. */
+internal fun calendarDayContentDescription(fullDate: String, releaseCount: Int, isToday: Boolean): String {
+    val releases = when (releaseCount) {
+        0 -> "No releases"
+        1 -> "1 release"
+        else -> "$releaseCount releases"
+    }
+    return buildString {
+        append(fullDate)
+        if (isToday) append(", today")
+        append(", ")
+        append(releases)
+    }
+}
 
 /**
  * The month, as a card. Nothing clever.
@@ -574,7 +590,9 @@ private fun MonthGrid(
     today: LocalDate,
     selectedDay: LocalDate,
     dayLabel: DateTimeFormatter,
+    fullLabel: DateTimeFormatter,
     intensityOf: (LocalDate) -> Float,
+    releaseCountOf: (LocalDate) -> Int,
     onSelect: (LocalDate) -> Unit,
     onExpand: (() -> Unit)? = null
 ) {
@@ -597,6 +615,8 @@ private fun MonthGrid(
                             selected = selectedDay,
                             intensity = day?.let(intensityOf) ?: 0f,
                             label = dayLabel,
+                            fullLabel = fullLabel,
+                            releaseCount = day?.let(releaseCountOf) ?: 0,
                             onSelect = onSelect,
                             modifier = Modifier.weight(1f)
                         )
@@ -611,6 +631,7 @@ private fun MonthGrid(
                         .fillMaxWidth()
                         .clip(M3EShape.chip())
                         .clickable { onExpand() }
+                        .minimumInteractiveComponentSize()
                         .padding(vertical = M3ESpacing.tightGap),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
@@ -697,6 +718,8 @@ private fun DayCell(
     selected: LocalDate,
     intensity: Float,
     label: DateTimeFormatter,
+    fullLabel: DateTimeFormatter,
+    releaseCount: Int,
     onSelect: (LocalDate) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -708,8 +731,12 @@ private fun DayCell(
     val isSelected = day == selected
     val isToday = day == today
     val fill = dayFill(intensity)
-    val textColor = dayTextColor(intensity)
-    val onDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val textColor = contentColorForFill(fill, M3EColor.card())
+    val description = calendarDayContentDescription(
+        fullDate = fullLabel.format(day),
+        releaseCount = releaseCount,
+        isToday = isToday
+    )
 
     Box(modifier = modifier.aspectRatio(0.9f), contentAlignment = Alignment.Center) {
         Surface(
@@ -722,7 +749,12 @@ private fun DayCell(
             // radius over a larger box reads as a different, squarer outline. Here the border is
             // the cell's outline, so the two cannot disagree.
             border = if (isSelected) BorderStroke(RING_WIDTH, M3EColor.accent()) else null,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .semantics {
+                    contentDescription = description
+                    this.selected = isSelected
+                }
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
@@ -741,9 +773,9 @@ private fun DayCell(
                         modifier = Modifier
                             .size(4.dp)
                             .clip(CircleShape)
-                            // White on a dark palette, black on a light one — the Mac's dot, and
-                            // the reason it reads on the page as well as on a filled day.
-                            .background(if (onDark) Color.White else Color.Black)
+                            // The same contrast-selected colour as the number keeps the dot visible
+                            // on both a bare cell and the heaviest accent fill.
+                            .background(textColor)
                     )
                 }
             }
@@ -767,6 +799,7 @@ private fun ReleaseRow(
             PosterTile(
                 posterUrl = item.posterUrl,
                 title = item.title,
+                decorative = true,
                 modifier = Modifier
                     .width(44.dp)
                     .height(66.dp)

@@ -61,7 +61,8 @@ object HomeRanking {
      */
     fun rank(
         candidates: List<MediaItemEntity>,
-        badges: Map<String, BadgeResult?>
+        badges: Map<String, BadgeResult?>,
+        limit: Int = RAIL_LIMIT
     ): List<MediaItemEntity> = candidates
         .sortedWith(
             // In-progress titles first, so a hot badge on a Watchlist item can never
@@ -70,7 +71,7 @@ object HomeRanking {
                 .thenByDescending { badgePriority(badges[it.id]?.badge) }
                 .thenByDescending { it.lastInteractionDate ?: it.updatedAt ?: it.id }
         )
-        .take(RAIL_LIMIT)
+        .take(limit)
 
     /**
      * Splits a ranked list into the fixed-size hero row and the remainder.

@@ -40,7 +40,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,8 +56,10 @@ import com.vara.mediatracker.data.api.TMDBClient
 import com.vara.mediatracker.data.api.TMDBSearchItem
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.di.AppContainer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Search, in the [M3E] vocabulary, over the library and TMDB.
@@ -96,7 +97,6 @@ internal fun M3ERoughSearch(
     /** Where "Search needs a key" sends you. */
     onOpenSettings: () -> Unit = {}
 ) {
-    val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     var remote by remember { mutableStateOf(emptyList<TMDBSearchItem>()) }
     var searching by remember { mutableStateOf(false) }
@@ -193,7 +193,9 @@ internal fun M3ERoughSearch(
         )
 
         adding = mediaId
-        scope.launch {
+        // Adding is a user-requested durable sequence: once the Room row lands, leaving Search
+        // must not cancel the cloud push or the navigation that follows it.
+        container.appScope.launch {
             container.mediaDao.upsertMedia(item)
             container.syncManager().pushMediaUpdate(
                 mediaId = item.id,
@@ -203,8 +205,10 @@ internal fun M3ERoughSearch(
                 isStateChange = false,
                 dateAdded = item.dateAdded
             )
-            adding = null
-            onOpen(item)
+            withContext(Dispatchers.Main) {
+                adding = null
+                onOpen(item)
+            }
         }
     }
 

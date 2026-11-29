@@ -79,7 +79,10 @@ data class MediaItemEntity(
      */
     val themeColorHex: String? = null,
     val themeMutedColorHex: String? = null,
-    val themeSecondaryColorHex: String? = null
+    val themeSecondaryColorHex: String? = null,
+    /** Local durable-outbox state; never included in cloud payloads. */
+    val syncDirty: Boolean = false,
+    val syncRevision: Long = 0
 )
 
 @Entity(
@@ -116,7 +119,10 @@ data class EpisodeEntity(
      */
     val airstamp: String? = null,
     val runtime: Int? = null,
-    val updatedAt: String? = null
+    val updatedAt: String? = null,
+    /** Local durable-outbox state; never included in cloud payloads. */
+    val syncDirty: Boolean = false,
+    val syncRevision: Long = 0
 )
 
 /**
@@ -205,7 +211,10 @@ data class CollectionEntity(
     val smartRules: String? = null,
     val completedItemIds: List<String> = emptyList(),
     val isDeleted: Boolean = false,
-    val updatedAt: String? = null
+    val updatedAt: String? = null,
+    /** Local durable-outbox state; never included in cloud payloads. */
+    val syncDirty: Boolean = false,
+    val syncRevision: Long = 0
 )
 
 /**
@@ -241,7 +250,10 @@ data class CollectionItemEntity(
     val collectionId: String,
     val mediaId: String,
     val isDeleted: Boolean = false,
-    val updatedAt: String? = null
+    val updatedAt: String? = null,
+    /** Local durable-outbox state; never included in cloud payloads. */
+    val syncDirty: Boolean = false,
+    val syncRevision: Long = 0
 )
 
 /** Room has no array column; media ids never contain newlines, so join/split is lossless. */
@@ -276,7 +288,10 @@ data class WatchCycleEntity(
     val isComplete: Boolean = false,
     val scopeEpisodeIds: List<String> = emptyList(),
     val isBackfilled: Boolean = false,
-    val updatedAt: String? = null
+    val updatedAt: String? = null,
+    /** Local durable-outbox state; never included in cloud payloads. */
+    val syncDirty: Boolean = false,
+    val syncRevision: Long = 0
 )
 
 /**
@@ -300,5 +315,8 @@ data class WatchEventEntity(
     val voidedAt: String? = null,
     val deduplicationKey: String,
     val isBackfilled: Boolean = false,
-    val updatedAt: String? = null
+    val updatedAt: String? = null,
+    /** Local durable-outbox state; never included in cloud payloads. */
+    val syncDirty: Boolean = false,
+    val syncRevision: Long = 0
 )

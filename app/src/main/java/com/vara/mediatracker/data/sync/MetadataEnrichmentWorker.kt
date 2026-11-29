@@ -1,6 +1,7 @@
 package com.vara.mediatracker.data.sync
 
 import android.content.Context
+import androidx.room.withTransaction
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -139,6 +140,11 @@ class MetadataEnrichmentWorker(
             ?.takeIf { it.isNotEmpty() }
             ?.joinToString(", ")
         val language = details.original_language?.takeIf { it.isNotBlank() }
+        val hydratedTitle = details.title ?: details.name ?: item.title
+        val hydratedOverview = details.overview ?: item.overview
+        val hydratedPoster = TMDBClient.buildPosterUrl(details.poster_path) ?: item.posterUrl
+        val hydratedBackdrop = TMDBClient.buildBackdropUrl(details.backdrop_path) ?: item.backdropUrl
+        val hydratedReleaseDate = details.release_date ?: details.first_air_date ?: item.releaseDate
 
         // Production companies are the "studio" facet for both movies and shows. TV
         // networks are surfaced separately via the network facet, so they are not
@@ -158,8 +164,14 @@ class MetadataEnrichmentWorker(
             tmdb.getTVWatchProviders(tmdbId)
         }).getOrNull()
         val providerEntries = providerEntries(providersResponse, region)
-        val providers = providerEntries.map { it.provider_name }
-            .takeIf { it.isNotEmpty() }?.joinToString(", ")
+        val providers = if (providersResponse == null) {
+            // A failed request is not "resolved, none available"; leave the column NULL so
+            // the row remains eligible for a later retry.
+            item.providers
+        } else {
+            providerEntries.map { it.provider_name }
+                .takeIf { it.isNotEmpty() }?.joinToString(", ") ?: ""
+        }
 
         // Logo paths TMDB already returned, kept so every surface can show the real
         // network/studio/provider logo instead of a coloured letter marker. Keyed by
@@ -179,18 +191,25 @@ class MetadataEnrichmentWorker(
             }
         }
 
-        db.mediaDao().upsertMedia(
-            item.copy(
+        db.withTransaction {
+            db.mediaDao().updateMediaMetadata(
+                id = item.id,
+                title = hydratedTitle,
+                overview = hydratedOverview,
+                posterUrl = hydratedPoster,
+                backdropUrl = hydratedBackdrop,
+                releaseDate = hydratedReleaseDate
+            )
+            db.mediaDao().updateDiscoveryMetadata(
+                id = item.id,
                 genres = genres ?: "",
                 language = language ?: "",
                 studios = studios ?: "",
-                // Empty string marks "resolved, none available" so the row drops out of
-                // the enrichment query instead of being retried forever.
-                providers = providers ?: "",
+                providers = providers,
                 network = network ?: item.network
             )
-        )
-        if (logos.isNotEmpty()) db.facetLogoDao().upsertLogos(logos)
+            if (logos.isNotEmpty()) db.facetLogoDao().upsertLogos(logos)
+        }
         return true
     }
 

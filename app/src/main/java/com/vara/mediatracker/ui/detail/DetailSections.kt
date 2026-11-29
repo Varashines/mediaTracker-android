@@ -1,0 +1,444 @@
+package com.vara.mediatracker.ui.detail
+
+import android.content.Intent
+import android.provider.CalendarContract
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.vara.mediatracker.data.api.TMDBCastMember
+import com.vara.mediatracker.data.api.TMDBClient
+import com.vara.mediatracker.data.api.TMDBSearchItem
+import com.vara.mediatracker.data.model.EpisodeEntity
+import com.vara.mediatracker.data.model.MediaItemEntity
+import com.vara.mediatracker.ui.m3e.*
+
+
+internal enum class DetailSection(val label: String) {
+    Seasons("Seasons"),
+    Info("Info"),
+    Overview("Overview"),
+    Related("Related")
+}
+
+internal fun LazyListScope.detailSeasons(
+    seasons: List<Int>,
+    currentSeason: Int,
+    seasonEpisodes: List<EpisodeEntity>,
+    onPickSeason: () -> Unit,
+    onSeasonWatched: (Boolean) -> Unit,
+    onEpisodeWatched: (EpisodeEntity, Boolean) -> Unit
+) {
+    // The heading and its button pin, so the season you are reading is never a
+    // question. The picker under it does not: it is set once a visit, and pinning it too
+    // would leave three pinned rows on a phone.
+    stickyHeader(key = "season") {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(M3EColor.page())
+                .padding(vertical = M3ESpacing.tightGap)
+        ) {
+            val allWatched =
+                seasonEpisodes.isNotEmpty() && seasonEpisodes.all { it.isWatched }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // The heading is the picker.
+                //
+                // It already says which season you are in, so tapping it to change it is
+                // the most direct thing there is, and the caret is what says it is
+                // tappable. The pills it opens are the same ones that used to sit on the
+                // page — they were not the problem, the row they occupied was, and a
+                // show with thirty-one seasons turned that row into a scrubber.
+                // A show with one season has nothing to pick, so the heading stays a
+                // heading: no caret, and nothing to tap. Offering a picker for a list of
+                // one is a control that can only disappoint.
+                val canPickSeason = seasons.size > 1
+                Row(
+                    modifier = Modifier
+                        .clip(M3EShape.chip())
+                        .then(
+                            if (canPickSeason) {
+                                Modifier.clickable {
+                                    onPickSeason()
+                                }
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .minimumInteractiveComponentSize()
+                        .padding(horizontal = M3ESpacing.tightGap, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Season $currentSeason",
+                        style = M3EType.sectionTitle(),
+                        color = M3EColor.text(),
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    if (canPickSeason) {
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Default.ExpandMore,
+                            contentDescription = "Change season",
+                            tint = M3EColor.accent(),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                // A split button: the action the heading is about, and the other
+                // direction of it in the menu. The primary is what you mean nine times
+                // in ten, so it gets the face; "the opposite of this" is a menu item,
+                // not a second button competing with it.
+                // One button, not two. The menu held the opposite of the button that
+                // was already on screen, so it offered "mark all watched" beside a
+                // "watch season" button and "clear all" beside a "clear season" one:
+                // the same action, twice, with the second hidden behind a chevron.
+                Button(
+                    onClick = { onSeasonWatched(!allWatched) },
+                    colors = tintedButtonColors()
+                ) {
+                    Text(
+                        text = if (allWatched) "Clear season" else "Watch season",
+                        style = M3EType.action()
+                    )
+                }
+            }
+        }
+    }
+    if (seasonEpisodes.isEmpty()) {
+        item {
+            M3ETonalCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "No episodes here yet.",
+                    style = M3EType.rowSupporting(),
+                    color = M3EColor.textMuted(),
+                    modifier = Modifier.padding(M3ESpacing.cardGap)
+                )
+            }
+        }
+    } else {
+        items(
+            items = seasonEpisodes,
+            key = { it.uniqueId }
+        ) { episode ->
+            EpisodeRow(
+                episode = episode,
+                watched = episode.isWatched,
+                onToggle = { onEpisodeWatched(episode, it) }
+            )
+        }
+    }
+}
+
+internal fun LazyListScope.detailInfo(
+    item: MediaItemEntity,
+    ordered: List<EpisodeEntity>,
+    cast: List<TMDBCastMember>
+) {
+    item {
+        Column(verticalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)) {
+            if (item.overview.isNotBlank()) {
+                // No heading above it: the synopsis is the first thing under the title,
+                // and "Overview" only repeated that. Padding so it does not sit on the
+                // chips above it.
+                Text(
+                    text = item.overview,
+                    style = M3EType.rowSupporting(),
+                    color = M3EColor.textMuted(),
+                    modifier = Modifier.padding(
+                        top = M3ESpacing.tightGap,
+                        bottom = M3ESpacing.tightGap
+                    )
+                )
+            }
+            M3ESectionHeader("Details", icon = Icons.Default.Info, tint = M3EColor.textMuted())
+            M3ETonalCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(vertical = M3ESpacing.tightGap)) {
+                    // Read once: `item` is a delegated property, so its fields cannot
+                    // be smart-cast after a null check.
+                    val orderedCount = ordered.size
+                    val watchedCount = ordered.count { it.isWatched }
+                    val genres = item.genres
+                    val network = item.network
+                    val released = item.releaseDate
+                    if (orderedCount > 0) {
+                        DetailRow("Progress", "$watchedCount / $orderedCount episodes")
+                    }
+                    if (!genres.isNullOrBlank()) {
+                        DetailRow("Genres", genres, lines = 2)
+                    }
+                    if (!network.isNullOrBlank()) DetailRow("Network", network)
+                    if (!released.isNullOrBlank()) {
+                        DetailRow("Released", indianDate(released) ?: released)
+                        // One tap into the calendar the user already has, rather than
+                        // another reminder system inside the app.
+                        val calendarContext = LocalContext.current
+                        val releaseDay = remember(released) { isoDay(released) }
+                        if (releaseDay != null) {
+                            TextButton(
+                                onClick = {
+                                    calendarContext.startActivity(
+                                        Intent(Intent.ACTION_INSERT).apply {
+                                            data = CalendarContract.Events.CONTENT_URI
+                                            putExtra(
+                                                CalendarContract.Events.TITLE,
+                                                "Release: ${item.title}"
+                                            )
+                                            putExtra(CalendarContract.Events.ALL_DAY, true)
+                                            putExtra(
+                                                CalendarContract.EXTRA_EVENT_BEGIN_TIME,
+                                                releaseDay.atStartOfDay()
+                                                    .atZone(java.time.ZoneId.systemDefault())
+                                                    .toInstant().toEpochMilli()
+                                            )
+                                        }
+                                    )
+                                },
+                                modifier = Modifier.padding(start = 12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.CalendarMonth,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add to calendar", style = M3EType.action())
+                            }
+                        }
+                    }
+                    DetailRow("Added", indianDate(item.dateAdded) ?: "—", divider = false)
+                }
+            }
+
+            if (cast.isNotEmpty()) {
+                M3ESectionHeader("Cast", icon = Icons.Default.People, tint = M3EColor.positive())
+                // A strip, because a cast is browsed sideways: you are looking for a
+                // face, not reading a list, and a horizontal run shows far more of them
+                // in the same height.
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)) {
+                    items(cast.take(15), key = { it.id }) { member ->
+                        CastCard(member)
+                    }
+                }
+            }
+        }
+    }
+}
+
+internal fun LazyListScope.detailRelated(
+    related: List<TMDBSearchItem>,
+    onOpenRelated: (TMDBSearchItem) -> Unit
+) {
+    // No heading: the posters are already in a row under the cast, and the section
+    // announces itself.
+    if (related.isEmpty()) {
+        item {
+            M3ETonalCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Nothing to suggest yet.",
+                    style = M3EType.rowSupporting(),
+                    color = M3EColor.textMuted(),
+                    modifier = Modifier.padding(M3ESpacing.cardGap)
+                )
+            }
+        }
+    } else {
+        // Rows of three, built here rather than by the grid. A row of weighted cards
+        // each carrying its own aspect ratio is the same shape the grid gave them, and
+        // it is what a column can hold.
+        related.chunked(3).forEach { row ->
+            item(key = "related_${row.first().media_type}_${row.first().id}") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(M3ESpacing.inlineGap)
+                ) {
+                    row.forEach { result ->
+                        RelatedCard(
+                            result = result,
+                            modifier = Modifier.weight(1f),
+                            onClick = { onOpenRelated(result) }
+                        )
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun EpisodeRow(episode: EpisodeEntity, watched: Boolean, onToggle: (Boolean) -> Unit) {
+    M3ETonalCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(M3ESpacing.inlineGap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "E${episode.episodeNumber}",
+                style = M3EType.metric(),
+                color = if (watched) M3EColor.textMuted() else M3EColor.accentText(background = M3EColor.card()),
+                maxLines = 1,
+                modifier = Modifier.width(56.dp)
+            )
+            Spacer(Modifier.width(M3ESpacing.inlineGap))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = episode.name.ifBlank { "Episode ${episode.episodeNumber}" },
+                    style = M3EType.rowTitleStrong(),
+                    color = M3EColor.text(),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                // Its own line, not a trailing column: an intrinsic-width sibling beside a weighted
+                // one takes the space the name needs and squeezes it, which is what used to happen
+                // to the labels in the Details card.
+                val aired = indianDate(episode.airDate)
+                if (!aired.isNullOrBlank()) {
+                    Text(
+                        text = aired,
+                        style = M3EType.rowSupporting(),
+                        color = M3EColor.textMuted(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Checkbox(
+                checked = watched,
+                onCheckedChange = onToggle,
+                modifier = Modifier.semantics {
+                    contentDescription = episodeCheckboxContentDescription(
+                        seasonNumber = episode.seasonNumber,
+                        episodeNumber = episode.episodeNumber,
+                        name = episode.name
+                    )
+                    stateDescription = if (watched) "Watched" else "Unwatched"
+                }
+            )
+        }
+    }
+}
+
+/** One suggestion, as the Library shows a title: poster over name. */
+@Composable
+internal fun RelatedCard(result: TMDBSearchItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val title = result.title ?: result.name ?: "Untitled"
+    M3EArtworkCard(title = title, modifier = modifier, onClick = onClick) {
+        AsyncImage(
+            model = TMDBClient.buildPosterUrl(result.poster_path),
+            contentDescription = title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(M3EShape.chip())
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        )
+    }
+}
+
+/** One cast member in the strip: portrait, name, and the role they played. */
+@Composable
+internal fun CastCard(member: TMDBCastMember) {
+    Column(
+        modifier = Modifier.width(84.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        AsyncImage(
+            model = TMDBClient.buildProfileUrl(member.profile_path),
+            // Name and character are printed immediately below the portrait.
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(72.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        )
+        Spacer(Modifier.height(M3ESpacing.tightGap))
+        Text(
+            text = member.name,
+            style = M3EType.rowSupporting(),
+            fontWeight = FontWeight.SemiBold,
+            color = M3EColor.text(),
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        val character = member.character
+        if (!character.isNullOrBlank()) {
+            Text(
+                text = character,
+                style = M3EType.rowSupporting(),
+                color = M3EColor.textMuted(),
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** A label/value row inside a card, spaced by the rhythm rather than by padding literals. */
+@Composable
+internal fun DetailRow(label: String, value: String, divider: Boolean = true, lines: Int = 1) {
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = M3ESpacing.cardGap, vertical = M3ESpacing.rowGap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = M3EType.rowSupporting(),
+                color = M3EColor.textMuted(),
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = value,
+                style = M3EType.rowTitleStrong(),
+                color = M3EColor.text(),
+                maxLines = lines,
+                textAlign = TextAlign.End,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(2f)
+            )
+        }
+        if (divider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = M3ESpacing.cardGap),
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+        }
+    }
+}

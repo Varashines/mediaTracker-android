@@ -46,7 +46,7 @@ class SyncWorker(
         // and it re-fetched the whole library every 30 minutes. `sync` diffs against the cloud
         // and only asks for rows newer than the stored watermark — an idle pass pulls nothing.
         val outcome = withPerformanceHint(applicationContext, SYNC_TARGET_MILLIS) {
-            container.syncManager().sync(since = prefs.syncWatermark)
+            container.syncManager().sync(checkpoints = prefs.syncCheckpoints)
         }
         val failure = outcome.exceptionOrNull()
         if (failure != null) {
@@ -57,7 +57,9 @@ class SyncWorker(
             return if (retryable) Result.retry() else Result.failure()
         }
 
-        outcome.getOrNull()?.watermark?.let { prefs.syncWatermark = it }
+        // The manager commits each table immediately after its apply. Mirror the completed value
+        // here as well so this worker path never falls back to the legacy scalar watermark.
+        outcome.getOrNull()?.let { prefs.syncCheckpoints = it.checkpoints }
         val count = outcome.getOrNull()?.let { it.incoming + it.outgoing } ?: 0
         SyncScheduler.recordSyncCompletion(applicationContext)
         // Background sync is the one that most often brings new rows; without this the widgets

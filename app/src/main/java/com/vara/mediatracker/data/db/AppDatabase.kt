@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.Flow
  * Backup validation compares against this instead of a hand-copied literal, so a
  * new migration cannot leave the importer accepting a schema it cannot read.
  */
-const val MEDIA_TRACKER_DATABASE_VERSION = 17
+const val MEDIA_TRACKER_DATABASE_VERSION = 18
 
 @Dao
 interface MediaDao {
@@ -37,16 +37,75 @@ interface MediaDao {
     suspend fun getAllMediaList(): List<MediaItemEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertMedia(items: List<MediaItemEntity>)
+    suspend fun insertMedia(items: List<MediaItemEntity>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertMedia(item: MediaItemEntity)
+    /**
+     * Local inserts enter the durable outbox. Metadata-only rewrites of an existing clean row keep
+     * its markers; an explicitly dirty local rewrite advances the persisted revision.
+     */
+    @Transaction
+    suspend fun upsertMedia(items: List<MediaItemEntity>) {
+        if (items.isEmpty()) return
+        val current = getMediaByIds(items.map { it.id }).associateBy { it.id }
+        insertMedia(items.map { item ->
+            val local = current[item.id]
+            when {
+                local == null && !item.syncDirty -> item.copy(
+                    syncDirty = true, syncRevision = item.syncRevision + 1
+                )
+                local == null -> item
+                item.syncDirty -> item.copy(
+                    syncDirty = true,
+                    syncRevision = maxOf(local.syncRevision + 1, item.syncRevision)
+                )
+                else -> item.copy(syncDirty = local.syncDirty, syncRevision = local.syncRevision)
+            }
+        })
+    }
+
+    @Transaction
+    suspend fun upsertMedia(item: MediaItemEntity) = upsertMedia(listOf(item))
+
+    /**
+     * Cloud writes never replace the local outbox markers, and a row edited while the pull was in
+     * flight is skipped altogether. The fresh read is inside the transaction for that reason.
+     */
+    @Transaction
+    suspend fun upsertIncomingMedia(items: List<MediaItemEntity>) {
+        if (items.isEmpty()) return
+        val current = getMediaByIds(items.map { it.id }).associateBy { it.id }
+        val applicable = items.mapNotNull { incoming ->
+            val local = current[incoming.id]
+            when {
+                local == null -> incoming
+                local.syncDirty -> null
+                else -> incoming.copy(syncDirty = local.syncDirty, syncRevision = local.syncRevision)
+            }
+        }
+        insertMedia(applicable)
+    }
+
+    /** Metadata enrichment writes only its own columns and cannot undo a concurrent user edit. */
+    @Query("UPDATE media_items SET title = :title, overview = :overview, posterUrl = :posterUrl, backdropUrl = :backdropUrl, releaseDate = :releaseDate WHERE id = :id")
+    suspend fun updateMediaMetadata(id: String, title: String, overview: String, posterUrl: String?, backdropUrl: String?, releaseDate: String?)
+
+    @Query("UPDATE media_items SET themeColorHex = :primary, themeMutedColorHex = :muted, themeSecondaryColorHex = :secondary WHERE id = :id")
+    suspend fun updateThemeColors(id: String, primary: String?, muted: String?, secondary: String?)
+
+    @Query("SELECT * FROM media_items WHERE syncDirty = 1")
+    suspend fun getDirtyMedia(): List<MediaItemEntity>
+
+    @Query("UPDATE media_items SET syncDirty = 1, syncRevision = syncRevision + 1 WHERE id = :id")
+    suspend fun markMediaDirty(id: String)
+
+    @Query("UPDATE media_items SET syncDirty = 0 WHERE id = :id AND syncRevision = :revision AND syncDirty = 1")
+    suspend fun clearMediaDirty(id: String, revision: Long)
 
     /**
      * State change. Also stamps `lastInteractionDate` — it is the sync conflict key
      * ("last user edit"), so it must move for any user-visible tracking change.
      */
-    @Query("UPDATE media_items SET state = :state, lastStateChangeDate = :now, lastInteractionDate = :now WHERE id = :id")
+    @Query("UPDATE media_items SET state = :state, lastStateChangeDate = :now, lastInteractionDate = :now, syncDirty = 1, syncRevision = syncRevision + 1 WHERE id = :id")
     suspend fun updateState(id: String, state: String, now: String)
 
     /** Bulk state change for Library multi-select: one statement instead of N. */
@@ -54,28 +113,28 @@ interface MediaDao {
     @Query("SELECT * FROM media_items WHERE id IN (:ids)")
     suspend fun getMediaByIds(ids: List<String>): List<MediaItemEntity>
 
-    @Query("UPDATE media_items SET state = :state, lastStateChangeDate = :now, lastInteractionDate = :now WHERE id IN (:ids)")
+    @Query("UPDATE media_items SET state = :state, lastStateChangeDate = :now, lastInteractionDate = :now, syncDirty = 1, syncRevision = syncRevision + 1 WHERE id IN (:ids)")
     suspend fun updateStateForIds(ids: List<String>, state: String, now: String)
 
     /**
      * Soft-deletes a title. Rows are kept (tombstoned) so the delete syncs across devices
      * and can be undone; every read already filters `isSoftDeleted = 0`.
      */
-    @Query("UPDATE media_items SET isSoftDeleted = 1, lastStateChangeDate = :now, lastInteractionDate = :now WHERE id = :id")
+    @Query("UPDATE media_items SET isSoftDeleted = 1, lastStateChangeDate = :now, lastInteractionDate = :now, syncDirty = 1, syncRevision = syncRevision + 1 WHERE id = :id")
     suspend fun softDelete(id: String, now: String)
 
-    @Query("UPDATE media_items SET isSoftDeleted = 1, lastStateChangeDate = :now, lastInteractionDate = :now WHERE id IN (:ids)")
+    @Query("UPDATE media_items SET isSoftDeleted = 1, lastStateChangeDate = :now, lastInteractionDate = :now, syncDirty = 1, syncRevision = syncRevision + 1 WHERE id IN (:ids)")
     suspend fun softDeleteForIds(ids: List<String>, now: String)
 
     /** Puts a soft-deleted row back. The counterpart to [softDelete], for Undo. */
-    @Query("UPDATE media_items SET isSoftDeleted = 0, lastStateChangeDate = :now, lastInteractionDate = :now WHERE id = :id")
+    @Query("UPDATE media_items SET isSoftDeleted = 0, lastStateChangeDate = :now, lastInteractionDate = :now, syncDirty = 1, syncRevision = syncRevision + 1 WHERE id = :id")
     suspend fun restore(id: String, now: String)
 
     /**
      * Taste change (like/love). Stamps `lastInteractionDate` too — a like is a user edit and
      * the sync keys on it, so without this an Android like never looked newer than the Mac.
      */
-    @Query("UPDATE media_items SET taste = :taste, lastInteractionDate = :now WHERE id = :id")
+    @Query("UPDATE media_items SET taste = :taste, lastInteractionDate = :now, syncDirty = 1, syncRevision = syncRevision + 1 WHERE id = :id")
     suspend fun updateTaste(id: String, taste: String, now: String)
 
     /** One-off heal: rewrite a legacy taste spelling to its canonical form. */
@@ -97,6 +156,85 @@ interface MediaDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertEpisodes(episodes: List<EpisodeEntity>)
+
+    /** Inserts newly discovered episodes without replacing a concurrent tracking row. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertNewEpisodes(episodes: List<EpisodeEntity>)
+
+    /** Metadata-only update: network enrichment must never touch watch state or sync markers. */
+    @Query(
+        """
+        UPDATE tv_episodes SET
+            name = :name, overview = :overview, stillPath = :stillPath,
+            airDate = :airDate, airTime = :airTime, airstamp = :airstamp, runtime = :runtime
+        WHERE uniqueId = :uniqueId
+        """
+    )
+    suspend fun updateEpisodeMetadata(
+        uniqueId: String,
+        name: String,
+        overview: String,
+        stillPath: String?,
+        airDate: String?,
+        airTime: String?,
+        airstamp: String?,
+        runtime: Int?
+    )
+
+    /** Metadata-only show schedule update, safe while a user edits watch state. */
+    @Query(
+        """
+        UPDATE media_items
+        SET nextAiringInstant = :nextAiringInstant, timezone = :timezone, network = :network
+        WHERE id = :id
+        """
+    )
+    suspend fun updateEpisodeSchedule(id: String, nextAiringInstant: String?, timezone: String?, network: String?)
+
+    /** Metadata-only Discovery facets update, safe during concurrent tracking edits. */
+    @Query(
+        """
+        UPDATE media_items
+        SET genres = :genres, language = :language, studios = :studios,
+            providers = :providers, network = :network
+        WHERE id = :id
+        """
+    )
+    suspend fun updateDiscoveryMetadata(
+        id: String,
+        genres: String,
+        language: String,
+        studios: String,
+        providers: String?,
+        network: String?
+    )
+
+    @Query("SELECT * FROM tv_episodes WHERE uniqueId IN (:ids)")
+    suspend fun getEpisodesByIds(ids: List<String>): List<EpisodeEntity>
+
+    @Transaction
+    suspend fun upsertIncomingEpisodes(episodes: List<EpisodeEntity>) {
+        if (episodes.isEmpty()) return
+        val current = getEpisodesByIds(episodes.map { it.uniqueId }).associateBy { it.uniqueId }
+        val applicable = episodes.mapNotNull { incoming ->
+            val local = current[incoming.uniqueId]
+            when {
+                local == null -> incoming
+                local.syncDirty -> null
+                else -> incoming.copy(syncDirty = local.syncDirty, syncRevision = local.syncRevision)
+            }
+        }
+        upsertEpisodes(applicable)
+    }
+
+    @Query("SELECT * FROM tv_episodes WHERE syncDirty = 1")
+    suspend fun getDirtyEpisodes(): List<EpisodeEntity>
+
+    @Query("UPDATE tv_episodes SET syncDirty = 1, syncRevision = syncRevision + 1 WHERE uniqueId = :uniqueId")
+    suspend fun markEpisodeDirty(uniqueId: String)
+
+    @Query("UPDATE tv_episodes SET syncDirty = 0 WHERE uniqueId = :uniqueId AND syncRevision = :revision AND syncDirty = 1")
+    suspend fun clearEpisodeDirty(uniqueId: String, revision: Long)
 
     /**
      * Deletes rows this show should no longer have, never a watched one.
@@ -120,22 +258,22 @@ interface MediaDao {
     @Query(
         """
         UPDATE tv_episodes SET isWatched = 0, watchedDate = NULL
-        WHERE showId = :showId AND isWatched = 1
+        WHERE showId = :showId AND isWatched = 1 AND syncDirty = 0
           AND (watchedDate IS NULL OR watchedDate < :startedAt)
         """
     )
     suspend fun clearEpisodeProjectionBefore(showId: String, startedAt: String)
 
-    @Query("UPDATE tv_episodes SET isWatched = :watched, watchedDate = :watchedDate WHERE uniqueId = :uniqueId")
+    @Query("UPDATE tv_episodes SET isWatched = :watched, watchedDate = :watchedDate, syncDirty = 1, syncRevision = syncRevision + 1 WHERE uniqueId = :uniqueId")
     suspend fun setEpisodeWatched(uniqueId: String, watched: Boolean, watchedDate: String?)
 
-    @Query("UPDATE tv_episodes SET isWatched = :watched, watchedDate = :watchedDate WHERE showId = :showId AND seasonNumber = :seasonNumber")
+    @Query("UPDATE tv_episodes SET isWatched = :watched, watchedDate = :watchedDate, syncDirty = 1, syncRevision = syncRevision + 1 WHERE showId = :showId AND seasonNumber = :seasonNumber")
     suspend fun setSeasonEpisodesWatched(showId: String, seasonNumber: Int, watched: Boolean, watchedDate: String?)
 
-    @Query("UPDATE tv_episodes SET isWatched = :watched, watchedDate = :watchedDate WHERE showId = :showId")
+    @Query("UPDATE tv_episodes SET isWatched = :watched, watchedDate = :watchedDate, syncDirty = 1, syncRevision = syncRevision + 1 WHERE showId = :showId")
     suspend fun setAllEpisodesWatched(showId: String, watched: Boolean, watchedDate: String?)
 
-    @Query("UPDATE media_items SET lastInteractionDate = :now WHERE id = :id")
+    @Query("UPDATE media_items SET lastInteractionDate = :now, syncDirty = 1, syncRevision = syncRevision + 1 WHERE id = :id")
     suspend fun updateLastInteractionDate(id: String, now: String)
 
     /**
@@ -300,10 +438,50 @@ interface CollectionDao {
     suspend fun getCollection(id: String): CollectionEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertCollections(collections: List<CollectionEntity>)
+    suspend fun insertCollections(collections: List<CollectionEntity>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertCollection(collection: CollectionEntity)
+    /** Local collection writes enter the outbox before any direct push is attempted. */
+    @Transaction
+    suspend fun upsertCollections(collections: List<CollectionEntity>) {
+        if (collections.isEmpty()) return
+        val current = getCollectionsByIds(collections.map { it.id }).associateBy { it.id }
+        insertCollections(collections.map { collection ->
+            collection.copy(
+                syncDirty = true,
+                syncRevision = (current[collection.id]?.syncRevision ?: collection.syncRevision) + 1
+            )
+        })
+    }
+
+    @Transaction
+    suspend fun upsertCollection(collection: CollectionEntity) = upsertCollections(listOf(collection))
+
+    @Query("SELECT * FROM collections WHERE id IN (:ids)")
+    suspend fun getCollectionsByIds(ids: List<String>): List<CollectionEntity>
+
+    @Transaction
+    suspend fun upsertIncomingCollections(collections: List<CollectionEntity>) {
+        if (collections.isEmpty()) return
+        val current = getCollectionsByIds(collections.map { it.id }).associateBy { it.id }
+        val applicable = collections.mapNotNull { incoming ->
+            val local = current[incoming.id]
+            when {
+                local == null -> incoming
+                local.syncDirty -> null
+                else -> incoming.copy(syncDirty = local.syncDirty, syncRevision = local.syncRevision)
+            }
+        }
+        insertCollections(applicable)
+    }
+
+    @Query("SELECT * FROM collections WHERE syncDirty = 1")
+    suspend fun getDirtyCollections(): List<CollectionEntity>
+
+    @Query("UPDATE collections SET syncDirty = 1, syncRevision = syncRevision + 1 WHERE id = :id")
+    suspend fun markCollectionDirty(id: String)
+
+    @Query("UPDATE collections SET syncDirty = 0 WHERE id = :id AND syncRevision = :revision AND syncDirty = 1")
+    suspend fun clearCollectionDirty(id: String, revision: Long)
 
     @Query("SELECT * FROM collection_items")
     suspend fun getAllCollectionItems(): List<CollectionItemEntity>
@@ -315,17 +493,59 @@ interface CollectionDao {
     fun observeAllItems(): Flow<List<CollectionItemEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertCollectionItems(items: List<CollectionItemEntity>)
+    suspend fun insertCollectionItems(items: List<CollectionItemEntity>)
 
-    @Query("UPDATE collections SET name = :name, updatedAt = :now WHERE id = :id")
+    @Query("SELECT * FROM collection_items WHERE collectionId IN (:collectionIds)")
+    suspend fun getCollectionItemsByCollections(collectionIds: List<String>): List<CollectionItemEntity>
+
+    /** Local membership writes are durable even if the process dies before the direct push. */
+    @Transaction
+    suspend fun upsertCollectionItems(items: List<CollectionItemEntity>) {
+        if (items.isEmpty()) return
+        val current = getCollectionItemsByCollections(items.map { it.collectionId }.distinct())
+            .associateBy { it.collectionId to it.mediaId }
+        insertCollectionItems(items.map { item ->
+            item.copy(
+                syncDirty = true,
+                syncRevision = (current[item.collectionId to item.mediaId]?.syncRevision ?: item.syncRevision) + 1
+            )
+        })
+    }
+
+    @Transaction
+    suspend fun upsertIncomingCollectionItems(items: List<CollectionItemEntity>) {
+        if (items.isEmpty()) return
+        val current = getCollectionItemsByCollections(items.map { it.collectionId }.distinct())
+            .associateBy { it.collectionId to it.mediaId }
+        val applicable = items.mapNotNull { incoming ->
+            val local = current[incoming.collectionId to incoming.mediaId]
+            when {
+                local == null -> incoming
+                local.syncDirty -> null
+                else -> incoming.copy(syncDirty = local.syncDirty, syncRevision = local.syncRevision)
+            }
+        }
+        insertCollectionItems(applicable)
+    }
+
+    @Query("SELECT * FROM collection_items WHERE syncDirty = 1")
+    suspend fun getDirtyCollectionItems(): List<CollectionItemEntity>
+
+    @Query("UPDATE collection_items SET syncDirty = 1, syncRevision = syncRevision + 1 WHERE collectionId = :collectionId AND mediaId = :mediaId")
+    suspend fun markCollectionItemDirty(collectionId: String, mediaId: String)
+
+    @Query("UPDATE collection_items SET syncDirty = 0 WHERE collectionId = :collectionId AND mediaId = :mediaId AND syncRevision = :revision AND syncDirty = 1")
+    suspend fun clearCollectionItemDirty(collectionId: String, mediaId: String, revision: Long)
+
+    @Query("UPDATE collections SET name = :name, updatedAt = :now, syncDirty = 1, syncRevision = syncRevision + 1 WHERE id = :id")
     suspend fun rename(id: String, name: String, now: String)
 
     /** Tombstone, not a delete: the Mac has to learn the collection is gone. */
-    @Query("UPDATE collections SET isDeleted = 1, updatedAt = :now WHERE id = :id")
+    @Query("UPDATE collections SET isDeleted = 1, updatedAt = :now, syncDirty = 1, syncRevision = syncRevision + 1 WHERE id = :id")
     suspend fun softDelete(id: String, now: String)
 
     /** The undo side of [softDelete]; the row is still there, so nothing has to be rebuilt. */
-    @Query("UPDATE collections SET isDeleted = 0, updatedAt = :now WHERE id = :id")
+    @Query("UPDATE collections SET isDeleted = 0, updatedAt = :now, syncDirty = 1, syncRevision = syncRevision + 1 WHERE id = :id")
     suspend fun restore(id: String, now: String)
 }
 
@@ -381,11 +601,90 @@ interface WatchHistoryDao {
     @Query("DELETE FROM watch_events WHERE mediaId IN (:mediaIds)")
     suspend fun deleteEventsFor(mediaIds: List<String>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertCycles(cycles: List<WatchCycleEntity>)
+    @Query("SELECT * FROM watch_cycles WHERE id IN (:ids)")
+    suspend fun getCyclesByIds(ids: List<String>): List<WatchCycleEntity>
+
+    @Query("SELECT * FROM watch_events WHERE id IN (:ids)")
+    suspend fun getEventsByIds(ids: List<String>): List<WatchEventEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertEvents(events: List<WatchEventEntity>)
+    suspend fun insertCycles(cycles: List<WatchCycleEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEvents(events: List<WatchEventEntity>)
+
+    /** WatchHistoryRecorder writes local facts; they enter the durable outbox here. */
+    @Transaction
+    suspend fun upsertCycles(cycles: List<WatchCycleEntity>) {
+        if (cycles.isEmpty()) return
+        val current = getCyclesByIds(cycles.map { it.id }).associateBy { it.id }
+        insertCycles(cycles.map { cycle ->
+            cycle.copy(
+                syncDirty = true,
+                syncRevision = (current[cycle.id]?.syncRevision ?: cycle.syncRevision) + 1
+            )
+        })
+    }
+
+    @Transaction
+    suspend fun upsertEvents(events: List<WatchEventEntity>) {
+        if (events.isEmpty()) return
+        val current = getEventsByIds(events.map { it.id }).associateBy { it.id }
+        insertEvents(events.map { event ->
+            event.copy(
+                syncDirty = true,
+                syncRevision = (current[event.id]?.syncRevision ?: event.syncRevision) + 1
+            )
+        })
+    }
+
+    @Transaction
+    suspend fun upsertIncomingCycles(cycles: List<WatchCycleEntity>) {
+        if (cycles.isEmpty()) return
+        val current = getCyclesByIds(cycles.map { it.id }).associateBy { it.id }
+        val applicable = cycles.mapNotNull { incoming ->
+            val local = current[incoming.id]
+            when {
+                local == null -> incoming
+                local.syncDirty -> null
+                else -> incoming.copy(syncDirty = local.syncDirty, syncRevision = local.syncRevision)
+            }
+        }
+        insertCycles(applicable)
+    }
+
+    @Transaction
+    suspend fun upsertIncomingEvents(events: List<WatchEventEntity>) {
+        if (events.isEmpty()) return
+        val current = getEventsByIds(events.map { it.id }).associateBy { it.id }
+        val applicable = events.mapNotNull { incoming ->
+            val local = current[incoming.id]
+            when {
+                local == null -> incoming
+                local.syncDirty -> null
+                else -> incoming.copy(syncDirty = local.syncDirty, syncRevision = local.syncRevision)
+            }
+        }
+        insertEvents(applicable)
+    }
+
+    @Query("SELECT * FROM watch_cycles WHERE syncDirty = 1")
+    suspend fun getDirtyCycles(): List<WatchCycleEntity>
+
+    @Query("SELECT * FROM watch_events WHERE syncDirty = 1")
+    suspend fun getDirtyEvents(): List<WatchEventEntity>
+
+    @Query("UPDATE watch_cycles SET syncDirty = 1, syncRevision = syncRevision + 1 WHERE id = :id")
+    suspend fun markCycleDirty(id: String)
+
+    @Query("UPDATE watch_events SET syncDirty = 1, syncRevision = syncRevision + 1 WHERE id = :id")
+    suspend fun markEventDirty(id: String)
+
+    @Query("UPDATE watch_cycles SET syncDirty = 0 WHERE id = :id AND syncRevision = :revision AND syncDirty = 1")
+    suspend fun clearCycleDirty(id: String, revision: Long)
+
+    @Query("UPDATE watch_events SET syncDirty = 0 WHERE id = :id AND syncRevision = :revision AND syncDirty = 1")
+    suspend fun clearEventDirty(id: String, revision: Long)
 }
 
 @Database(

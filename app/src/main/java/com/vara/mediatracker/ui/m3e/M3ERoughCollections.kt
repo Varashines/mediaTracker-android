@@ -30,6 +30,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -43,7 +44,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +64,9 @@ import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.common.AppToast
 import com.vara.mediatracker.ui.common.LibraryCore
 import com.vara.mediatracker.ui.theme.AppTextStyles
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Collections, in the [M3E] vocabulary.
@@ -95,7 +97,6 @@ internal fun M3ERoughCollections(
     }
 
     val library = core.items
-    val scope = rememberCoroutineScope()
     // Bumped after every write, because the DAO's read is a one-shot rather than a Flow.
     var revision by remember { mutableIntStateOf(0) }
     var creating by remember { mutableStateOf(false) }
@@ -243,7 +244,9 @@ internal fun M3ERoughCollections(
                 val now = TrackingLogic.isoNow()
                 val dao = container.database.collectionDao()
                 val target = editing
-                scope.launch {
+                // The sheet can close while Room or the cloud is answering. The write sequence
+                // belongs to the app, not to the composable that requested it.
+                container.appScope.launch {
                     val entity = target?.let { existing ->
                         // Re-read before writing: the sheet was opened with a snapshot, and a
                         // cloud pull may have changed the rules or pin state while it was up.
@@ -259,18 +262,20 @@ internal fun M3ERoughCollections(
                         updatedAt = now
                     )
                     dao.upsertCollection(entity)
-                    revision++
+                    withContext(Dispatchers.Main) { revision++ }
                     runCatching { container.syncManager().pushCollections(listOf(entity)) }
-                    creating = false
-                    editing = null
+                    withContext(Dispatchers.Main) {
+                        creating = false
+                        editing = null
+                    }
                 }
             },
             onDelete = { collection ->
                 val now = TrackingLogic.isoNow()
                 val dao = container.database.collectionDao()
-                scope.launch {
+                container.appScope.launch {
                     dao.softDelete(collection.id, now)
-                    revision++
+                    withContext(Dispatchers.Main) { revision++ }
                     // Push the tombstone immediately; the next sync would do it too, but the
                     // collection should disappear from the other device now.
                     runCatching {
@@ -278,23 +283,31 @@ internal fun M3ERoughCollections(
                             listOf(collection.copy(isDeleted = true, updatedAt = now))
                         )
                     }
-                    creating = false
-                    editing = null
-                    val result = snackbar.showSnackbar(
-                        message = "Deleted \"${collection.name}\"",
-                        actionLabel = "Undo",
-                        duration = SnackbarDuration.Long
-                    )
+                    withContext(Dispatchers.Main) {
+                        creating = false
+                        editing = null
+                    }
+                    // SnackbarHostState is Main-only. Waiting for Undo still belongs to this
+                    // app-scoped sequence so navigation cannot strand a confirmed deletion.
+                    val result = withContext(Dispatchers.Main) {
+                        snackbar.showSnackbar(
+                            message = "Deleted \"${collection.name}\"",
+                            actionLabel = "Undo",
+                            duration = SnackbarDuration.Long
+                        )
+                    }
                     if (result == SnackbarResult.ActionPerformed) {
                         val restoredAt = TrackingLogic.isoNow()
                         dao.restore(collection.id, restoredAt)
-                        revision++
+                        withContext(Dispatchers.Main) { revision++ }
                         runCatching {
                             container.syncManager().pushCollections(
                                 listOf(collection.copy(isDeleted = false, updatedAt = restoredAt))
                             )
                         }
-                        AppToast.show("Restored \"${collection.name}\"")
+                        withContext(Dispatchers.Main) {
+                            AppToast.show("Restored \"${collection.name}\"")
+                        }
                     }
                 }
             }
@@ -492,7 +505,10 @@ private fun CollectionCard(
                 if (onMore != null) {
                     Spacer(Modifier.weight(1f))
                     // A collection that cannot be renamed is a collection you have to live with.
-                    IconButton(onClick = onMore, modifier = Modifier.size(24.dp)) {
+                    IconButton(
+                        onClick = onMore,
+                        modifier = Modifier.minimumInteractiveComponentSize().size(24.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.Default.MoreVert,
                             contentDescription = "Collection actions",

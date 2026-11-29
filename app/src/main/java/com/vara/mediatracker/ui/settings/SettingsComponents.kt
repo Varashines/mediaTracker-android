@@ -1,0 +1,601 @@
+package com.vara.mediatracker.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.ui.m3e.*
+import com.vara.mediatracker.ui.theme.ThemePresets
+import java.util.Locale
+
+// ── The shape of the page ────────────────────────────────────────────────────────────────────────
+
+/**
+ * A section: a small label, then one container of rows.
+ *
+ * The label is outside the container so it belongs to the page rather than to the card, which is
+ * what lets the card be a single continuous plane while the page still has headings.
+ */
+@Composable
+internal fun SettingsSection(
+    label: String,
+    rows: @Composable ColumnScope.() -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = M3EType.groupLabel(),
+            // Group labels are 10–11sp, the smallest text in the app: raw accent fails AA here.
+            color = M3EColor.accentText(),
+            modifier = Modifier
+                .padding(
+                    start = 4.dp,
+                    top = M3ESpacing.tightGap,
+                    bottom = M3ESpacing.tightGap
+                )
+                .semantics { heading() }
+        )
+        Surface(
+            shape = M3EShape.group(),
+            color = M3EColor.card(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(content = rows)
+        }
+    }
+}
+
+/**
+ * The hairline between two rows.
+ *
+ * Full width rather than inset past the icon: the icon column is the row's, not the page's, and a
+ * divider that starts halfway across reads as a different list. Low alpha, because a divider's job
+ * is to separate two things, not to become a third.
+ */
+@Composable
+internal fun SettingsDivider() {
+    HorizontalDivider(
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    )
+}
+
+/** The chevron that says a row opens something. */
+@Composable
+internal fun Chevron() {
+    Icon(
+        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+        contentDescription = null,
+        tint = M3EColor.textMuted(),
+        modifier = Modifier.size(20.dp)
+    )
+}
+
+/**
+ * One row: symbol, name, supporting line, and whatever the row does at the end of it.
+ *
+ * The trailing slot is the whole interaction model. A row with no trailing content and no `onClick`
+ * is a statement; a row with a chevron opens something; a row with a value is a choice already
+ * made. Nothing about the row changes shape depending on which it is, which is what makes the list
+ * scannable.
+ */
+@Composable
+internal fun SettingsRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    emphasise: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .heightIn(min = M3ESpacing.rowMinHeight)
+            .padding(horizontal = M3ESpacing.cardGap, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            // The glyph carries the row's meaning before the words do, so it takes the text
+            // colour rather than the accent — the accent is reserved for the labels and for rows
+            // that are asking for something.
+            tint = if (emphasise) M3EColor.accent() else M3EColor.text(),
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.width(M3ESpacing.cardGap))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = M3EType.rowTitle(),
+                color = if (emphasise) M3EColor.accentText(background = M3EColor.card()) else M3EColor.text(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = M3EType.rowSupporting(),
+                    color = M3EColor.textMuted(),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (onClick != null) {
+            Spacer(Modifier.width(M3ESpacing.tightGap))
+            if (trailing != null) trailing() else Chevron()
+        } else if (trailing != null) {
+            Spacer(Modifier.width(M3ESpacing.tightGap))
+            trailing()
+        }
+    }
+}
+
+/** A row whose whole control is a switch. */
+@Composable
+internal fun SettingsSwitchRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onToggle: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            // The label is part of the target: tapping "Films" flips Films. A switch is the one
+            // control users aim at the row for, and asking them to hit 40dp when the row is 300 is
+            // a needless test.
+            .clickable(enabled = enabled) { onToggle(!checked) }
+            .heightIn(min = M3ESpacing.rowMinHeight)
+            .padding(horizontal = M3ESpacing.cardGap, vertical = 14.dp)
+            .alpha(if (enabled) 1f else 0.4f),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = M3EColor.text(),
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.width(M3ESpacing.cardGap))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = M3EType.rowTitle(),
+                color = M3EColor.text(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = M3EType.rowSupporting(),
+                    color = M3EColor.textMuted(),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Spacer(Modifier.width(M3ESpacing.tightGap))
+        Switch(
+            checked = checked,
+            onCheckedChange = if (enabled) onToggle else null,
+            enabled = enabled
+        )
+    }
+}
+
+/** One option in a picker: a tick for the chosen one, a symbol for the rest. */
+@Composable
+internal fun ChoiceRow(
+    label: String,
+    selected: Boolean,
+    icon: ImageVector? = null,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(M3EShape.chip())
+            .clickable { onClick() }
+            .heightIn(min = M3ESpacing.rowMinHeight)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // The slot is always reserved, so the labels line up whether or not an option has a symbol
+        // of its own.
+        Box(modifier = Modifier.size(20.dp), contentAlignment = Alignment.Center) {
+            when {
+                selected -> Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = M3EColor.accent(),
+                    modifier = Modifier.size(20.dp)
+                )
+                icon != null -> Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = M3EColor.textMuted(),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        Spacer(Modifier.width(M3ESpacing.inlineGap))
+        Text(
+            text = label,
+            style = M3EType.rowTitle(),
+            color = if (selected) M3EColor.accentText(background = M3EColor.card()) else M3EColor.text(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** One option in a [ChoiceDialog], named rather than positional so the call sites read as lists. */
+internal data class Choice(
+    val value: Int,
+    val label: String,
+    val icon: ImageVector? = null
+)
+
+/**
+ * A picker for a short list: the same rows as the page, in a dialog.
+ *
+ * `custom` is for the region list, whose options carry a code rather than an index — the shared
+ * path is keyed by option value, and a region's value is a string.
+ */
+@Composable
+internal fun ChoiceDialog(
+    title: String,
+    options: List<Choice>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    custom: (@Composable ColumnScope.() -> Unit)? = null
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                if (custom != null) {
+                    custom()
+                } else {
+                    options.forEach { option ->
+                        ChoiceRow(
+                            label = option.label,
+                            selected = selected == option.value,
+                            icon = option.icon
+                        ) { onSelect(option.value) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Done") }
+        }
+    )
+}
+
+/**
+ * Connection state as a symbol.
+ *
+ * A dot with a cloud rather than a word: the colour and the glyph already say it, and a header is
+ * the one place a label is pure decoration — the screen reader still gets the sentence.
+ */
+@Composable
+internal fun ConnectionMark(connected: Boolean) {
+    Surface(
+        shape = CircleShape,
+        color = M3EColor.card(),
+        modifier = Modifier.size(40.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            Icon(
+                imageVector = if (connected) Icons.Outlined.CloudDone else Icons.Outlined.CloudOff,
+                contentDescription = if (connected) "Cloud connected" else "Standalone — no cloud configured",
+                tint = if (connected) M3EColor.positive() else M3EColor.textMuted(),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+/**
+ * "Films" and "TV" as two Material 3 Expressive toggle buttons.
+ *
+ * The pair used to be two full switch rows with a sentence each, which is three lines of type to
+ * say "these two kinds of release can notify you". A toggle carries the same state in a control you
+ * can hit, and the pair reads as one choice rather than two settings that happen to sit together.
+ */
+@Composable
+internal fun ChannelToggles(
+    movies: Boolean,
+    tv: Boolean,
+    enabled: Boolean,
+    onMovies: (Boolean) -> Unit,
+    onTv: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = M3ESpacing.cardGap, vertical = M3ESpacing.tightGap),
+        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
+    ) {
+        ToggleButton(
+            checked = movies,
+            onCheckedChange = onMovies,
+            enabled = enabled,
+            modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
+            icon = { Icon(Icons.Outlined.Movie, contentDescription = null, modifier = Modifier.size(16.dp)) },
+            content = { Text("Films", style = M3EType.action()) }
+        )
+        ToggleButton(
+            checked = tv,
+            onCheckedChange = onTv,
+            enabled = enabled,
+            modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
+            icon = { Icon(Icons.Outlined.Tv, contentDescription = null, modifier = Modifier.size(16.dp)) },
+            content = { Text("TV", style = M3EType.action()) }
+        )
+    }
+}
+
+/**
+ * Auto / Dark / Light as one connected control.
+ *
+ * A segmented button rather than three rows or a dialog: the options are mutually exclusive and
+ * always visible, which is exactly what a segmented control means. It also gives the screen one
+ * piece of Material 3 Expressive's shape language — the row reads as a single object with a moving
+ * selection, not three independent buttons.
+ */
+@Composable
+internal fun ThemeSegmented(selected: Int, onSelect: (Int) -> Unit) {
+    val options = listOf(
+        Triple(0, "Auto", Icons.Outlined.BrightnessAuto),
+        Triple(1, "Dark", Icons.Outlined.DarkMode),
+        Triple(2, "Light", Icons.Outlined.LightMode)
+    )
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, (mode, label, icon) ->
+            SegmentedButton(
+                selected = selected == mode,
+                onClick = { onSelect(mode) },
+                modifier = Modifier.minimumInteractiveComponentSize(),
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                icon = {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                },
+                label = { Text(label, style = M3EType.action()) }
+            )
+        }
+    }
+}
+
+/**
+ * The six palettes as a strip of swatches, with the one in use named under it.
+ *
+ * A palette is a thing you look at, so it is shown rather than listed: six circles at a size you
+ * can actually judge, the chosen one ringed and checked, and its name underneath.
+ */
+@Composable
+internal fun PaletteStrip(selected: Int, onSelect: (Int) -> Unit) {
+    val presets = ThemePresets.presets
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
+        ) {
+            presets.forEachIndexed { index, preset ->
+                val isSelected = selected == index
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .aspectRatio(1f)
+                        .minimumInteractiveComponentSize()
+                        // Clipped before the click, so the ripple follows the shape.
+                        .clip(CircleShape)
+                        // A colour swatch with no name is unreachable: TalkBack announced six
+                        // anonymous boxes. Role plus selected state turns the row into a radio
+                        // group of palettes, and the label says which palette it is.
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(index) }
+                        )
+                        .semantics { contentDescription = preset.name }
+                        .background(preset.accentColor, CircleShape)
+                        .border(
+                            width = if (isSelected) 3.dp else 1.dp,
+                            color = if (isSelected) {
+                                M3EColor.text()
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            // The radio button's selected state already announces this.
+                            contentDescription = null,
+                            // Contrast against the swatch, not the page.
+                            tint = if (preset.accentColor.luminance() > 0.5f) Color.Black else Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(M3ESpacing.tightGap))
+        Text(
+            text = presets.getOrNull(selected)?.name ?: "Custom",
+            style = M3EType.rowTitle(),
+            color = M3EColor.text(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** One credential. Masked fields get a reveal, because a key is pasted as often as it is read. */
+@Composable
+internal fun CredentialField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    masked: Boolean = false
+) {
+    var revealed by rememberSaveable { mutableStateOf(false) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        shape = M3EShape.chip(),
+        visualTransformation = if (masked && !revealed) {
+            PasswordVisualTransformation()
+        } else {
+            VisualTransformation.None
+        },
+        trailingIcon = if (masked) {
+            {
+                IconButton(onClick = { revealed = !revealed }) {
+                    Icon(
+                        imageVector = if (revealed) {
+                            Icons.Outlined.VisibilityOff
+                        } else {
+                            Icons.Outlined.Visibility
+                        },
+                        contentDescription = if (revealed) "Hide $label" else "Show $label"
+                    )
+                }
+            }
+        } else {
+            null
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = M3ESpacing.tightGap)
+    )
+}
+
+/**
+ * The M3 time picker, in a dialog.
+ *
+ * It was the platform `TimePickerDialog` — the one thing in this screen that was not Material at
+ * all. The platform dialog is a 2014 widget: no theme, no shape, no relation to anything around it.
+ */
+@Composable
+internal fun TimePickerPopup(
+    title: String,
+    initialSeconds: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit
+) {
+    val state = rememberTimePickerState(
+        initialHour = initialSeconds / 3600,
+        initialMinute = (initialSeconds % 3600) / 60,
+        // 12-hour, so the clock carries its own AM/PM selector. That is how a time is read on a
+        // phone, and it is what the Mac's picker shows; 24-hour was the platform default leaking
+        // through rather than a decision.
+        is24Hour = false
+    )
+    // The expressive dialog has two faces — the dial and the keypad — and the toggle that swaps
+    // them lives in the dialog's own header, next to the title.
+    var displayMode by remember { mutableStateOf(TimePickerDisplayMode.Picker) }
+
+    TimePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm(state.hour * 3600 + state.minute * 60)
+                    onDismiss()
+                }
+            ) { Text("Set", style = M3EType.action()) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", style = M3EType.action()) }
+        },
+        title = {
+            Text(
+                text = title,
+                style = M3EType.rowTitle(),
+                fontWeight = FontWeight.SemiBold,
+                color = M3EColor.text()
+            )
+        },
+        modeToggleButton = {
+            TimePickerDialogDefaults.DisplayModeToggle(
+                // The toggle reports a tap, not a target mode; swapping here keeps the dialog the
+                // only thing that knows there are exactly two faces.
+                onDisplayModeChange = {
+                    displayMode = if (displayMode == TimePickerDisplayMode.Input) {
+                        TimePickerDisplayMode.Picker
+                    } else {
+                        TimePickerDisplayMode.Input
+                    }
+                },
+                displayMode = displayMode
+            )
+        }
+    ) {
+        when (displayMode) {
+            TimePickerDisplayMode.Input -> TimeInput(state = state)
+            else -> TimePicker(state = state)
+        }
+    }
+}
+
+/** The Mac stores weekdays 1..7 starting at Sunday; this reads them in that order. */
+internal val WEEKDAY_NAMES = listOf(
+    "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
+)
+
+internal fun weekdayLabel(macWeekday: Int): String =
+    WEEKDAY_NAMES.getOrElse(macWeekday - 1) { "Sunday" }
+
+
+
+internal fun clockLabel(seconds: Int): String =
+    String.format(Locale.US, "%02d:%02d", seconds / 3600, (seconds % 3600) / 60)

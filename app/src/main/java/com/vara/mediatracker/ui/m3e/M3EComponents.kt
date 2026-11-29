@@ -45,6 +45,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -102,7 +103,8 @@ fun M3EScreenHeader(
                 style = if (compact) M3EType.sectionTitle() else M3EType.screenTitle(),
                 color = M3EColor.text(),
                 maxLines = if (compact) 1 else 2,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() }
             )
         }
         if (trailing != null) {
@@ -145,7 +147,8 @@ fun M3ESectionHeader(
             Text(
                 text = title,
                 style = M3EType.sectionTitle(),
-                color = M3EColor.text()
+                color = M3EColor.text(),
+                modifier = Modifier.semantics { heading() }
             )
         }
         if (trailing != null) {

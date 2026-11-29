@@ -1,5 +1,6 @@
 package com.vara.mediatracker.data.backup
 
+import com.vara.mediatracker.data.db.MEDIA_TRACKER_DATABASE_VERSION
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -52,7 +53,7 @@ class LibraryBackupValidationTest {
         val backup = LibraryBackup(
             format = LibraryBackupService.FORMAT,
             version = 2,
-            schema = 18,
+            schema = MEDIA_TRACKER_DATABASE_VERSION + 1,
             app = "MediaTracker",
             exportedAt = "2026-11-10T00:00:00",
             counts = BackupCounts()

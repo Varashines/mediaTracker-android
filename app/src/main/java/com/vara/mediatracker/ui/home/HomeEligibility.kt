@@ -234,17 +234,30 @@ object HomeEligibility {
 
     /**
      * Rule-based instant of the title's next drop: the first unwatched episode's resolved
-     * instant, else the soonest future one; movies use their release date.
+     * instant, else the soonest future unwatched one; movies use their release date.
+     *
+     * The fallback deliberately ignores watched and already-aired rows. Without both filters,
+     * an undated next episode could make Coming Soon point at a watched episode in the past.
      *
      * This is what Coming Soon compares against, so a Marvel premiere at 9 PM ET on the
      * 13th correctly counts as upcoming in IST (where it lands on the 14th) instead of
      * being judged by its raw US air date.
      */
-    fun nextAiringInstant(item: MediaItemEntity, episodes: List<EpisodeEntity>): Date? {
+    fun nextAiringInstant(item: MediaItemEntity, episodes: List<EpisodeEntity>): Date? =
+        nextAiringInstant(item, episodes, Date())
+
+    fun nextAiringInstant(
+        item: MediaItemEntity,
+        episodes: List<EpisodeEntity>,
+        now: Date
+    ): Date? {
         if (!item.type.contains("TV", ignoreCase = true)) return parseDay(item.releaseDate)
         val ordered = episodes.filter { it.seasonNumber > 0 }.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
         ordered.firstOrNull { !it.isWatched }?.let { epInstant(it, item) }?.let { return it }
-        return ordered.asSequence().mapNotNull { epInstant(it, item) }.minOrNull()
+        return ordered.asSequence()
+            .filter { !it.isWatched }
+            .mapNotNull { ep -> epInstant(ep, item)?.takeIf { it.after(now) } }
+            .minOrNull()
     }
 
     /**
@@ -273,21 +286,12 @@ object HomeEligibility {
         now: Date = Date(),
         limit: Int = 20
     ): List<MediaItemEntity> {
-        val scored = items.mapNotNull { item ->
+        val candidates = items.filter { item ->
             val key = if (item.type.contains("TV", ignoreCase = true)) MediaIds.tvShowKey(item.id) else null
             val eps = key?.let { episodesByShow[it] }.orEmpty()
-            val badge = badges[item.id]?.badge
-            if (!isContinueWatchingCandidate(item, badge, eps, now)) return@mapNotNull null
-
-            val watched = eps.count { it.isWatched }
-            val recency = item.lastInteractionDate ?: item.lastStateChangeDate ?: ""
-            item to (cwPriority(item, badge, watched > 0) to recency)
+            isContinueWatchingCandidate(item, badges[item.id]?.badge, eps, now)
         }
-        return scored
-            .sortedWith(compareByDescending<Pair<MediaItemEntity, Pair<Int, String>>> { it.second.first }
-                .thenByDescending { it.second.second })
-            .map { it.first }
-            .take(limit)
+        return HomeRanking.rank(candidates, badges, limit)
     }
 
     /** New and In Progress are the two halves of Continue Watching. */

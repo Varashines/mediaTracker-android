@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.vara.mediatracker.BuildConfig
+import com.vara.mediatracker.data.badge.BadgeComputer
 import com.vara.mediatracker.data.db.MEDIA_TRACKER_DATABASE_VERSION
 import com.vara.mediatracker.data.model.CollectionEntity
 import com.vara.mediatracker.data.model.CollectionItemEntity
@@ -11,8 +12,10 @@ import com.vara.mediatracker.data.model.EpisodeEntity
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.WatchCycleEntity
 import com.vara.mediatracker.data.model.WatchEventEntity
+import com.vara.mediatracker.data.sync.NotificationScheduler
+import com.vara.mediatracker.data.sync.ReleaseReminderPlanner
 import com.vara.mediatracker.di.AppContainer
-import com.vara.mediatracker.util.WireTime
+import com.vara.mediatracker.widget.UpNextWidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -107,39 +110,45 @@ object LibraryBackupService {
      * URI. Nothing needs `WRITE_EXTERNAL_STORAGE`, which has not been grantable for years anyway.
      */
     suspend fun export(container: AppContainer, context: Context): File = withContext(Dispatchers.IO) {
-        val db = container.database
-        val media = container.mediaDao.getAllActiveMedia().first()
-        val episodes = container.mediaDao.getAllEpisodesList()
-        val collections = db.collectionDao().getAllCollections()
-        val collectionItems = db.collectionDao().getAllCollectionItems()
-        val cycles = db.watchHistoryDao().getAllCycles()
-        val events = db.watchHistoryDao().getAllEvents()
-
-        val backup = LibraryBackup(
-            format = FORMAT,
-            version = CURRENT_FORMAT_VERSION,
-            schema = MEDIA_TRACKER_DATABASE_VERSION,
-            app = "MediaTracker",
-            appVersion = BuildConfig.VERSION_NAME,
-            exportedAt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date()),
-            counts = BackupCounts(
-                media = media.size,
-                episodes = episodes.size,
-                collections = collections.size,
-                collectionItems = collectionItems.size,
-                cycles = cycles.size,
-                events = events.size
-            ),
-            media = media,
-            episodes = episodes,
-            collections = collections,
-            collectionItems = collectionItems,
-            cycles = cycles,
-            events = events
-        )
+        // One Room transaction gives the file a consistent snapshot across media,
+        // episodes, collections, and history instead of mixing six points in time.
+        val backup = container.database.withTransaction {
+            val media = container.mediaDao.getAllActiveMedia().first()
+            val episodes = container.mediaDao.getAllEpisodesList()
+            val collections = container.database.collectionDao().getAllCollections()
+            val collectionItems = container.database.collectionDao().getAllCollectionItems()
+            val cycles = container.database.watchHistoryDao().getAllCycles()
+            val events = container.database.watchHistoryDao().getAllEvents()
+            LibraryBackup(
+                format = FORMAT,
+                version = CURRENT_FORMAT_VERSION,
+                schema = MEDIA_TRACKER_DATABASE_VERSION,
+                app = "MediaTracker",
+                appVersion = BuildConfig.VERSION_NAME,
+                exportedAt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date()),
+                counts = BackupCounts(
+                    media = media.size,
+                    episodes = episodes.size,
+                    collections = collections.size,
+                    collectionItems = collectionItems.size,
+                    cycles = cycles.size,
+                    events = events.size
+                ),
+                media = media,
+                episodes = episodes,
+                collections = collections,
+                collectionItems = collectionItems,
+                cycles = cycles,
+                events = events
+            )
+        }
+        val bytes = json.encodeToString(LibraryBackup.serializer(), backup).toByteArray(Charsets.UTF_8)
+        check(bytes.size <= MAX_BACKUP_BYTES) {
+            "This library is too large for a MediaTracker backup file"
+        }
         val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val file = File(context.cacheDir, "mediatracker-$stamp.json")
-        file.writeText(json.encodeToString(LibraryBackup.serializer(), backup))
+        file.writeBytes(bytes)
         file
     }
 
@@ -156,45 +165,49 @@ object LibraryBackupService {
         }
 
     /** Applies a file that already passed [read]. */
-    suspend fun apply(container: AppContainer, backup: LibraryBackup): ImportSummary =
+    suspend fun apply(container: AppContainer, backup: LibraryBackup, context: Context): ImportSummary =
         withContext(Dispatchers.IO) {
             // Re-check: apply is public, and a caller must not be able to skip the envelope rules.
             validationError(backup)?.let { error(it) }
-            val now = WireTime.now()
 
             // One transaction: a half-applied backup is a library that is neither the old one nor
             // the new one, and the user has no way to tell which rows landed.
             container.database.withTransaction {
-                // Restoring is an edit made now, and it has to be recorded as one or the next sync
-                // quietly undoes it. The pull keeps a row only when the local edit is at least as
-                // new as the cloud's, and the restore carries the timestamps the file was written
-                // with — so without this every title the cloud had touched since the export came
-                // back and replaced what was just restored.
-                //
-                // The cost is that a restored title sorts as recently interacted-with. That is the
-                // honest reading: the user did just choose this state for it.
+                // A restore is a deliberate local edit. Clear the pull checkpoint durably before
+                // applying so a crash cannot leave restored rows behind an already-advanced watermark.
+                container.preferences.clearSyncCheckpointBlocking()
+
                 container.mediaDao.upsertMedia(
-                    backup.media.map { it.copy(lastInteractionDate = now) }
+                    backup.media.map { it.copy(syncDirty = true, syncRevision = it.syncRevision + 1) }
                 )
-                container.mediaDao.upsertEpisodes(backup.episodes)
-                container.database.collectionDao().upsertCollections(backup.collections)
-                container.database.collectionDao().upsertCollectionItems(backup.collectionItems)
-                container.database.watchHistoryDao().upsertCycles(backup.cycles)
-                container.database.watchHistoryDao().upsertEvents(backup.events)
+                container.mediaDao.upsertEpisodes(
+                    backup.episodes.map { it.copy(syncDirty = true, syncRevision = it.syncRevision + 1) }
+                )
+                container.database.collectionDao().upsertCollections(
+                    backup.collections.map { it.copy(syncDirty = true, syncRevision = it.syncRevision + 1) }
+                )
+                container.database.collectionDao().upsertCollectionItems(
+                    backup.collectionItems.map { it.copy(syncDirty = true, syncRevision = it.syncRevision + 1) }
+                )
+                container.database.watchHistoryDao().upsertCycles(
+                    backup.cycles.map { it.copy(syncDirty = true, syncRevision = it.syncRevision + 1) }
+                )
+                container.database.watchHistoryDao().upsertEvents(
+                    backup.events.map { it.copy(syncDirty = true, syncRevision = it.syncRevision + 1) }
+                )
             }
 
-            // And the watermark has to go with it. It records how far this device has read, and it
-            // is newer than the file — so leaving it meant the restored rows were behind it and
-            // were never pushed, while the pull still asked only for changes after it. Clearing it
-            // forces the next sync to compare everything once, in both directions.
-            container.preferences.syncWatermark = null
+            // Derived state is not in the file; rebuild it after the restore commits.
+            BadgeComputer.recompute(container.database)
+            UpNextWidgetUpdater.update(context)
+            NotificationScheduler.syncAll(context, ReleaseReminderPlanner.plan(container))
             summaryOf(backup)
         }
 
     /** Convenience for callers that do not need the confirmation step. */
     suspend fun import(container: AppContainer, uri: Uri, context: Context): ImportSummary {
         val parsed = read(container, uri, context)
-        return apply(container, parsed.backup)
+        return apply(container, parsed.backup, context)
     }
 
     /**

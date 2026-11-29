@@ -66,7 +66,7 @@ private const val CalendarTab = 4
 
 class MainActivity : ComponentActivity() {
 
-    private val container: AppContainer by lazy { AppContainer(applicationContext) }
+    private val container: AppContainer by lazy { (application as MediaTrackerApp).container }
 
     /**
      * A title a notification asked us to open. Held as state rather than read once, because a tap

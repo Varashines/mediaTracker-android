@@ -3,6 +3,7 @@ package com.vara.mediatracker.data.db
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.vara.mediatracker.data.model.EpisodeEntity
 import com.vara.mediatracker.data.model.MediaIds
 import com.vara.mediatracker.data.model.MediaItemEntity
 import kotlinx.coroutines.flow.first
@@ -176,12 +177,91 @@ class MediaDaoTest {
         assertNull(stored.watchedDate)
     }
 
+    @Test
+    fun episodeMetadataUpdate_preservesWatchStateAndSyncMarkers() = runTest {
+        val original = episode(1, 1, watched = true, watchedDate = "2026-02-02T08:00:00Z")
+            .copy(name = "Pilot", syncDirty = true, syncRevision = 4)
+        dao.upsertEpisodes(listOf(original))
+
+        dao.updateEpisodeMetadata(
+            uniqueId = original.uniqueId,
+            name = "Updated Pilot",
+            overview = "Updated overview",
+            stillPath = "/still.jpg",
+            airDate = "2026-02-01",
+            airTime = "21:00",
+            airstamp = "2026-02-02T02:00:00Z",
+            runtime = 45
+        )
+
+        val stored = dao.getEpisodeByUniqueId(original.uniqueId)!!
+        assertEquals("Updated Pilot", stored.name)
+        assertTrue(stored.isWatched)
+        assertEquals("2026-02-02T08:00:00Z", stored.watchedDate)
+        assertTrue(stored.syncDirty)
+        assertEquals(4L, stored.syncRevision)
+    }
+
+    @Test
+    fun insertNewEpisodes_doesNotReplaceConcurrentTrackingRow() = runTest {
+        val original = episode(1, 1, watched = true, watchedDate = "2026-02-02T08:00:00Z")
+            .copy(name = "Pilot", syncDirty = true, syncRevision = 2)
+        dao.upsertEpisodes(listOf(original))
+
+        dao.insertNewEpisodes(
+            listOf(original.copy(name = "Stale metadata", isWatched = false, watchedDate = null, syncDirty = false))
+        )
+
+        val stored = dao.getEpisodeByUniqueId(original.uniqueId)!!
+        assertEquals("Pilot", stored.name)
+        assertTrue(stored.isWatched)
+        assertTrue(stored.syncDirty)
+        assertEquals(2L, stored.syncRevision)
+    }
+
+    @Test
+    fun discoveryMetadataUpdate_preservesTrackingColumns() = runTest {
+        val original = media("movie_1", state = "Completed", taste = "Loved", lastInteraction = "2026-02-02T08:00:00Z")
+            .copy(syncDirty = true, syncRevision = 7)
+        dao.upsertMedia(original)
+
+        dao.updateDiscoveryMetadata(
+            id = original.id,
+            genres = "Action",
+            language = "en",
+            studios = "Studio",
+            providers = "Provider",
+            network = "Network"
+        )
+
+        val stored = dao.getMediaById(original.id)!!
+        assertEquals("Completed", stored.state)
+        assertEquals("Loved", stored.taste)
+        assertEquals("2026-02-02T08:00:00Z", stored.lastInteractionDate)
+        assertEquals("Action", stored.genres)
+        assertTrue(stored.syncDirty)
+        assertEquals(7L, stored.syncRevision)
+    }
+
+    @Test
+    fun clearDirty_onlyClearsThePushedRevision() = runTest {
+        dao.upsertMedia(media("movie_1"))
+        dao.markMediaDirty("movie_1")
+        val dirty = dao.getDirtyMedia().single()
+
+        dao.clearMediaDirty("movie_1", dirty.syncRevision - 1)
+        assertEquals(1, dao.getDirtyMedia().size)
+
+        dao.clearMediaDirty("movie_1", dirty.syncRevision)
+        assertTrue(dao.getDirtyMedia().isEmpty())
+    }
+
     private fun episode(
         season: Int,
         number: Int,
         watched: Boolean = false,
         watchedDate: String? = null
-    ) = com.vara.mediatracker.data.model.EpisodeEntity(
+    ) = EpisodeEntity(
         uniqueId = MediaIds.buildEpisodeUniqueId("tv_1399", season, number),
         showId = "tv_1399",
         seasonNumber = season,

@@ -280,12 +280,10 @@ object M3EColor {
      * accent already clears AA, so it is returned untouched.
      */
     @Composable
-    fun accentText(): Color {
-        val accent = MaterialTheme.colorScheme.primary
-        val onPage = MaterialTheme.colorScheme.background
-        // Luminance rather than a light/dark flag: the page colour is what the text sits on.
-        return if (onPage.luminance() > 0.5f) lerp(accent, Color.Black, 0.34f) else accent
-    }
+    fun accentText(background: Color = MaterialTheme.colorScheme.background): Color = readableTextColor(
+        color = MaterialTheme.colorScheme.primary,
+        background = background
+    )
 
     /** Attention without alarm. */
     @Composable
@@ -301,3 +299,53 @@ object M3EColor {
     /** The shadow that makes [onArtwork] legible on a poster of any brightness. */
     val artworkScrim: Color get() = Color.Black
 }
+
+/** WCAG relative-luminance contrast ratio for two opaque colours. */
+internal fun contrastRatio(foreground: Color, background: Color): Float {
+    val first = foreground.luminance().toDouble()
+    val second = background.luminance().toDouble()
+    val lighter = maxOf(first, second)
+    val darker = minOf(first, second)
+    return ((lighter + 0.05) / (darker + 0.05)).toFloat()
+}
+
+/**
+ * Keeps a semantic colour while moving it just far enough toward the page's contrasting pole to
+ * clear AA for normal text. A fixed blend cannot work for every user-selected palette.
+ */
+internal fun readableTextColor(
+    color: Color,
+    background: Color,
+    minimumContrast: Float = 4.5f
+): Color {
+    if (contrastRatio(color, background) >= minimumContrast) return color
+    val pole = if (background.luminance() > 0.5f) Color.Black else Color.White
+    repeat(20) { step ->
+        val amount = (step + 1) / 20f
+        val candidate = lerp(color, pole, amount)
+        if (contrastRatio(candidate, background) >= minimumContrast) return candidate
+    }
+    return pole
+}
+
+/**
+ * Black or white for a filled component, chosen from the *composited* fill rather than the raw
+ * accent. Heatmap fills are translucent, so their own luminance alone describes a colour that is
+ * never actually drawn.
+ */
+internal fun contentColorForFill(fill: Color, backdrop: Color): Color {
+    val composited = compositeColorOver(fill, backdrop)
+    return if (contrastRatio(Color.Black, composited) >= contrastRatio(Color.White, composited)) {
+        Color.Black
+    } else {
+        Color.White
+    }
+}
+
+/** Source-over alpha compositing in sRGB, matching how the translucent fill is painted. */
+internal fun compositeColorOver(foreground: Color, backdrop: Color): Color = Color(
+    red = foreground.red * foreground.alpha + backdrop.red * (1f - foreground.alpha),
+    green = foreground.green * foreground.alpha + backdrop.green * (1f - foreground.alpha),
+    blue = foreground.blue * foreground.alpha + backdrop.blue * (1f - foreground.alpha),
+    alpha = 1f
+)

@@ -178,7 +178,7 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
             // nextAir comes from the resolved instant, not the air-date string: an episode
             // airing at 21:00 in New York lands tomorrow in IST, and a date-only comparison both
             // missed that and called an episode already airing today "not upcoming".
-            val nextAir = HomeEligibility.nextAiringInstant(item, showEps)
+            val nextAir = HomeEligibility.nextAiringInstant(item, showEps, now)
                 ?.takeIf { it.after(now) }
                 ?.let { SimpleDateFormat("yyyy-MM-dd", Locale.US).format(it) }
             item.id to TVShowProgress(
@@ -203,7 +203,7 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
             .filter { !it.isSoftDeleted && !resumeIds.contains(it.id) }
             .mapNotNull { item ->
                 val key = if (item.type.contains("TV", ignoreCase = true)) MediaIds.tvShowKey(item.id) else null
-                val instant = HomeEligibility.nextAiringInstant(item, key?.let { episodesByShow[it] }.orEmpty())
+                val instant = HomeEligibility.nextAiringInstant(item, key?.let { episodesByShow[it] }.orEmpty(), now)
                 if (HomeEligibility.isComingSoonAt(item, instant, now)) instant to item else null
             }
             .sortedBy { it.first?.time ?: Long.MAX_VALUE }

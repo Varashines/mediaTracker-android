@@ -6,6 +6,217 @@ import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.Taste
 import com.vara.mediatracker.data.model.WatchEventEntity
 import com.vara.mediatracker.util.WireTime
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.time.DateTimeException
+import java.time.Instant
+
+/** The six independently durable pull positions. A null position means a full table pull. */
+@Serializable
+data class SyncCheckpoints(
+    val media: String? = null,
+    val episodes: String? = null,
+    val collections: String? = null,
+    val collectionItems: String? = null,
+    val cycles: String? = null,
+    val events: String? = null
+) {
+    init {
+        listOf(media, episodes, collections, collectionItems, cycles, events).forEach(::validateCheckpoint)
+    }
+
+    val isEmpty: Boolean
+        get() = listOf(media, episodes, collections, collectionItems, cycles, events).all { it == null }
+
+    fun forTable(table: SyncTable): String? = when (table) {
+        SyncTable.MEDIA -> media
+        SyncTable.EPISODES -> episodes
+        SyncTable.COLLECTIONS -> collections
+        SyncTable.COLLECTION_ITEMS -> collectionItems
+        SyncTable.CYCLES -> cycles
+        SyncTable.EVENTS -> events
+    }
+
+    fun with(table: SyncTable, watermark: String?): SyncCheckpoints {
+        val validated = validateCheckpoint(watermark)
+        return when (table) {
+            SyncTable.MEDIA -> copy(media = validated)
+            SyncTable.EPISODES -> copy(episodes = validated)
+            SyncTable.COLLECTIONS -> copy(collections = validated)
+            SyncTable.COLLECTION_ITEMS -> copy(collectionItems = validated)
+            SyncTable.CYCLES -> copy(cycles = validated)
+            SyncTable.EVENTS -> copy(events = validated)
+        }
+    }
+
+    fun encode(): String = checkpointJson.encodeToString(this)
+
+    companion object {
+        val EMPTY = SyncCheckpoints()
+
+        /** Keys live in the backup-excluded preferences file, but are not credentials. */
+        val storageKeys: Map<SyncTable, String> = mapOf(
+            SyncTable.MEDIA to "sync_watermark_media",
+            SyncTable.EPISODES to "sync_watermark_episodes",
+            SyncTable.COLLECTIONS to "sync_watermark_collections",
+            SyncTable.COLLECTION_ITEMS to "sync_watermark_collection_items",
+            SyncTable.CYCLES to "sync_watermark_cycles",
+            SyncTable.EVENTS to "sync_watermark_events"
+        )
+
+        private val checkpointJson = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+
+        /**
+         * Accepts the six-table representation used by the unchanged manual-sync seam, or the
+         * legacy single timestamp. Invalid persisted values throw rather than silently resetting a
+         * device to a full pull and turning every absent cloud row into an apparent local edit.
+         */
+        fun decode(value: String?): SyncCheckpoints {
+            if (value.isNullOrBlank()) return EMPTY
+            return try {
+                checkpointJson.decodeFromString<SyncCheckpoints>(value)
+            } catch (invalidJson: IllegalArgumentException) {
+                legacy(value)
+            }
+        }
+
+        fun legacy(watermark: String?): SyncCheckpoints {
+            val validated = validateCheckpoint(watermark) ?: return EMPTY
+            return SyncCheckpoints(
+                media = validated,
+                episodes = validated,
+                collections = validated,
+                collectionItems = validated,
+                cycles = validated,
+                events = validated
+            )
+        }
+    }
+}
+
+enum class SyncTable { MEDIA, EPISODES, COLLECTIONS, COLLECTION_ITEMS, CYCLES, EVENTS }
+
+/** A total order within one tenant: server write time, then every primary-key column. */
+data class SyncCursor(val updatedAt: String, val primaryKey: List<String>) : Comparable<SyncCursor> {
+    init {
+        requireNotNull(validateCheckpoint(updatedAt)) { "A sync cursor needs a valid updated_at" }
+        require(primaryKey.isNotEmpty() && primaryKey.none { it.isBlank() }) {
+            "A sync cursor needs non-blank primary-key values"
+        }
+    }
+
+    private val instant: Instant = Instant.parse(updatedAt)
+
+    override fun compareTo(other: SyncCursor): Int {
+        val byTime = instant.compareTo(other.instant)
+        if (byTime != 0) return byTime
+        for ((left, right) in primaryKey.zip(other.primaryKey)) {
+            val byKey = left.compareTo(right)
+            if (byKey != 0) return byKey
+        }
+        return primaryKey.size.compareTo(other.primaryKey.size)
+    }
+}
+
+internal data class RemotePage<T>(val rows: List<T>, val watermark: String?)
+
+/**
+ * Pure keyset paging, with the HTTP/adapter boundary supplied by the caller. Pages are already
+ * decoded and tenant-checked. A bad cursor or a non-advancing page fails closed before its rows can
+ * become a durable checkpoint.
+ */
+internal class KeysetPaginator<T>(
+    private val pageSize: Int,
+    private val keyOf: (T) -> String,
+    private val cursorOf: (T) -> SyncCursor,
+    private val fetchPage: suspend (SyncCursor?) -> List<T>
+) {
+    init { require(pageSize > 0) }
+
+    suspend fun collect(since: String?): RemotePage<T> {
+        validateCheckpoint(since)
+        val rowsByKey = linkedMapOf<String, T>()
+        val cursorsByKey = mutableMapOf<String, SyncCursor>()
+        var previousCursor: SyncCursor? = null
+        var watermark = since
+
+        while (true) {
+            val page = fetchPage(previousCursor)
+            val cursors = page.map(cursorOf)
+            var prior = previousCursor
+            for (cursor in cursors) {
+                if (prior != null && cursor <= prior) {
+                    throw IllegalStateException("Sync page is not strictly ordered by (updated_at, primary key)")
+                }
+                prior = cursor
+            }
+
+            for ((index, row) in page.withIndex()) {
+                val key = keyOf(row)
+                val cursor = cursors[index]
+                val previousVersion = cursorsByKey[key]
+                // A row can move forward while paging and appear again. Keep its newest version,
+                // but always advance from the raw page cursor, including overlap-only rows.
+                if (previousVersion == null || cursor > previousVersion) {
+                    rowsByKey[key] = row
+                    cursorsByKey[key] = cursor
+                }
+                watermark = nextWatermark(watermark, cursor.updatedAt)
+            }
+
+            if (page.size < pageSize) break
+            previousCursor = cursors.last()
+        }
+        return RemotePage(rowsByKey.values.toList(), watermark)
+    }
+}
+
+/** Applies a table first, then atomically replaces only that table's persisted position. */
+internal class SyncCheckpointJournal(
+    initial: SyncCheckpoints,
+    private val persist: (SyncCheckpoints) -> Unit
+) {
+    var checkpoints: SyncCheckpoints = initial
+        private set
+
+    suspend fun advance(table: SyncTable, watermark: String?, apply: suspend () -> Unit) {
+        apply()
+        val next = checkpoints.with(table, nextWatermark(checkpoints.forTable(table), watermark))
+        // A failed commit must abort the pass; the table remains eligible for an idempotent retry.
+        persist(next)
+        checkpoints = next
+    }
+}
+
+private fun validateCheckpoint(value: String?): String? {
+    if (value.isNullOrBlank()) return null
+    try {
+        Instant.parse(value)
+    } catch (error: DateTimeException) {
+        throw IllegalArgumentException("Invalid sync checkpoint: $value", error)
+    }
+    // Preserve the server's spelling for PostgREST; SyncCursor orders by the parsed instant.
+    return value
+}
+
+/** Inclusive by design: the next table pull re-reads every row tied at its watermark. */
+internal fun nextWatermark(previous: String?, vararg stamps: String?): String? {
+    var newest = previous
+    var newestInstant = previous?.let { Instant.parse(it) }
+    for (stamp in stamps) {
+        val validated = validateCheckpoint(stamp) ?: continue
+        val instant = Instant.parse(validated)
+        if (newestInstant == null || instant > newestInstant) {
+            newest = validated
+            newestInstant = instant
+        }
+    }
+    return newest
+}
 
 /**
  * The decisions a sync makes, separated from the store and the wire so they can be exercised as
@@ -14,6 +225,8 @@ import com.vara.mediatracker.util.WireTime
  *
  * The rules are shared with macOS:
  *
+ *  * a durable dirty revision always goes out and blocks incoming data, independent of clocks or
+ *    the pull watermark;
  *  * conflicts are decided on the user-edit time, bounded by the row's write time, so a device
  *    with a fast clock cannot keep its rows permanently newer;
  *  * under a watermark, "absent from the response" means *unchanged*, not missing;
@@ -53,6 +266,12 @@ object SyncReconciler {
         val conflicts = mutableListOf<String>()
 
         for (row in local) {
+            // A dirty row is an acknowledged local fact, regardless of its device clock. Never
+            // let a pull watermark (or a newer cloud stamp) hide or overwrite it.
+            if (row.syncDirty) {
+                outgoing.add(row)
+                continue
+            }
             val cloud = remoteById[row.id]
             if (cloud == null) {
                 // Under a watermarked fetch, "absent from the response" means *unchanged*, not
@@ -154,7 +373,9 @@ object SyncReconciler {
         // this device already holds, and an older Mac path wrote only the primary.
         themeColorHex = remote.theme_color_hex ?: existing?.themeColorHex,
         themeMutedColorHex = remote.theme_muted_color_hex ?: existing?.themeMutedColorHex,
-        themeSecondaryColorHex = remote.theme_secondary_color_hex ?: existing?.themeSecondaryColorHex
+        themeSecondaryColorHex = remote.theme_secondary_color_hex ?: existing?.themeSecondaryColorHex,
+        syncDirty = existing?.syncDirty ?: false,
+        syncRevision = existing?.syncRevision ?: 0
     )
 
     // MARK: - Episodes
@@ -170,6 +391,12 @@ object SyncReconciler {
 
         val localById = local.associateBy { MediaIds.canonicalEpisodeIdOrNull(it.uniqueId) }
         for (row in local) {
+            // Includes an un-watch: isWatched=false and watchedDate=null still carry a durable
+            // local revision, so they must go up even when the pull watermark is ahead.
+            if (row.syncDirty) {
+                outgoing.add(row)
+                continue
+            }
             val cloud = remoteById[MediaIds.canonicalEpisodeIdOrNull(row.uniqueId)]
             if (cloud == null) {
                 // Watermarked fetch: absent means "unchanged", so only push a watch this
@@ -235,6 +462,10 @@ object SyncReconciler {
         val incoming = mutableListOf<WatchEventEntity>()
 
         for (row in local) {
+            if (row.syncDirty) {
+                outgoing.add(row)
+                continue
+            }
             val cloud = remoteById[row.id]
             // Events are immutable facts: push when it carries a void the cloud doesn't (the
             // only forward change), or — under a full pull — when the cloud lacks it entirely.
@@ -269,8 +500,13 @@ object SyncReconciler {
                         )
                     )
                 }
-            } else if (row.voidedAt == null && cloud.voided_at != null) {
-                incoming.add(row.copy(voidedAt = cloud.voided_at, updatedAt = cloud.updated_at))
+            } else if (!row.syncDirty && row.voidedAt == null && cloud.voided_at != null) {
+                incoming.add(row.copy(
+                    voidedAt = cloud.voided_at,
+                    updatedAt = cloud.updated_at,
+                    syncDirty = row.syncDirty,
+                    syncRevision = row.syncRevision
+                ))
             }
         }
         return EventReconcile(outgoing, incoming)

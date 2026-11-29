@@ -1,124 +1,50 @@
 package com.vara.mediatracker.ui.m3e
 
+import com.vara.mediatracker.ui.detail.DetailSheet
+import com.vara.mediatracker.ui.library.*
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Insights
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.CloudSync
-import androidx.compose.material.icons.filled.Update
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Button
-import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.MaterialShapes
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
 import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.sync.SyncScheduler
@@ -129,43 +55,22 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.lifecycle.viewmodel.compose.viewModel
-import java.time.LocalDate
-import java.time.ZoneId
-import java.util.Locale
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import com.vara.mediatracker.data.model.EpisodeEntity
-import com.vara.mediatracker.data.model.MediaIds
 import com.vara.mediatracker.data.model.MediaItemEntity
-import com.vara.mediatracker.ui.common.HomeData
-import com.vara.mediatracker.ui.common.LibraryCore
 import com.vara.mediatracker.ui.common.LibraryViewModel
+import com.vara.mediatracker.ui.common.LocalOverlayOpen
 import com.vara.mediatracker.ui.common.ManualSync
 import com.vara.mediatracker.ui.common.UpNextShortcut
-import com.vara.mediatracker.ui.home.HomeEligibility
-import com.vara.mediatracker.ui.library.LibraryFilters
-import com.vara.mediatracker.ui.library.LibraryQuery
 import com.vara.mediatracker.ui.common.rememberHaptics
-import java.time.Year
 import com.vara.mediatracker.di.AppContainer
 
 /** Section indices, so the bar can name the three it shows and the three it hides. */
-private const val HOME = 0
-private const val CALENDAR = 1
-private const val LIBRARY = 2
-private const val SETTINGS = 3
+internal const val HOME = 0
+internal const val CALENDAR = 1
+internal const val LIBRARY = 2
+internal const val SETTINGS = 3
 
 /**
  * What is open over the sections, or nothing.
@@ -207,8 +112,8 @@ fun M3ERoughScreen(
     // a second build of the same data, and — because it was a one-shot read — a shell that never
     // noticed anything the app wrote.
     val libraryVm: LibraryViewModel = viewModel(factory = LibraryViewModel.factory(container))
-    val core by libraryVm.core.collectAsState()
-    val home by libraryVm.home.collectAsState()
+    val core by libraryVm.core.collectAsStateWithLifecycle()
+    val home by libraryVm.home.collectAsStateWithLifecycle()
     val library = core.items
     var section by rememberSaveable { mutableIntStateOf(0) }
     // A stack, not a slot. One slot meant a title opened from Finished came back to Library — the
@@ -300,7 +205,10 @@ fun M3ERoughScreen(
         val overlayHolder = rememberSaveableStateHolder()
         CompositionLocalProvider(
             LocalNavClearance provides navClearance,
-            LocalHeroOrigin provides heroOrigin
+            LocalHeroOrigin provides heroOrigin,
+            // Calendar remains composed beneath a Detail sheet. Its own back handler must yield
+            // while that sheet is open instead of changing the calendar's mode behind it.
+            LocalOverlayOpen provides (overlay != null)
         ) {
         // The detail is the one overlay that is a sheet, and a sheet slides *over* the screen rather
         // than replacing it — so there has to be a screen for it to slide over, and the section stays
@@ -589,243 +497,6 @@ fun M3ERoughScreen(
 }
 }
 
-/**
- * The one manual sync, as a symbol in the Home header.
- *
- * A cloud rather than the word "Sync": the action is the same every time, and the only thing that
- * changes is whether it is running. It sits at the top right because that is where a refresh lives
- * on every platform, and it replaces a Settings row that made an everyday action a two-screen trip.
- */
-@Composable
-private fun SyncButton(syncing: Boolean, onSync: () -> Unit) {
-    Surface(
-        onClick = onSync,
-        shape = CircleShape,
-        color = M3EColor.card(),
-        modifier = Modifier.size(44.dp)
-    ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-            if (syncing) {
-                LoadingIndicator(
-                    modifier = Modifier.size(20.dp),
-                    color = M3EColor.accent()
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Outlined.CloudSync,
-                    contentDescription = "Sync with cloud",
-                    tint = M3EColor.text(),
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
-    }
-}
-
-/**
- * The detail, arriving as a sheet from the bottom.
- *
- * The scrim is not decoration: it is what consumes taps. The section is still composed underneath —
- * that is the whole point of a sheet — so without something taking the touch, taps would fall through
- * to the grid behind it.
- *
- * The corners round while the sheet is travelling and flatten as it lands, because a full-height
- * sheet with rounded corners would show the scrim through them at rest. Both are set in the draw
- * phase, so the rise never recomposes the detail it is carrying.
- */
-@Composable
-private fun DetailSheet(
-    onDismiss: () -> Unit,
-    content: @Composable (rise: State<Float>, height: Dp) -> Unit
-) {
-    var landed by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { landed = true }
-    val rise = animateFloatAsState(
-        targetValue = if (landed) 1f else 0f,
-        animationSpec = tween(durationMillis = M3E_DETAIL_ARRIVAL_MILLIS),
-        label = "sheetRise"
-    )
-    val density = LocalDensity.current
-    // The height the sheet is travelling from. Handed to the detail so the poster can cancel it out:
-    // the poster's flight is in screen coordinates, and the sheet's own travel would otherwise be
-    // added on top of it — which put the poster a full screen below the tile it came from.
-    var height by remember { mutableStateOf(0.dp) }
-    // Hoisted out of `graphicsLayer`: its lambda is not composable, and a shape token is.
-    val sheetShape = M3EShape.sheet()
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .onSizeChanged { height = with(density) { it.height.toDp() } }
-            // The sheet is a second window over a screen that still exists. Naming the pane is what
-            // lets a screen reader announce where focus went, now that the section underneath is
-            // hidden from the tree.
-            .semantics { paneTitle = "Details" }
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.scrim)
-                .graphicsLayer { alpha = 0.45f * rise.value }
-                .pointerInput(Unit) { detectTapGestures { onDismiss() } }
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    translationY = (1f - rise.value) * size.height
-                    if (rise.value < 1f) {
-                        shape = sheetShape
-                        clip = true
-                    }
-                }
-                .background(M3EColor.page())
-                // Consumes taps on blank space. Without it a tap between two buttons falls through
-                // to the scrim below, which dismisses the sheet — the detail would close whenever
-                // you touched nothing in particular.
-                .pointerInput(Unit) { detectTapGestures { } }
-        ) { content(rise, height) }
-    }
-}
-
-// MARK: - Sections
-
-@Composable
-private fun HomeSection(
-    core: LibraryCore,
-    home: HomeData,
-    syncing: Boolean,
-    onSync: () -> Unit,
-    onOpen: (MediaItemEntity) -> Unit,
-    onSeeAll: (String, List<MediaItemEntity>, ListSubtitle) -> Unit
-) {
-    // A cold start renders the empty state before Room answers — "0 titles", "Your library is up
-    // to date" — which reads as an empty library rather than a loading one.
-    if (!core.loaded) {
-        M3ESkeleton()
-        return
-    }
-
-    // Rails come from the same derivations the shipping Home uses — HomeEligibility's eligibility
-    // rules decide Continue watching, next-airing instants decide Coming soon — rather than this
-    // sketch's own date comparisons. Which rail a title belongs in is decided there, not here.
-    val inProgress = home.resumeItems
-    val comingSoon = home.comingSoonItems
-    val recentlyAdded = home.recentlyAddedItems
-    val completed = remember(core.items) {
-        core.items.count { it.state.equals("Completed", true) }
-    }
-
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .padding(horizontal = M3ESpacing.page),
-        verticalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)
-    ) {
-        item {
-            Column {
-            Spacer(Modifier.height(M3ESpacing.pageVertical))
-            // Search stays on the bar. Sync is here because it belongs to the library you are
-            // looking at: the action and its result are on the same screen, which is why the
-            // count of what moved is worth a toast rather than a trip to Settings.
-            M3EScreenHeader(
-                eyebrow = "Explore",
-                title = "MediaTracker",
-                trailing = { SyncButton(syncing = syncing, onSync = onSync) }
-            )
-            }
-        }
-        item {
-            // It says "pick up where you left off", which is an instruction — so it goes there.
-            // A card that reads as a call to action and does nothing is worse than no card.
-            EmphasisBanner(
-                count = inProgress.size,
-                onClick = if (inProgress.isNotEmpty()) {
-                    { onSeeAll("Continue watching", inProgress, ListSubtitle.Episode) }
-                } else {
-                    null
-                }
-            )
-        }
-
-
-        if (inProgress.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(M3ESpacing.tightGap))
-                M3ESectionHeader(
-                    "Continue watching",
-                    icon = Icons.Default.PlayArrow,
-                    tint = M3EColor.accent(),
-                    trailing = {
-                        TextButton(onClick = { onSeeAll("Continue watching", inProgress, ListSubtitle.Episode) }) {
-                            Text("See all")
-                        }
-                    }
-                )
-            }
-            // Each rail is namespaced. Three `items` blocks in one LazyColumn share a single key
-            // space, and a show can legitimately be in two of them at once — in progress *and*
-                    // airing soon — which put the same id in the list twice.
-            items(inProgress.take(RAIL_SIZE), key = { "continue_${it.id}" }) { item ->
-                TitleRow(
-                    item = item,
-                    trailing = Icons.Default.PlayArrow,
-                    onClick = { onOpen(item) },
-                    subtitle = nextEpisodeSubtitle(item, core)
-                )
-            }
-        }
-        if (comingSoon.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(M3ESpacing.tightGap))
-                M3ESectionHeader(
-                    "Coming soon",
-                    icon = Icons.Default.Schedule,
-                    tint = M3EColor.warning(),
-                    trailing = {
-                        TextButton(onClick = { onSeeAll("Coming soon", comingSoon, ListSubtitle.Arrival) }) {
-                            Text("See all")
-                        }
-                    }
-                )
-            }
-            items(comingSoon.take(RAIL_SIZE), key = { "soon_${it.id}" }) { item ->
-                TitleRow(
-                    item = item,
-                    trailing = Icons.Default.Schedule,
-                    onClick = { onOpen(item) },
-                    subtitle = comingSoonSubtitle(item, core)
-                )
-            }
-        }
-        if (recentlyAdded.isNotEmpty()) {
-            item {
-                Spacer(Modifier.height(M3ESpacing.tightGap))
-                M3ESectionHeader(
-                    "Recently added",
-                    icon = Icons.Default.Update,
-                    tint = M3EColor.positive(),
-                    trailing = {
-                        TextButton(onClick = { onSeeAll("Recently added", recentlyAdded, ListSubtitle.None) }) {
-                            Text("See all")
-                        }
-                    }
-                )
-            }
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)) {
-                    items(recentlyAdded, key = { "recent_${it.id}" }) { item ->
-                        PosterCard(item, width = 120.dp, onClick = { onOpen(item) })
-                    }
-                }
-            }
-        }
-        item { Spacer(Modifier.height(LocalNavClearance.current)) }
-    }
-}
-
-
-
 /** Which supporting line an opened list shows. Shared with the Hub, which pushes lists too. */
 internal enum class ListSubtitle { Episode, Arrival, None }
 
@@ -837,447 +508,3 @@ internal enum class ListSubtitle { Episode, Arrival, None }
  * than resuming, and artwork is what you browse by.
  */
 internal enum class ListLayout { Rows, Grid }
-
-/** A list pushed by a rail's "See all". The subtitle is derived on render, so it stays current. */
-private data class SectionList(
-    val title: String,
-    val items: List<MediaItemEntity>,
-    val subtitle: ListSubtitle,
-    val layout: ListLayout = ListLayout.Rows
-)
-
-/**
- * A "See all" list: the titles behind a rail, as a screen.
- *
- * A rail is a top-N view of a list that is usually longer, so "See all" pushes the whole thing
- * rather than growing the rail on Home. The supporting line is whatever that rail was showing —
- * progress for one, an arrival day for another — so the list reads as a continuation of it.
- */
-@Composable
-private fun M3ERoughList(
-    list: SectionList,
-    core: LibraryCore,
-    onOpen: (MediaItemEntity) -> Unit,
-    onBack: () -> Unit
-) {
-    when (list.layout) {
-        ListLayout.Grid -> GridList(list, onOpen, onBack)
-        ListLayout.Rows -> RowList(list, core, onOpen, onBack)
-    }
-}
-
-/** The Library's own presentation: three columns of posters, captions left to the long press. */
-@Composable
-private fun GridList(list: SectionList, onOpen: (MediaItemEntity) -> Unit, onBack: () -> Unit) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
-        modifier = Modifier
-            .fillMaxSize()
-            .background(M3EColor.page())
-            .statusBarsPadding()
-            .padding(horizontal = M3ESpacing.page),
-        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.inlineGap),
-        verticalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)
-    ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
-                Spacer(Modifier.height(M3ESpacing.pageVertical))
-                M3EScreenHeader(
-                    eyebrow = "${list.items.size} titles",
-                    title = list.title,
-                    // A pushed title can be a word in another script, and at display size a single
-                    // word is laid out as two lines — Devanagari offers break opportunities inside
-                    // a word, so "हिन्दी" split. Smaller and single-line keeps it one word.
-                    compact = true
-                )
-            }
-        }
-        items(list.items, key = { it.id }) { item ->
-            val hero = rememberTileOrigin(item.id)
-            M3EArtworkCard(title = item.title, onClick = { hero.record(); onOpen(item) }) {
-                PosterTile(
-                    posterUrl = item.posterUrl,
-                    title = item.title,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(2f / 3f)
-                        .then(hero.modifier)
-                )
-            }
-        }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Spacer(Modifier.height(LocalNavClearance.current))
-        }
-    }
-}
-
-@Composable
-private fun RowList(
-    list: SectionList,
-    core: LibraryCore,
-    onOpen: (MediaItemEntity) -> Unit,
-    onBack: () -> Unit
-) {
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(M3EColor.page())
-            .statusBarsPadding()
-            .padding(horizontal = M3ESpacing.page),
-        verticalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)
-    ) {
-        item {
-            Column {
-                Spacer(Modifier.height(M3ESpacing.pageVertical))
-                M3EScreenHeader(
-                    eyebrow = "${list.items.size} titles",
-                    title = list.title,
-                    // A pushed title can be a word in another script, and at display size a single
-                    // word is laid out as two lines — Devanagari offers break opportunities inside
-                    // a word, so "हिन्दी" split. Smaller and single-line keeps it one word.
-                    compact = true
-                )
-            }
-        }
-        items(list.items, key = { it.id }) { item ->
-            val subtitle = when (list.subtitle) {
-                ListSubtitle.Episode -> nextEpisodeSubtitle(item, core)
-                ListSubtitle.Arrival -> arrivalLabel(item, core)
-                ListSubtitle.None -> null
-            }
-            TitleRow(
-                item = item,
-                trailing = Icons.Default.PlayArrow,
-                onClick = { onOpen(item) },
-                subtitle = subtitle
-            )
-        }
-        item { Spacer(Modifier.height(LocalNavClearance.current)) }
-    }
-}
-
-
-
-
-@Composable
-private fun PosterCard(item: MediaItemEntity, width: Dp, onClick: (() -> Unit)? = null) {
-    val hero = rememberTileOrigin(item.id)
-    M3EArtworkCard(
-        title = item.title,
-        modifier = Modifier.width(width),
-        onClick = if (onClick == null) null else { { hero.record(); onClick() } }
-    ) {
-        PosterTile(
-            posterUrl = item.posterUrl,
-            title = item.title,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(2f / 3f)
-                .then(hero.modifier)
-        )
-    }
-}
-
-/**
- * A poster tile.
- *
- * The tonal plate is painted underneath on purpose: while an image loads — or when a title has
- * none — the tile keeps the card tone instead of showing the page through as a black hole.
- */
-/**
- * The floating capsule navigation: the headline M3E cue. The active item carries a contained
- * pill with a stroke; the rest are bare icons.
- */
-@Composable
-private fun FloatingNav(
-    selected: Int,
-    onSelect: (Int) -> Unit,
-    onSearch: () -> Unit,
-    searching: Boolean,
-    /** Where the back pill goes, when what is on screen is not one of the four. */
-    parentLabel: String? = null,
-    parentIcon: ImageVector = Icons.AutoMirrored.Filled.ArrowBack,
-    onBackToParent: () -> Unit = {},
-    /** Set when the Hub is the screen: its two tabs, as icons beside the way back. */
-    hubTab: Int? = null,
-    onHubTab: (Int) -> Unit = {},
-    /** Removes the title on screen. Null when there is nothing to remove. */
-    onDelete: (() -> Unit)? = null,
-    /** Upcoming releases, for the Calendar pill. */
-    calendarBadge: Int? = null,
-    /** Something worth looking at in Settings — a dot, not a number. */
-    settingsStale: Boolean = false,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = M3EColor.card(),
-            shadowElevation = 12.dp,
-            // Capped, because weighted children take everything they are offered — and four equal
-            // pills across a full screen is a toolbar, not a capsule.
-            modifier = Modifier.widthIn(max = 300.dp)
-        ) {
-            Row(
-                modifier = Modifier.padding(M3ESpacing.tightGap),
-                horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (parentLabel != null) {
-                    // Not one of the four: a title, Hub, Finished or a pushed list. The bar says
-                    // where it goes instead of offering four places that are behind the screen.
-                    NavPill(
-                        icon = parentIcon,
-                        label = if (parentLabel == "Close") "Close" else "Back to $parentLabel",
-                        active = true,
-                        onClick = onBackToParent
-                    )
-                    if (hubTab != null) {
-                        // The Hub's two are peers of each other and of where you came from, so they
-                        // sit in the bar beside the way out rather than floating under the title.
-                        VerticalDivider(
-                            modifier = Modifier
-                                .height(24.dp)
-                                .padding(horizontal = 2.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant
-                        )
-                        HubTabIcons(selected = hubTab, onSelect = onHubTab)
-                    }
-                } else {
-                NavPill(Icons.Default.Home, "Home", selected == HOME) { onSelect(HOME) }
-                NavPill(
-                    Icons.Default.CalendarMonth,
-                    "Calendar",
-                    selected == CALENDAR,
-                    badgeCount = calendarBadge
-                ) {
-                    onSelect(CALENDAR)
-                }
-                NavPill(Icons.Default.VideoLibrary, "Library", selected == LIBRARY) {
-                    onSelect(LIBRARY)
-                }
-                // Settings is a section like the other three, not an overlay. It was the fourth
-                // button but behaved differently — no lit pill, and back closed it — which is what
-                // made it feel like it belonged to whichever section you came from.
-                NavPill(
-                    Icons.Default.Settings,
-                    "Settings",
-                    selected == SETTINGS,
-                    badgeDot = settingsStale
-                ) {
-                    onSelect(SETTINGS)
-                }
-                }
-            }
-        }
-
-        // Remove, between the capsule and search: an action, not a place, and the one destructive
-        // thing here. It takes the error colour so it does not read as a third destination.
-        if (onDelete != null) {
-            Surface(
-                onClick = onDelete,
-                shape = RoundedCornerShape(50),
-                color = M3EColor.card(),
-                shadowElevation = 12.dp,
-                modifier = Modifier.size(56.dp)
-            ) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Remove from library",
-                        tint = MaterialTheme.colorScheme.error
-                    )
-                }
-            }
-        }
-
-        // Search, on its own: an action rather than a place you stay. Lit while the overlay is
-        // open, because then it is the only thing on screen saying where you are.
-        Surface(
-            onClick = onSearch,
-            shape = RoundedCornerShape(50),
-            color = if (searching) M3EColor.accent().copy(alpha = 0.16f) else M3EColor.card(),
-            shadowElevation = 12.dp,
-            modifier = Modifier.size(56.dp)
-        ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = "Search",
-                    tint = if (searching) M3EColor.accent() else M3EColor.textMuted()
-                )
-            }
-        }
-    }
-}
-
-/** One section in the bar: icon always, name only when it is the current one. */
-@Composable
-private fun HubTabIcons(selected: Int, onSelect: (Int) -> Unit) {
-    HubTabIconsRow(selected = selected, onSelect = onSelect)
-}
-
-@Composable
-private fun HubTabIconsRow(selected: Int, onSelect: (Int) -> Unit) {
-    IconToggleButton(
-        checked = selected == 0,
-        onCheckedChange = { onSelect(0) }
-    ) {
-        Icon(
-            imageVector = Icons.Default.AutoAwesome,
-            contentDescription = "Smart",
-            tint = if (selected == 0) M3EColor.accent() else M3EColor.textMuted()
-        )
-    }
-    IconToggleButton(
-        checked = selected == 1,
-        onCheckedChange = { onSelect(1) }
-    ) {
-        Icon(
-            imageVector = Icons.Default.Bookmarks,
-            contentDescription = "Collections",
-            tint = if (selected == 1) M3EColor.accent() else M3EColor.textMuted()
-        )
-    }
-}
-
-@Composable
-private fun NavPill(
-    icon: ImageVector,
-    label: String,
-    active: Boolean,
-    badgeCount: Int? = null,
-    badgeDot: Boolean = false,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        // 10dp of vertical padding plus the icon lands at ~44dp. One dp short of the minimum is
-        // still short, and this is the control used most often in the app.
-        modifier = Modifier.minimumInteractiveComponentSize(),
-        shape = RoundedCornerShape(50),
-        color = if (active) M3EColor.accent().copy(alpha = 0.16f) else M3EColor.card()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = if (active) 16.dp else 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
-        ) {
-            val tint = if (active) M3EColor.accent() else M3EColor.textMuted()
-            // A badge says what is waiting in a place you have not opened — a count for a number of
-            // things, a dot for "something", because "how many" is not useful for a stale sync.
-            if (badgeCount != null || badgeDot) {
-                BadgedBox(
-                    badge = {
-                        if (badgeCount != null) {
-                            Badge { Text("$badgeCount") }
-                        } else {
-                            Badge()
-                        }
-                    }
-                ) {
-                    Icon(imageVector = icon, contentDescription = label, tint = tint)
-                }
-            } else {
-                Icon(imageVector = icon, contentDescription = label, tint = tint)
-            }
-            if (active) {
-                Text(
-                    text = label,
-                    style = M3EType.action(),
-                    // Text at 12sp on the page: the raw accent is a fill colour and fails AA here.
-                    color = M3EColor.accentText(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
-}
-
-/** The bar's name for a section, so the back pill can say where it goes. */
-private fun sectionLabel(index: Int): String = when (index) {
-    HOME -> "Home"
-    CALENDAR -> "Calendar"
-    LIBRARY -> "Library"
-    else -> "Settings"
-}
-
-/** The day a title lands: an air date for a show, a release date for a movie. */
-private fun releaseDay(item: MediaItemEntity): String? =
-    item.nextAiringInstant?.take(10) ?: item.releaseDate?.take(10)
-
-/** How many titles a rail shows before "See all" takes over. */
-private const val RAIL_SIZE = 5
-
-/**
- * The next episode of a show: the first unwatched one, or — for a rail about what is coming — the
- * first one still to air. Both the Continue watching and Coming soon rails show this rather than a
- * watched count, because the episode is the thing you would actually do next.
- */
-private fun nextEpisodeFor(
-    item: MediaItemEntity,
-    core: LibraryCore,
-    futureOnly: Boolean
-): EpisodeEntity? {
-    if (!item.type.contains("TV", ignoreCase = true)) return null
-    val episodes = core.episodesByShow[MediaIds.tvShowKey(item.id)].orEmpty()
-        .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
-    if (!futureOnly) return episodes.firstOrNull { !it.isWatched }
-    val now = java.util.Date()
-    return episodes.firstOrNull {
-        !it.isWatched && HomeEligibility.episodeInstant(item, it)?.after(now) == true
-    }
-}
-
-private fun episodeCode(episode: EpisodeEntity): String =
-    "S${episode.seasonNumber} E${episode.episodeNumber}"
-
-/** "S2 E5", or null for a film or a show with nothing left to watch. */
-private fun nextEpisodeSubtitle(item: MediaItemEntity, core: LibraryCore): String? =
-    nextEpisodeFor(item, core, futureOnly = false)?.let { episodeCode(it) }
-
-/** "S2 E5 · Arrives today · 21:00" — the episode, and when it lands. */
-private fun comingSoonSubtitle(item: MediaItemEntity, core: LibraryCore): String? {
-    val code = nextEpisodeFor(item, core, futureOnly = true)?.let { episodeCode(it) }
-    val when_ = arrivalLabel(item, core)
-    return when {
-        code != null && when_ != null -> "$code · $when_"
-        code != null -> code
-        else -> when_
-    }
-}
-
-/**
- * When a Coming soon title lands, from its resolved air instant rather than its date.
- *
- * A date cannot tell a premiere that airs at 21:00 from one that lands at midnight, and it cannot
- * tell whether today has already passed — an instant can. Today and tomorrow are named because
- * that is how a person reads a radar, and the local time is shown whenever the app knows one, so
- * "Arrives today · 21:00" is a fact rather than an approximation.
- */
-private fun arrivalLabel(item: MediaItemEntity, core: LibraryCore): String? {
-    val key = if (item.type.contains("TV", ignoreCase = true)) MediaIds.tvShowKey(item.id) else null
-    val episodes = key?.let { core.episodesByShow[it] }.orEmpty()
-    val instant = HomeEligibility.nextAiringInstant(item, episodes)
-        ?: return releaseDay(item)?.let { "Arrives $it" }
-
-    val zoned = instant.toInstant().atZone(ZoneId.systemDefault())
-    val today = LocalDate.now()
-    val dayLabel = when (zoned.toLocalDate()) {
-        today -> "today"
-        today.plusDays(1) -> "tomorrow"
-        else -> zoned.toLocalDate().toString()
-    }
-    val time = zoned.toLocalTime()
-    val known = time.hour != 0 || time.minute != 0
-    return if (known) {
-        "Arrives $dayLabel · " + String.format(Locale.US, "%02d:%02d", time.hour, time.minute)
-    } else {
-        "Arrives $dayLabel"
-    }
-}
