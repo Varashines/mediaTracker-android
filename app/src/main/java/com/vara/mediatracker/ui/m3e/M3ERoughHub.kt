@@ -270,6 +270,12 @@ private fun FacetCarousel(
                 state = state,
                 preferredItemWidth = itemWidth,
                 itemSpacing = M3ESpacing.cardGap,
+                // The stock peeking cards are about 40dp wide, which on a poster is
+                // a sliver and makes every drag look like a jump. Give the small
+                // neighbours a readable share of the item so the browse keylines
+                // stay legible and the snap lands on something identifiable.
+                minSmallItemWidth = itemWidth * 0.48f,
+                maxSmallItemWidth = itemWidth * 0.64f,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(itemHeight)
