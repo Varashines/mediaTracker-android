@@ -160,7 +160,9 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 
-    // Instrumented tests (Room in-memory DB, run against a device/emulator)
+    // Instrumented tests (Room in-memory DB). Kept compiled, but never run locally:
+    // the app destroys its data directory on uninstall and the release APK uses a
+    // different signing key. See README "Testing" before invoking any connected task.
     androidTestImplementation(libs.androidx.test.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.core)

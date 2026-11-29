@@ -13,28 +13,22 @@ Native Android companion app for [MediaTracker](https://github.com/Varashines/me
 ## Testing
 
 ```bash
-./gradlew :app:testDebugUnitTest        # JVM unit tests — safe, no device
-./gradlew :app:connectedDebugAndroidTest # instrumented tests — READ THIS FIRST
+./gradlew :app:testDebugUnitTest
 ```
 
-> ⚠️ **Never run `connectedDebugAndroidTest` against a device holding real data.**
-> The Android Gradle Plugin **installs the app onto every connected device and
-> uninstalls it when the run ends**. That deletes `/data/data/<applicationId>`
-> outright — the Room database, all SharedPreferences, and any Supabase/TMDB
-> credentials entered in Settings are gone, and `firstInstallTime` resets so the
-> loss is easy to mistake for a bad install rather than an uninstall.
+> ⚠️ **JVM tests only. Do not start an emulator or run any connected/instrumented
+> tests (`connectedDebugAndroidTest`, `androidTest`, macrobenchmark).**
 >
-> This has already destroyed a synced 809-title library once. The data is
-> recoverable from Supabase, but only by re-entering the four credentials by hand.
+> The emulator used during development has been deleted. Do not recreate it for
+> routine verification. Those Gradle tasks install the app onto every connected
+> device and uninstall it when the run ends, deleting `/data/data/<applicationId>`
+> — the Room database, SharedPreferences, and every saved credential. That has
+> already destroyed a synced library once.
 >
-> Instrumented tests are meant for CI emulators. Before running them against a
-> personal device, either pull a backup first:
->
-> ```bash
-> adb shell "run-as com.vara.mediatracker tar cf - databases shared_prefs" > backup.tar
-> ```
->
-> or plan on re-syncing afterwards.
+> The local release APK is also signed with the release key, so installing it and
+> then running connected tests causes `INSTALL_FAILED_UPDATE_INCOMPATIBLE` and
+> uninstalled test APKs can leave `DELETE_FAILED_INTERNAL_ERROR` behind. Verify
+> behavior with the JVM tests and a manual install of the release APK.
 
 ## Signed release builds
 
