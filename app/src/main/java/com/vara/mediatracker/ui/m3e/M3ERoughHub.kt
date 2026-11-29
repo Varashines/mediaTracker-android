@@ -1,14 +1,13 @@
 package com.vara.mediatracker.ui.m3e
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,74 +15,55 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.Recommend
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
+import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.api.TMDBClient
-import com.vara.mediatracker.data.api.TMDBSearchItem
-import com.vara.mediatracker.data.model.MediaIds
 import com.vara.mediatracker.data.model.MediaItemEntity
-import com.vara.mediatracker.util.NetworkResolver
 import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.common.LibraryCore
 import java.util.Locale
-import kotlinx.coroutines.launch
 
 /**
- * The Hub: Smart, Discover and Collections in one place, in the [M3E] vocabulary.
+ * The Hub: Smart and Collections in one place, in the [M3E] vocabulary.
  *
- * The three tabs are the app's own structure — collections belong here rather than beside it.
- * Smart counts come from the library the shell already loaded (state and taste, which the entity
- * carries) and Discover counts come from the facet columns it carries too, so nothing here needs
- * a query beyond the collections it embeds.
+ * Smart is a set of browse carousels: each facet carries the poster of its first title,
+ * which is what makes a horizontal carousel legible rather than a row of cropped
+ * statistics. Everything is computed from the library the shell already loaded, so
+ * the tab needs no query beyond the collections it embeds.
  *
- * The real Hub's smart categories come from `SmartCategoryMatcher`; these are the ones the data
- * obviously implies, which is enough to judge the layout. Grids are laid out by chunking into
- * rows: for six tiles, a lazy grid buys nothing and costs a second set of scope types.
+ * Collections is a responsive vertical grid because it is a list of containers, not a
+ * browse rail. Smart is the Carousel tab; Collections is the grid tab.
  */
 @Composable
 internal fun M3ERoughHub(
@@ -92,7 +72,6 @@ internal fun M3ERoughHub(
     snackbar: SnackbarHostState,
     /** Held by the shell, because the control that changes it is in the nav bar. */
     tab: Int = 0,
-    onOpen: (MediaItemEntity) -> Unit = {},
     onOpenList: (String, List<MediaItemEntity>, ListSubtitle, ListLayout) -> Unit = { _, _, _, _ -> }
 ) {
     // A cold start renders the empty state before Room answers — "0 titles", "Your library is up
@@ -128,7 +107,7 @@ internal fun M3ERoughHub(
         // header; fillMaxSize alone would ask for the whole parent and clip its foot.
         Box(modifier = Modifier.weight(1f)) {
             when (selectedTab) {
-                0 -> SmartTab(library, core.networkLogos, container, onOpen, onOpenList)
+                0 -> SmartTab(library, core.networkLogos, onOpenList)
                 else -> M3ERoughCollections(
                     container = container,
                     core = core,
@@ -159,19 +138,18 @@ private val HubTabs = listOf(
 // MARK: - Smart
 
 /**
- * The Smart tab: one responsive poster grid, not a stack of sideways carousels.
+ * The Smart tab: facet carousels that size themselves from the window.
  *
- * A facet's poster is what identifies it, so the content is a grid of posters in the same
- * three-column rhythm as the Library. Horizontal carousels made every section a hidden
- * second axis and left a tablet showing a fixed 140dp card in the corner of a wide row.
- * Here the window decides the columns, and the page has one scroll direction.
+ * The browse carousel is the right M3E shape here — it is made for artwork and keeps
+ * the neighbouring facets visible, which is how a hub is explored. The old one was
+ * not responsive: a 140dp item and 210dp height on every screen. Now the window
+ * chooses both, so a phone gets a compact peeking card and a tablet gets a larger
+ * one without turning the rail into a stretched strip.
  */
 @Composable
 private fun SmartTab(
     library: List<MediaItemEntity>,
     networkLogos: Map<String, String>,
-    container: AppContainer,
-    onOpen: (MediaItemEntity) -> Unit,
     onOpenList: (String, List<MediaItemEntity>, ListSubtitle, ListLayout) -> Unit
 ) {
     val groups = remember(library) {
@@ -194,146 +172,118 @@ private fun SmartTab(
     val languages = remember(library) {
         facets(library) { it.language }.take(12).map { facet -> Facet(languageName(facet.name), facet.items) }
     }
-    val forYou by rememberForYouResults(library, container)
-    val scope = rememberCoroutineScope()
-    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-    val columns = adaptivePosterColumns(screenWidth, requested = 3)
-    val nothingToShow = groups.isEmpty() && brands.isEmpty() && genres.isEmpty() && languages.isEmpty()
-    // Read before the lazy content lambda: it is not a composable scope.
-    val accent = M3EColor.accent()
-    val positive = M3EColor.positive()
-    val warning = M3EColor.warning()
 
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(columns),
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = M3ESpacing.page),
-        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.inlineGap),
-        verticalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)
+        verticalArrangement = Arrangement.spacedBy(M3ESpacing.sectionGap)
     ) {
-        if (nothingToShow && forYou.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
+        if (groups.isEmpty() && brands.isEmpty() && genres.isEmpty() && languages.isEmpty()) {
+            item {
                 EmptyState(
                     title = "Nothing here to explore yet.",
                     body = "Add a few titles and this fills itself in."
                 )
             }
         }
-
-        if (forYou.isNotEmpty()) {
-            hubSection("For you", Icons.Default.Recommend, accent, topGap = false)
-            items(forYou, key = { "foryou_${it.media_type}_${it.id}" }) { result ->
-                ForYouGridCard(result) {
-                    val isMovie = result.media_type == "movie"
-                    val title = result.title ?: result.name ?: return@ForYouGridCard
-                    val item = MediaItemEntity(
-                        id = (if (isMovie) "movie_" else "tv_") + result.id,
-                        title = title,
-                        overview = result.overview.orEmpty(),
-                        posterUrl = TMDBClient.buildPosterUrl(result.poster_path),
-                        backdropUrl = TMDBClient.buildBackdropUrl(result.backdrop_path),
-                        releaseDate = result.release_date ?: result.first_air_date,
-                        type = if (isMovie) "Movie" else "TV",
-                        state = "Wishlist",
-                        dateAdded = TrackingLogic.isoNow()
-                    )
-                    scope.launch {
-                        container.mediaDao.upsertMedia(item)
-                        container.syncManager().pushMediaUpdate(
-                            mediaId = item.id,
-                            type = item.type,
-                            state = item.state,
-                            taste = item.taste,
-                            isStateChange = false,
-                            dateAdded = item.dateAdded
-                        )
-                        onOpen(item)
-                    }
-                }
-            }
-        }
-
         if (groups.isNotEmpty()) {
-            hubSection("Your shelf", Icons.Default.AutoAwesome, accent)
-            items(groups, key = { "shelf_${it.name}" }) { facet ->
-                PosterFacetCard(
-                    facet = facet,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(2f / 3f)
-                        .clip(M3EShape.card()),
-                    onClick = {
-                        onOpenList(facet.name, facet.items, ListSubtitle.Episode, ListLayout.Grid)
-                    }
+            item {
+                FacetCarousel(
+                    title = "Your shelf",
+                    facets = groups,
+                    icon = Icons.Default.AutoAwesome,
+                    tint = M3EColor.accent(),
+                    onOpenList = onOpenList
                 )
             }
         }
         if (brands.isNotEmpty()) {
-            hubSection("Networks", Icons.Default.LiveTv, positive)
-            items(brands, key = { "network_${it.name}" }) { facet ->
-                PosterFacetCard(
-                    facet = facet,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(2f / 3f)
-                        .clip(M3EShape.card()),
-                    logoUrl = networkLogos[facet.name.lowercase(Locale.US)]?.let(TMDBClient::buildLogoUrl),
-                    onClick = {
-                        onOpenList(facet.name, facet.items, ListSubtitle.Episode, ListLayout.Grid)
+            item {
+                FacetCarousel(
+                    title = "Networks",
+                    facets = brands,
+                    icon = Icons.Default.LiveTv,
+                    tint = M3EColor.positive(),
+                    onOpenList = onOpenList,
+                    logoFor = { name ->
+                        networkLogos[name.lowercase(Locale.US)]?.let(TMDBClient::buildLogoUrl)
                     }
                 )
             }
         }
         if (genres.isNotEmpty()) {
-            hubSection("Genres", Icons.Default.Category, warning)
-            items(genres, key = { "genre_${it.name}" }) { facet ->
-                PosterFacetCard(
-                    facet = facet,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(2f / 3f)
-                        .clip(M3EShape.card()),
-                    onClick = {
-                        onOpenList(facet.name, facet.items, ListSubtitle.Episode, ListLayout.Grid)
-                    }
+            item {
+                FacetCarousel(
+                    title = "Genres",
+                    facets = genres,
+                    icon = Icons.Default.Category,
+                    tint = M3EColor.warning(),
+                    onOpenList = onOpenList
                 )
             }
         }
         if (languages.isNotEmpty()) {
-            hubSection("Languages", Icons.Default.Language, accent)
-            items(languages, key = { "language_${it.name}" }) { facet ->
+            item {
+                FacetCarousel(
+                    title = "Languages",
+                    facets = languages,
+                    icon = Icons.Default.Language,
+                    tint = M3EColor.accent(),
+                    onOpenList = onOpenList
+                )
+            }
+        }
+        item { Spacer(Modifier.height(LocalNavClearance.current)) }
+    }
+}
+
+/**
+ * A Material 3 browse carousel whose geometry comes from the window.
+ *
+ * `preferredItemWidth` is what the carousel needs; the height has to agree with it
+ * or the poster is cropped by a number somebody guessed once. The bounds keep the
+ * card readable on a phone and stop it becoming a billboard on a tablet.
+ */
+@Composable
+private fun FacetCarousel(
+    title: String,
+    facets: List<Facet>,
+    onOpenList: (String, List<MediaItemEntity>, ListSubtitle, ListLayout) -> Unit,
+    icon: ImageVector? = null,
+    tint: Color = M3EColor.accent(),
+    logoFor: (String) -> String? = { null }
+) {
+    // The header and carousel are siblings inside one lazy item, so they need a
+    // Column: a lazy item is not a layout container, and without one the heading is
+    // drawn at the same offset as the carousel.
+    Column {
+        M3ESectionHeader(title, icon = icon, tint = tint)
+        Spacer(Modifier.height(M3ESpacing.tightGap))
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            // The width that is actually available, not the window's: an expanded
+            // navigation rail has already taken its gutter from the content.
+            val itemWidth = (maxWidth * 0.34f).coerceIn(128.dp, 184.dp)
+            val itemHeight = itemWidth * 1.5f
+            val state = rememberCarouselState { facets.size }
+            HorizontalMultiBrowseCarousel(
+                state = state,
+                preferredItemWidth = itemWidth,
+                itemSpacing = M3ESpacing.cardGap,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(itemHeight)
+            ) { index ->
+                val facet = facets[index]
                 PosterFacetCard(
                     facet = facet,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(2f / 3f)
-                        .clip(M3EShape.card()),
+                    modifier = Modifier.maskClip(M3EShape.hero()),
+                    logoUrl = logoFor(facet.name),
                     onClick = {
                         onOpenList(facet.name, facet.items, ListSubtitle.Episode, ListLayout.Grid)
                     }
                 )
             }
-        }
-
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Spacer(Modifier.height(LocalNavClearance.current))
-        }
-    }
-}
-
-/** A full-width heading between poster rows. */
-private fun LazyGridScope.hubSection(
-    title: String,
-    icon: ImageVector,
-    tint: Color,
-    topGap: Boolean = true
-) {
-    item(span = { GridItemSpan(maxLineSpan) }) {
-        Column {
-            if (topGap) Spacer(Modifier.height(M3ESpacing.cardGap))
-            M3ESectionHeader(title, icon = icon, tint = tint)
-            Spacer(Modifier.height(M3ESpacing.tightGap))
         }
     }
 }
@@ -428,76 +378,6 @@ private fun PosterFacetCard(
     }
 }
 
-
-/**
- * TMDB's own recommendations for what this library loves most.
- *
- * Three seeds rather than one: a single seed drifts to one franchise, and the first row on a browse
- * screen that shows the same show five times is worse than no row. Anything already owned is
- * dropped — a recommendation you have is a chore, not a discovery.
- */
-@Composable
-private fun rememberForYouResults(
-    library: List<MediaItemEntity>,
-    container: AppContainer
-): androidx.compose.runtime.State<List<TMDBSearchItem>> {
-    val owned = remember(library) { library.map { it.id }.toSet() }
-    val seeds = remember(library) {
-        library
-            .filter { it.taste.equals("Love", true) || it.state.equals("Completed", true) }
-            .sortedByDescending { it.lastInteractionDate ?: "" }
-            .take(3)
-    }
-    return produceState(emptyList(), seeds) {
-        if (seeds.isEmpty()) return@produceState
-        val client = container.tmdbClient()
-        val seen = linkedSetOf<String>()
-        val out = mutableListOf<TMDBSearchItem>()
-        for (seed in seeds) {
-            val tmdbId = MediaIds.tmdbIdOf(seed.id)
-            if (tmdbId <= 0) continue
-            val recs = if (seed.type.contains("TV", true)) {
-                client.getTVRecommendations(tmdbId).getOrNull()
-            } else {
-                client.getMovieRecommendations(tmdbId).getOrNull()
-            }?.results.orEmpty()
-            for (rec in recs) {
-                val id = (if (rec.media_type == "movie") "movie_" else "tv_") + rec.id
-                if (id in owned || !seen.add(id)) continue
-                out.add(rec)
-            }
-            if (out.size >= 12) break
-        }
-        value = out.take(12)
-    }
-}
-
-/** A recommendation, as a poster in the same grid as the facets. */
-@Composable
-private fun ForYouGridCard(result: TMDBSearchItem, onClick: () -> Unit) {
-    val title = result.title ?: result.name ?: "Untitled"
-    M3EArtworkCard(title = title, onClick = onClick) {
-        Column {
-            PosterTile(
-                posterUrl = TMDBClient.buildPosterUrl(result.poster_path),
-                title = title,
-                decorative = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(2f / 3f)
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = title,
-                style = M3EType.rowSupporting(),
-                color = M3EColor.textMuted(),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-    }
-}
 
 /** Comma-separated facet counts, most common first. */
 private fun facets(
