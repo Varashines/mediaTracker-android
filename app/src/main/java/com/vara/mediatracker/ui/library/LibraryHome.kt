@@ -1,6 +1,5 @@
 package com.vara.mediatracker.ui.library
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -17,10 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vara.mediatracker.data.model.MediaItemEntity
@@ -31,8 +26,8 @@ import com.vara.mediatracker.ui.m3e.ListSubtitle
 
 internal const val RAIL_SIZE = 5
 
-/** A portrait carousel can show more than the five rows the other rails use. */
-internal const val CONTINUE_RAIL_SIZE = 8
+/** Continue Watching stays a short vertical list; the whole list is one tap away. */
+internal const val CONTINUE_RAIL_SIZE = 6
 
 /**
  * The one manual sync, as a symbol in the Home header.
@@ -145,16 +140,13 @@ internal fun HomeSection(
                     }
                 )
             }
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)) {
-                    items(inProgress.take(CONTINUE_RAIL_SIZE), key = { "continue_${it.id}" }) { item ->
-                        ContinueWatchingCard(
-                            item = item,
-                            subtitle = nextEpisodeSubtitle(item, core) ?: item.type,
-                            onClick = { onOpen(item) }
-                        )
-                    }
-                }
+            items(inProgress.take(CONTINUE_RAIL_SIZE), key = { "continue_${it.id}" }) { item ->
+                TitleRow(
+                    item = item,
+                    trailing = Icons.Default.PlayArrow,
+                    onClick = { onOpen(item) },
+                    subtitle = nextEpisodeSubtitle(item, core) ?: item.type
+                )
             }
         }
         if (comingSoon.isNotEmpty()) {
@@ -171,17 +163,13 @@ internal fun HomeSection(
                     }
                 )
             }
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)) {
-                    items(comingSoon.take(RAIL_SIZE), key = { "soon_${it.id}" }) { item ->
-                        ContinueWatchingCard(
-                            item = item,
-                            subtitle = comingSoonSubtitle(item, core),
-                            subtitleLines = 2,
-                            onClick = { onOpen(item) }
-                        )
-                    }
-                }
+            items(comingSoon.take(RAIL_SIZE), key = { "soon_${it.id}" }) { item ->
+                TitleRow(
+                    item = item,
+                    trailing = Icons.Default.Schedule,
+                    onClick = { onOpen(item) },
+                    subtitle = comingSoonSubtitle(item, core)
+                )
             }
         }
         if (recentlyAdded.isNotEmpty()) {
@@ -222,76 +210,6 @@ private fun SectionAll(label: String, onClick: () -> Unit) {
             contentDescription = "See all $label",
             tint = M3EColor.textMuted()
         )
-    }
-}
-
-/**
- * A Home rail card: portrait artwork, the actionable line pinned over it, then the title.
- *
- * The row form made a rail read like a settings list and spent a full-width card on one
- * title. A poster rail is what a media screen is for; the subtitle stays on the artwork
- * because "S2 E5" or the arrival day is the reason this title is in the rail at all.
- */
-@Composable
-internal fun ContinueWatchingCard(
-    item: MediaItemEntity,
-    subtitle: String?,
-    subtitleLines: Int = 1,
-    onClick: () -> Unit
-) {
-    val hero = rememberTileOrigin(item.id)
-    M3EArtworkCard(
-        title = item.title,
-        modifier = Modifier.width(144.dp),
-        onClick = { hero.record(); onClick() }
-    ) {
-        Column {
-            Box {
-                PosterTile(
-                    posterUrl = item.posterUrl,
-                    title = item.title,
-                    decorative = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(2f / 3f)
-                        .then(hero.modifier)
-                )
-                if (subtitle != null) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .clip(M3EShape.chip())
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        Color.Transparent,
-                                        M3EColor.artworkScrim.copy(alpha = 0.82f)
-                                    )
-                                )
-                            )
-                            .padding(horizontal = M3ESpacing.tightGap, vertical = M3ESpacing.tightGap)
-                    ) {
-                        Text(
-                            text = subtitle,
-                            style = M3EType.action(),
-                            color = M3EColor.onArtwork,
-                            maxLines = subtitleLines,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = item.title,
-                style = M3EType.rowTitleStrong(),
-                color = M3EColor.text(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
     }
 }
 

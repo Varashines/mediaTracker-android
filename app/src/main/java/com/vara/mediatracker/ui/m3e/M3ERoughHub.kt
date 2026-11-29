@@ -15,12 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Category
@@ -28,14 +29,9 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Recommend
-import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
@@ -43,15 +39,9 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.carousel.HorizontalCenteredHeroCarousel
-import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
-import androidx.compose.material3.carousel.rememberCarouselState
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,10 +55,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -103,7 +92,6 @@ internal fun M3ERoughHub(
     snackbar: SnackbarHostState,
     /** Held by the shell, because the control that changes it is in the nav bar. */
     tab: Int = 0,
-    onTabChange: (Int) -> Unit = {},
     onOpen: (MediaItemEntity) -> Unit = {},
     onOpenList: (String, List<MediaItemEntity>, ListSubtitle, ListLayout) -> Unit = { _, _, _, _ -> }
 ) {
@@ -115,15 +103,7 @@ internal fun M3ERoughHub(
     }
 
     val library = core.items
-    val pagerState = rememberPagerState(
-        initialPage = tab.coerceIn(0, HubTabs.lastIndex),
-        pageCount = { HubTabs.size }
-    )
-    // The pager follows the bar rather than owning the answer: the bar is the control, and a pager
-    // that kept its own index would drift from it every time the shell restored a tab.
-    LaunchedEffect(tab) {
-        if (pagerState.currentPage != tab) pagerState.animateScrollToPage(tab)
-    }
+    val selectedTab = tab.coerceIn(0, HubTabs.lastIndex)
 
     Column(
         modifier = Modifier
@@ -141,15 +121,13 @@ internal fun M3ERoughHub(
             Spacer(Modifier.height(M3ESpacing.cardGap))
         }
 
-        // Not swipeable. The two pages are not a deck to be flicked through — Smart is a long
-        // scroller, and a sideways drag that starts on one of its carousels was being taken by the
-        // pager, so a carousel you meant to scroll jumped the tab instead.
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.weight(1f),
-            userScrollEnabled = false
-        ) { page ->
-            when (page) {
+        // Two vertical screens, not a deck. A horizontal pager here had no user swipe
+        // (it only existed to animate a tab change), while its page hosted the real
+        // vertical scroller — one container too many, and one that could take a drag
+        // meant for the grid. The weight is what gives the grid the room under the
+        // header; fillMaxSize alone would ask for the whole parent and clip its foot.
+        Box(modifier = Modifier.weight(1f)) {
+            when (selectedTab) {
                 0 -> SmartTab(library, core.networkLogos, container, onOpen, onOpenList)
                 else -> M3ERoughCollections(
                     container = container,
@@ -181,15 +159,12 @@ private val HubTabs = listOf(
 // MARK: - Smart
 
 /**
- * One tab, not two.
+ * The Smart tab: one responsive poster grid, not a stack of sideways carousels.
  *
- * Smart and Discover were separate tabs showing the same thing differently — six counts, then three
- * grids of counts — and neither answered the question a hub is for, which is "show me something".
- * The facets are the same facets either way; what was missing was the artwork.
- *
- * So each facet carries the poster of the first title in it, and the facets are carousels. That is
- * what a carousel is for: it masks its items to one shape as they scroll, which only works when the
- * items are images. A tile with a number on it got clipped like a photograph of nothing.
+ * A facet's poster is what identifies it, so the content is a grid of posters in the same
+ * three-column rhythm as the Library. Horizontal carousels made every section a hidden
+ * second axis and left a tablet showing a fixed 140dp card in the corner of a wide row.
+ * Here the window decides the columns, and the page has one scroll direction.
  */
 @Composable
 private fun SmartTab(
@@ -199,12 +174,7 @@ private fun SmartTab(
     onOpen: (MediaItemEntity) -> Unit,
     onOpenList: (String, List<MediaItemEntity>, ListSubtitle, ListLayout) -> Unit
 ) {
-    // Tints are read here because `M3EColor` is composable and `remember`'s lambda is not. The cards
-    // no longer use them, but reading them keeps the remember keyed to the theme.
-    val accent = M3EColor.accent()
-    val positive = M3EColor.positive()
-    val warning = M3EColor.warning()
-    val groups = remember(library, accent, positive, warning) {
+    val groups = remember(library) {
         listOf(
             Facet(
                 "Continue watching",
@@ -217,135 +187,154 @@ private fun SmartTab(
             Facet("Liked", library.filter { it.taste.equals("Like", true) })
         ).filter { it.items.isNotEmpty() }
     }
-
-    // Networks only. Studios were here behind a pill pair, and they were the weaker half: a studio
-    // is a production credit, and browsing by it answers a question almost nobody asks — who made
-    // this — while a network answers the one people do, where can I watch it. A network also has a
-    // mark, which is what makes it recognisable at the size of a poster.
     val brands = remember(library) {
         facets(library.filter { it.type.contains("TV", ignoreCase = true) }) { it.network }.take(12)
     }
     val genres = remember(library) { facets(library) { it.genres }.take(12) }
-    // "en" is a database value; the carousel is a label. Codes are shown as the language they name.
     val languages = remember(library) {
         facets(library) { it.language }.take(12).map { facet -> Facet(languageName(facet.name), facet.items) }
     }
+    val forYou by rememberForYouResults(library, container)
+    val scope = rememberCoroutineScope()
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val columns = adaptivePosterColumns(screenWidth, requested = 3)
+    val nothingToShow = groups.isEmpty() && brands.isEmpty() && genres.isEmpty() && languages.isEmpty()
+    // Read before the lazy content lambda: it is not a composable scope.
+    val accent = M3EColor.accent()
+    val positive = M3EColor.positive()
+    val warning = M3EColor.warning()
 
-    LazyColumn(
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(columns),
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = M3ESpacing.page),
-        verticalArrangement = Arrangement.spacedBy(M3ESpacing.sectionGap)
+        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.inlineGap),
+        verticalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)
     ) {
-        if (groups.isEmpty() && brands.isEmpty() && genres.isEmpty() && languages.isEmpty()) {
-            item {
+        if (nothingToShow && forYou.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 EmptyState(
                     title = "Nothing here to explore yet.",
                     body = "Add a few titles and this fills itself in."
                 )
             }
         }
-        item { ForYouRow(library = library, container = container, onOpen = onOpen) }
+
+        if (forYou.isNotEmpty()) {
+            hubSection("For you", Icons.Default.Recommend, accent, topGap = false)
+            items(forYou, key = { "foryou_${it.media_type}_${it.id}" }) { result ->
+                ForYouGridCard(result) {
+                    val isMovie = result.media_type == "movie"
+                    val title = result.title ?: result.name ?: return@ForYouGridCard
+                    val item = MediaItemEntity(
+                        id = (if (isMovie) "movie_" else "tv_") + result.id,
+                        title = title,
+                        overview = result.overview.orEmpty(),
+                        posterUrl = TMDBClient.buildPosterUrl(result.poster_path),
+                        backdropUrl = TMDBClient.buildBackdropUrl(result.backdrop_path),
+                        releaseDate = result.release_date ?: result.first_air_date,
+                        type = if (isMovie) "Movie" else "TV",
+                        state = "Wishlist",
+                        dateAdded = TrackingLogic.isoNow()
+                    )
+                    scope.launch {
+                        container.mediaDao.upsertMedia(item)
+                        container.syncManager().pushMediaUpdate(
+                            mediaId = item.id,
+                            type = item.type,
+                            state = item.state,
+                            taste = item.taste,
+                            isStateChange = false,
+                            dateAdded = item.dateAdded
+                        )
+                        onOpen(item)
+                    }
+                }
+            }
+        }
 
         if (groups.isNotEmpty()) {
-            // The cookie shape is the app's one playful shape — the emphasis card on Home has it —
-            // so it marks the section that is about you rather than about the catalogue.
-            item {
-                FacetCarousel(
-                    title = "Your shelf",
-                    facets = groups,
-                    shape = MaterialShapes.Cookie9Sided.toShape(),
-                    icon = Icons.Default.AutoAwesome,
-                    tint = M3EColor.accent(),
-                    onOpenList = onOpenList
+            hubSection("Your shelf", Icons.Default.AutoAwesome, accent)
+            items(groups, key = { "shelf_${it.name}" }) { facet ->
+                PosterFacetCard(
+                    facet = facet,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f)
+                        .clip(M3EShape.card()),
+                    onClick = {
+                        onOpenList(facet.name, facet.items, ListSubtitle.Episode, ListLayout.Grid)
+                    }
                 )
             }
         }
         if (brands.isNotEmpty()) {
-            // A network is a mark. A poster says "something on this network"; the logo says which,
-            // and it is the thing a reader scans for.
-            item {
-                FacetCarousel(
-                    title = "Networks",
-                    facets = brands,
-                    icon = Icons.Default.LiveTv,
-                    tint = M3EColor.positive(),
-                    onOpenList = onOpenList,
-                    logoFor = { name ->
-                        networkLogos[name.lowercase(Locale.US)]?.let(TMDBClient::buildLogoUrl)
+            hubSection("Networks", Icons.Default.LiveTv, positive)
+            items(brands, key = { "network_${it.name}" }) { facet ->
+                PosterFacetCard(
+                    facet = facet,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f)
+                        .clip(M3EShape.card()),
+                    logoUrl = networkLogos[facet.name.lowercase(Locale.US)]?.let(TMDBClient::buildLogoUrl),
+                    onClick = {
+                        onOpenList(facet.name, facet.items, ListSubtitle.Episode, ListLayout.Grid)
                     }
                 )
             }
         }
         if (genres.isNotEmpty()) {
-            item {
-                FacetCarousel(
-                    "Genres",
-                    genres,
-                    onOpenList,
-                    icon = Icons.Default.Category,
-                    tint = M3EColor.warning()
+            hubSection("Genres", Icons.Default.Category, warning)
+            items(genres, key = { "genre_${it.name}" }) { facet ->
+                PosterFacetCard(
+                    facet = facet,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f)
+                        .clip(M3EShape.card()),
+                    onClick = {
+                        onOpenList(facet.name, facet.items, ListSubtitle.Episode, ListLayout.Grid)
+                    }
                 )
             }
         }
         if (languages.isNotEmpty()) {
-            item {
-                FacetCarousel(
-                    "Languages",
-                    languages,
-                    onOpenList,
-                    icon = Icons.Default.Language,
-                    tint = M3EColor.accent()
+            hubSection("Languages", Icons.Default.Language, accent)
+            items(languages, key = { "language_${it.name}" }) { facet ->
+                PosterFacetCard(
+                    facet = facet,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f)
+                        .clip(M3EShape.card()),
+                    onClick = {
+                        onOpenList(facet.name, facet.items, ListSubtitle.Episode, ListLayout.Grid)
+                    }
                 )
             }
         }
-        item { Spacer(Modifier.height(LocalNavClearance.current)) }
+
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Spacer(Modifier.height(LocalNavClearance.current))
+        }
     }
 }
 
-/**
- * A row of facets you can push sideways, each one a poster.
- *
- * `preferredItemWidth` and a fixed height are the whole contract: the carousel works out how much of
- * the next item shows, and the item fills whatever it is given. The item must not have a shape of
- * its own — the carousel's mask is the shape, and two rounds fighting each other is a corner that
- * changes as you scroll.
- */
-@Composable
-private fun FacetCarousel(
+/** A full-width heading between poster rows. */
+private fun LazyGridScope.hubSection(
     title: String,
-    facets: List<Facet>,
-    onOpenList: (String, List<MediaItemEntity>, ListSubtitle, ListLayout) -> Unit,
-    shape: Shape = M3EShape.hero(),
-    icon: ImageVector? = null,
-    tint: Color = M3EColor.accent(),
-    logoFor: (String) -> String? = { null }
+    icon: ImageVector,
+    tint: Color,
+    topGap: Boolean = true
 ) {
-    M3ESectionHeader(title, icon = icon, tint = tint)
-    // A breath between the heading and the row, the same one Home puts before each of its
-    // sections. Without it the heading reads as part of the card it is sitting on.
-    Spacer(Modifier.height(M3ESpacing.tightGap))
-    val state = rememberCarouselState { facets.size }
-    HorizontalMultiBrowseCarousel(
-        state = state,
-        preferredItemWidth = 140.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(210.dp),
-        itemSpacing = M3ESpacing.cardGap
-    ) { index ->
-        val facet = facets[index]
-        // `maskClip` shapes the carousel's mask rather than the item, so the corners stay consistent
-        // between the item that is peeking and the one that is centred. Clipping the item instead
-        // gives every card its own round edge and the row ends up with paired corners in each gap.
-        PosterFacetCard(
-            facet = facet,
-            modifier = Modifier.maskClip(shape),
-            logoUrl = logoFor(facet.name),
-            onClick = {
-                onOpenList(facet.name, facet.items, ListSubtitle.Episode, ListLayout.Grid)
-            }
-        )
+    item(span = { GridItemSpan(maxLineSpan) }) {
+        Column {
+            if (topGap) Spacer(Modifier.height(M3ESpacing.cardGap))
+            M3ESectionHeader(title, icon = icon, tint = tint)
+            Spacer(Modifier.height(M3ESpacing.tightGap))
+        }
     }
 }
 
@@ -448,12 +437,10 @@ private fun PosterFacetCard(
  * dropped — a recommendation you have is a chore, not a discovery.
  */
 @Composable
-private fun ForYouRow(
+private fun rememberForYouResults(
     library: List<MediaItemEntity>,
-    container: AppContainer,
-    onOpen: (MediaItemEntity) -> Unit
-) {
-    val scope = rememberCoroutineScope()
+    container: AppContainer
+): androidx.compose.runtime.State<List<TMDBSearchItem>> {
     val owned = remember(library) { library.map { it.id }.toSet() }
     val seeds = remember(library) {
         library
@@ -461,7 +448,7 @@ private fun ForYouRow(
             .sortedByDescending { it.lastInteractionDate ?: "" }
             .take(3)
     }
-    val results by produceState(emptyList<TMDBSearchItem>(), seeds) {
+    return produceState(emptyList(), seeds) {
         if (seeds.isEmpty()) return@produceState
         val client = container.tmdbClient()
         val seen = linkedSetOf<String>()
@@ -483,58 +470,31 @@ private fun ForYouRow(
         }
         value = out.take(12)
     }
+}
 
-    if (results.isEmpty()) return
-    M3ESectionHeader("For you", icon = Icons.Default.Recommend, tint = M3EColor.accent())
-    Spacer(Modifier.height(M3ESpacing.tightGap))
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)) {
-        items(results, key = { "${it.media_type}_${it.id}" }) { result ->
-            Column(modifier = Modifier.width(120.dp)) {
-                M3ETonalCard(
-                    onClick = {
-                        val isMovie = result.media_type == "movie"
-                        val mediaId = (if (isMovie) "movie_" else "tv_") + result.id
-                        val item = MediaItemEntity(
-                            id = mediaId,
-                            title = result.title ?: result.name ?: return@M3ETonalCard,
-                            overview = result.overview.orEmpty(),
-                            posterUrl = TMDBClient.buildPosterUrl(result.poster_path),
-                            backdropUrl = TMDBClient.buildBackdropUrl(result.backdrop_path),
-                            releaseDate = result.release_date ?: result.first_air_date,
-                            type = if (isMovie) "Movie" else "TV",
-                            state = "Wishlist",
-                            dateAdded = TrackingLogic.isoNow()
-                        )
-                        scope.launch {
-                            container.mediaDao.upsertMedia(item)
-                            container.syncManager().pushMediaUpdate(
-                                mediaId = item.id,
-                                type = item.type,
-                                state = item.state,
-                                taste = item.taste,
-                                isStateChange = false,
-                                dateAdded = item.dateAdded
-                            )
-                            onOpen(item)
-                        }
-                    }
-                ) {
-                    AsyncImage(
-                        model = TMDBClient.buildPosterUrl(result.poster_path),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().aspectRatio(2f / 3f)
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = result.title ?: result.name ?: "",
-                    style = M3EType.rowSupporting(),
-                    color = M3EColor.textMuted(),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+/** A recommendation, as a poster in the same grid as the facets. */
+@Composable
+private fun ForYouGridCard(result: TMDBSearchItem, onClick: () -> Unit) {
+    val title = result.title ?: result.name ?: "Untitled"
+    M3EArtworkCard(title = title, onClick = onClick) {
+        Column {
+            PosterTile(
+                posterUrl = TMDBClient.buildPosterUrl(result.poster_path),
+                title = title,
+                decorative = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = title,
+                style = M3EType.rowSupporting(),
+                color = M3EColor.textMuted(),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

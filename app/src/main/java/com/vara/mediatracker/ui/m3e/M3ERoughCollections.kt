@@ -40,11 +40,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,16 +96,16 @@ internal fun M3ERoughCollections(
     }
 
     val library = core.items
-    // Bumped after every write, because the DAO's read is a one-shot rather than a Flow.
-    var revision by remember { mutableIntStateOf(0) }
     var creating by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<CollectionEntity?>(null) }
-    val collections by produceState(initialValue = emptyList<CollectionEntity>(), revision) {
-        value = runCatching { container.database.collectionDao().getAllCollections() }.getOrDefault(emptyList())
-    }
-    val members by produceState(initialValue = emptyList<CollectionItemEntity>()) {
-        value = runCatching { container.database.collectionDao().getAllCollectionItems() }.getOrDefault(emptyList())
-    }
+    val dao = container.database.collectionDao()
+    // Flows, not a one-shot read plus a manual bump. A membership added from a title's
+    // sheet — or pulled from the Mac while this screen is composed — has to update the
+    // card's count and covers without leaving and reopening Collections.
+    val collections by dao.observeCollections()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val members by dao.observeAllItems()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
 
     val live = remember(collections) { collections.filter { !it.isDeleted } }
     val smart = remember(live) { live.filter { it.isSmart } }
@@ -151,11 +150,15 @@ internal fun M3ERoughCollections(
             item(span = { GridItemSpan(maxLineSpan) }) {
                 EmptyState(
                     title = "No collections yet.",
-                    body = "Group things the way you already think about them — by mood, by era, by whatever."
+                    body = "Group things the way you already think about them — by mood, by era, by whatever.",
+                    action = {
+                        Button(onClick = { creating = true }) { Text("New collection") }
+                    }
                 )
             }
         }
 
+        if (live.isNotEmpty()) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 M3ESectionHeader(
@@ -227,6 +230,7 @@ internal fun M3ERoughCollections(
                 )
             }
         }
+        }
 
         item(span = { GridItemSpan(maxLineSpan) }) {
             Spacer(Modifier.height(LocalNavClearance.current))
@@ -262,7 +266,6 @@ internal fun M3ERoughCollections(
                         updatedAt = now
                     )
                     dao.upsertCollection(entity)
-                    withContext(Dispatchers.Main) { revision++ }
                     runCatching { container.syncManager().pushCollections(listOf(entity)) }
                     withContext(Dispatchers.Main) {
                         creating = false
@@ -275,7 +278,6 @@ internal fun M3ERoughCollections(
                 val dao = container.database.collectionDao()
                 container.appScope.launch {
                     dao.softDelete(collection.id, now)
-                    withContext(Dispatchers.Main) { revision++ }
                     // Push the tombstone immediately; the next sync would do it too, but the
                     // collection should disappear from the other device now.
                     runCatching {
@@ -299,7 +301,6 @@ internal fun M3ERoughCollections(
                     if (result == SnackbarResult.ActionPerformed) {
                         val restoredAt = TrackingLogic.isoNow()
                         dao.restore(collection.id, restoredAt)
-                        withContext(Dispatchers.Main) { revision++ }
                         runCatching {
                             container.syncManager().pushCollections(
                                 listOf(collection.copy(isDeleted = false, updatedAt = restoredAt))
@@ -423,7 +424,7 @@ private fun CollectionEditorSheet(
 /** The stored glyph is an emoji on Android; SF Symbols from older Mac rows fall back to a folder. */
 private fun String.isCollectionEmoji(): Boolean = any { it.code > 0x2000 }
 
-private fun collectionEmoji(raw: String?): String =
+internal fun collectionEmoji(raw: String?): String =
     raw?.takeIf { it.isCollectionEmoji() } ?: "📁"
 
 @Composable

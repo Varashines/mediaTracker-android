@@ -131,6 +131,7 @@ fun M3ERoughDetail(
     // Reminder state is local to one title, and deliberately not part of `live`: it is not
     // library state, it does not sync, and changing it must not look like editing the title.
     var reminderSheetOpen by rememberSaveable(item.id) { mutableStateOf(false) }
+    var collectionsSheetOpen by rememberSaveable(item.id) { mutableStateOf(false) }
     var reminderOverride by remember(item.id) { mutableStateOf<ReminderOverrideEntity?>(null) }
     var nextRelease by remember(item.id) { mutableStateOf<PlannedRelease?>(null) }
     val context = LocalContext.current
@@ -572,6 +573,7 @@ fun M3ERoughDetail(
             onOpenStatus = { statusPickerOpen = true },
             onOpenTaste = { tastePickerOpen = true },
             onOpenReminder = { reminderSheetOpen = true },
+            onOpenCollections = { collectionsSheetOpen = true },
             onToggleMovie = { toggleMovie() },
             onEpisodeWatched = { setEpisodeWatched(it, true) }
         )
@@ -678,6 +680,14 @@ fun M3ERoughDetail(
             tintFor = { tasteTint(it) },
             onSelect = { if (!it.equals(live.taste, true)) setTaste(it) },
             onDismiss = { tastePickerOpen = false }
+        )
+    }
+
+    if (collectionsSheetOpen) {
+        CollectionPickerSheet(
+            container = container,
+            mediaId = item.id,
+            onDismiss = { collectionsSheetOpen = false }
         )
     }
 

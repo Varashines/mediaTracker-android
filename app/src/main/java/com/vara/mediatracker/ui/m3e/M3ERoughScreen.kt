@@ -368,7 +368,6 @@ fun M3ERoughScreen(
                     core = core,
                     snackbar = snackbar,
                     tab = hubTab,
-                    onTabChange = { hubTab = it },
                     onOpen = { stack = stack + Overlay.Detail(it) },
                     onOpenList = { title, items, kind, layout ->
                         stack = stack + Overlay.Titles(title, items, kind, layout)

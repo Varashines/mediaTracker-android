@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Schedule
@@ -503,6 +504,7 @@ internal fun DetailHeader(
     onOpenStatus: () -> Unit,
     onOpenTaste: () -> Unit,
     onOpenReminder: () -> Unit,
+    onOpenCollections: () -> Unit,
     onToggleMovie: () -> Unit,
     onEpisodeWatched: (EpisodeEntity) -> Unit
 ) {
@@ -632,6 +634,22 @@ internal fun DetailHeader(
             enabled = true,
             onClick = { onToggleMovie() }
         )
+    }
+    Spacer(Modifier.height(M3ESpacing.tightGap))
+    // Collection membership is the one thing the card grid could not do. It sits under
+    // the primary action rather than taking a fourth slot beside status/taste/reminder,
+    // which would squeeze the three controls that belong to the title itself.
+    TextButton(
+        onClick = onOpenCollections,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Icon(
+            imageVector = Icons.Default.Bookmarks,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(M3ESpacing.tightGap))
+        Text("Add to collection", style = M3EType.action())
     }
     }
             }
