@@ -77,7 +77,10 @@ fun M3ERoughSettings(
     container: AppContainer,
     onBack: () -> Unit,
     onThemePresetChanged: (Int) -> Unit,
-    onThemeModeChanged: (Int) -> Unit
+    onThemeModeChanged: (Int) -> Unit,
+    /** Open the credential sheet immediately — used by Search's "needs a key" route. */
+    openKeysOnOpen: Boolean = false,
+    onOpenKeysHandled: () -> Unit = {}
 ) {
     val prefs = container.preferences
     val context = LocalContext.current
@@ -105,6 +108,12 @@ fun M3ERoughSettings(
 
     // ── Sync ─────────────────────────────────────────────────────────────────────────────────
     var keysShown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(openKeysOnOpen) {
+        if (openKeysOnOpen) {
+            keysShown = true
+            onOpenKeysHandled()
+        }
+    }
     var backgroundSync by rememberSaveable { mutableStateOf(SyncScheduler.isEnabled(context)) }
     var lastSyncedAt by remember { mutableLongStateOf(SyncScheduler.lastSyncTimestamp(context)) }
     var lastSummary by remember { mutableStateOf<CloudSyncManager.SyncSummary?>(null) }

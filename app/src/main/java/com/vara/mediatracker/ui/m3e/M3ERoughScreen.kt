@@ -116,6 +116,11 @@ fun M3ERoughScreen(
     val home by libraryVm.home.collectAsStateWithLifecycle()
     val library = core.items
     var section by rememberSaveable { mutableIntStateOf(0) }
+    // Settings is a section, but Back means "where I came from", not always Home.
+    var settingsOrigin by rememberSaveable { mutableIntStateOf(HOME) }
+    // A one-shot request from Search's "needs a key" state. Held here because Search is
+    // an overlay and Settings is a section; the overlay cannot reach inside it.
+    var openKeysOnSettings by rememberSaveable { mutableStateOf(false) }
     // A stack, not a slot. One slot meant a title opened from Finished came back to Library — the
     // section — because the screen you actually came from had nowhere to be remembered.
     var stack by remember { mutableStateOf(listOf<Overlay>()) }
@@ -188,7 +193,9 @@ fun M3ERoughScreen(
     // — what a bottom bar sets the expectation of everywhere else. Back at Home still exits.
     //
     // Gated on the stack being empty, so exactly one of these is ever enabled.
-    BackHandler(enabled = stack.isEmpty() && section != HOME) { section = HOME }
+    BackHandler(enabled = stack.isEmpty() && section != HOME) {
+        section = if (section == SETTINGS) settingsOrigin else HOME
+    }
 
     Box(
         modifier = Modifier
@@ -254,7 +261,8 @@ fun M3ERoughScreen(
                     onOpen = { stack = stack + Overlay.Detail(it) },
                     onSeeAll = { title, items, kind ->
                         stack = stack + Overlay.Titles(title, items, kind, ListLayout.Rows)
-                    }
+                    },
+                    onSearch = { stack = stack + Overlay.Search }
                 )
                 1 -> M3ERoughCalendar(core = core, onOpen = { stack = stack + Overlay.Detail(it) })
                 2 -> LibrarySection(
@@ -267,11 +275,13 @@ fun M3ERoughScreen(
                 )
                 else -> M3ERoughSettings(
                     container = container,
-                    // The arrow goes where the system back goes. Settings is a section, not a
-                    // pushed screen, so "back" means the section you came from most often: Home.
-                    onBack = { section = HOME },
+                    // The arrow goes where the system back goes: the section Settings was
+                    // opened from, falling back to Home.
+                    onBack = { section = settingsOrigin },
                     onThemePresetChanged = onThemePresetChanged,
-                    onThemeModeChanged = onThemeModeChanged
+                    onThemeModeChanged = onThemeModeChanged,
+                    openKeysOnOpen = openKeysOnSettings,
+                    onOpenKeysHandled = { openKeysOnSettings = false }
                 )
                 }
                 }
@@ -337,6 +347,8 @@ fun M3ERoughScreen(
                     // leaving Search underneath would mean backing out of Settings lands on a
                     // search that still cannot run.
                     onOpenSettings = {
+                        openKeysOnSettings = true
+                        settingsOrigin = section
                         stack = emptyList()
                         section = SETTINGS
                     }
@@ -437,6 +449,7 @@ fun M3ERoughScreen(
             selected = if (overlay == null) section else -1,
             onSelect = { target ->
                 if (target != section || stack.isNotEmpty()) haptics.tap()
+                if (target == SETTINGS && section != SETTINGS) settingsOrigin = section
                 // The bar means "take me to that section", from anywhere, so everything open is
                 // cleared rather than left behind the screen.
                 stack = emptyList()

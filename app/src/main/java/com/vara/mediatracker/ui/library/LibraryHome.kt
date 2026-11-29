@@ -67,7 +67,8 @@ internal fun HomeSection(
     syncing: Boolean,
     onSync: () -> Unit,
     onOpen: (MediaItemEntity) -> Unit,
-    onSeeAll: (String, List<MediaItemEntity>, ListSubtitle) -> Unit
+    onSeeAll: (String, List<MediaItemEntity>, ListSubtitle) -> Unit,
+    onSearch: () -> Unit
 ) {
     // A cold start renders the empty state before Room answers — "0 titles", "Your library is up
     // to date" — which reads as an empty library rather than a loading one.
@@ -106,17 +107,32 @@ internal fun HomeSection(
             )
             }
         }
-        item {
-            // It says "pick up where you left off", which is an instruction — so it goes there.
-            // A card that reads as a call to action and does nothing is worse than no card.
-            EmphasisBanner(
-                count = inProgress.size,
-                onClick = if (inProgress.isNotEmpty()) {
-                    { onSeeAll("Continue watching", inProgress, ListSubtitle.Episode) }
-                } else {
-                    null
-                }
-            )
+        if (core.items.isEmpty()) {
+            // "Your library is up to date" is the wrong story for a blank library, and the
+            // banner was not even clickable — it told a new user to add something and
+            // offered no way to do it. This is the same way in Library already uses.
+            item {
+                EmptyState(
+                    title = "Your library's a blank slate.",
+                    body = "Find something you love in Search and it'll settle in here.",
+                    action = {
+                        Button(onClick = onSearch) { Text("Search for something") }
+                    }
+                )
+            }
+        } else {
+            item {
+                // It says "pick up where you left off", which is an instruction — so it goes there.
+                // A card that reads as a call to action and does nothing is worse than no card.
+                EmphasisBanner(
+                    count = inProgress.size,
+                    onClick = if (inProgress.isNotEmpty()) {
+                        { onSeeAll("Continue watching", inProgress, ListSubtitle.Episode) }
+                    } else {
+                        null
+                    }
+                )
+            }
         }
 
 

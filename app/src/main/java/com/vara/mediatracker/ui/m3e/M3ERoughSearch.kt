@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Public
@@ -81,6 +82,7 @@ import kotlinx.coroutines.withContext
  */
 private sealed interface SearchOutcome {
     data object Idle : SearchOutcome
+    data object TooShort : SearchOutcome
     data object Searching : SearchOutcome
     data object Results : SearchOutcome
     data object NeedsKey : SearchOutcome
@@ -144,7 +146,9 @@ internal fun M3ERoughSearch(
         if (term.length < 2) {
             remote = emptyList()
             searching = false
-            outcome = SearchOutcome.Idle
+            // A search that never ran is not an empty result. One character used to
+            // render "Nothing for Z" before TMDB had been asked anything.
+            outcome = if (term.isEmpty()) SearchOutcome.Idle else SearchOutcome.TooShort
             return@LaunchedEffect
         }
         if (container.preferences.tmdbApiKey.isBlank()) {
@@ -224,6 +228,16 @@ internal fun M3ERoughSearch(
                 .padding(horizontal = M3ESpacing.tightGap, vertical = M3ESpacing.tightGap),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // The keyboard is open from the first frame, and it covers the nav's Close
+            // pill. Without this the screen's only visible exit is the X that clears
+            // the query, which leaves the user on a search they cannot see a way out of.
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Close search",
+                    tint = M3EColor.text()
+                )
+            }
             TextField(
                 value = query,
                 onValueChange = { query = it },
@@ -308,6 +322,11 @@ internal fun M3ERoughSearch(
                 // them as "nothing found" told the user their title did not exist when the app may
                 // never have asked — see SearchOutcome.
                 when (val state = outcome) {
+                    is SearchOutcome.TooShort -> EmptyState(
+                        title = "Keep typing…",
+                        body = "Search starts at two characters."
+                    )
+
                     is SearchOutcome.NeedsKey -> EmptyState(
                         title = "Search needs a key.",
                         body = "Add your TMDB key in Settings and results will come through.",

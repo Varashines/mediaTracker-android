@@ -24,7 +24,8 @@ internal fun SettingsHeader(
     Spacer(Modifier.height(M3ESpacing.pageVertical))
 
     // A plain way out, then the title. The arrow sits where it does on every other Android
-    // screen, and it goes where the system back gesture goes: home.
+    // screen, and it goes where the system back gesture goes: the section that opened
+    // Settings, or Home when it was opened from elsewhere.
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically

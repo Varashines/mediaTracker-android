@@ -69,7 +69,7 @@ fun WelcomeDialog(
 
                 // The pairing line, because it is the one thing nobody guesses.
                 Text(
-                    text = "Got the Mac app too? Open Settings → Sync on both and paste the same key. Everything you mark here shows up there.",
+                    text = "Got the Mac app too? Open Settings → Cloud sync → Keys on both and paste the same key. Everything you mark here shows up there.",
                     style = M3EType.rowSupporting(),
                     color = M3EColor.textMuted(),
                     textAlign = TextAlign.Center
