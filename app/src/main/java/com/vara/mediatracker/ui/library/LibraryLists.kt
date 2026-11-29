@@ -11,6 +11,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.dp
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.ui.common.LibraryCore
 import com.vara.mediatracker.ui.m3e.*
@@ -48,8 +50,12 @@ internal fun M3ERoughList(
 /** The Library's own presentation: three columns of posters, captions left to the long press. */
 @Composable
 internal fun GridList(list: SectionList, onOpen: (MediaItemEntity) -> Unit, onBack: () -> Unit) {
+    val columns = adaptivePosterColumns(
+        LocalConfiguration.current.screenWidthDp.dp,
+        requested = 3
+    )
     LazyVerticalGrid(
-        columns = GridCells.Fixed(3),
+        columns = GridCells.Fixed(columns),
         modifier = Modifier
             .fillMaxSize()
             .background(M3EColor.page())

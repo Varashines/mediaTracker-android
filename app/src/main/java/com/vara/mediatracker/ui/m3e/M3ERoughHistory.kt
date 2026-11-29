@@ -139,6 +139,7 @@ internal fun M3ERoughHistory(
     ScreenScaffold(
         title = "Watch history",
         eyebrow = if (entries.isEmpty()) "Nothing watched yet" else "${entries.size} entries",
+        compact = true,
         verticalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
     ) {
         if (entries.isEmpty()) {

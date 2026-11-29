@@ -50,7 +50,7 @@ internal fun SettingsHeader(
     Spacer(Modifier.height(M3ESpacing.tightGap))
     Text(
         text = "Settings",
-        style = M3EType.screenTitle(),
+        style = M3EType.denseScreenTitle(),
         color = M3EColor.text(),
         modifier = Modifier.semantics { heading() }
     )

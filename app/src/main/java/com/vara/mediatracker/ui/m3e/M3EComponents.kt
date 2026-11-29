@@ -49,6 +49,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -82,7 +84,9 @@ fun M3EScreenHeader(
      * long word is laid out as two lines, because a script without spaces still offers break
      * opportunities inside a word. Smaller and single-line keeps "हिन्दी" as one word.
      */
-    compact: Boolean = false
+    compact: Boolean = false,
+    /** Use the smaller root-title role for a screen led by controls rather than artwork. */
+    dense: Boolean = false
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -100,7 +104,11 @@ fun M3EScreenHeader(
             }
             Text(
                 text = title,
-                style = if (compact) M3EType.sectionTitle() else M3EType.screenTitle(),
+                style = when {
+                    compact -> M3EType.sectionTitle()
+                    dense -> M3EType.denseScreenTitle()
+                    else -> M3EType.screenTitle()
+                },
                 color = M3EColor.text(),
                 maxLines = if (compact) 1 else 2,
                 overflow = TextOverflow.Ellipsis,
@@ -166,10 +174,12 @@ fun M3ESectionHeader(
 fun M3ETonalCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    /** Defaults to the card tone; a row may tint itself to show state, e.g. watched. */
+    containerColor: Color = M3EColor.card(),
     content: @Composable () -> Unit
 ) {
     val colors = CardDefaults.cardColors(
-        containerColor = M3EColor.card(),
+        containerColor = containerColor,
         contentColor = M3EColor.text()
     )
     val shape = M3EShape.card()
@@ -383,6 +393,8 @@ fun ScreenScaffold(
     title: String,
     eyebrow: String? = null,
     modifier: Modifier = Modifier,
+    /** Smaller single-line title for a pushed list. */
+    compact: Boolean = false,
     trailing: @Composable (() -> Unit)? = null,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(M3ESpacing.cardGap),
     content: LazyListScope.() -> Unit
@@ -397,12 +409,32 @@ fun ScreenScaffold(
     ) {
         item {
             Spacer(Modifier.height(M3ESpacing.pageVertical))
-            M3EScreenHeader(title = title, eyebrow = eyebrow, trailing = trailing)
+            M3EScreenHeader(
+                title = title,
+                eyebrow = eyebrow,
+                trailing = trailing,
+                compact = compact
+            )
             Spacer(Modifier.height(M3ESpacing.cardGap))
         }
         content()
         item { Spacer(Modifier.height(LocalNavClearance.current)) }
     }
+}
+
+/**
+ * Poster columns for the window, not for the device class.
+ *
+ * A phone in portrait keeps its three; split-screen and tablets get more instead of
+ * three posters stretched to 300dp each. One column is a list view and always stays
+ * one — widening a list does not make it a grid.
+ */
+fun adaptivePosterColumns(screenWidth: Dp, requested: Int): Int = when {
+    requested <= 1 -> 1
+    screenWidth >= 1200.dp -> maxOf(requested, 7)
+    screenWidth >= 900.dp -> maxOf(requested, 5)
+    screenWidth >= 600.dp -> maxOf(requested, 4)
+    else -> requested
 }
 
 /**
@@ -428,8 +460,10 @@ fun GridScaffold(
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(M3ESpacing.cardGap),
     content: LazyGridScope.() -> Unit
 ) {
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val resolvedColumns = adaptivePosterColumns(screenWidth, columns)
     LazyVerticalGrid(
-        columns = GridCells.Fixed(columns),
+        columns = GridCells.Fixed(resolvedColumns),
         modifier = modifier
             .fillMaxSize()
             .background(M3EColor.page())

@@ -2,6 +2,8 @@ package com.vara.mediatracker.ui.detail
 
 import android.content.Intent
 import android.provider.CalendarContract
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -16,6 +18,7 @@ import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +40,7 @@ import com.vara.mediatracker.data.api.TMDBSearchItem
 import com.vara.mediatracker.data.model.EpisodeEntity
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.ui.m3e.*
+import com.vara.mediatracker.ui.theme.AppMotion
 
 
 internal enum class DetailSection(val label: String) {
@@ -297,7 +301,22 @@ internal fun LazyListScope.detailRelated(
 
 @Composable
 internal fun EpisodeRow(episode: EpisodeEntity, watched: Boolean, onToggle: (Boolean) -> Unit) {
-    M3ETonalCard(modifier = Modifier.fillMaxWidth()) {
+    // The checkbox owns the tick; the row carries the state change as a slow tint, so a
+    // binge of taps reads as things settling rather than cards snapping between two looks.
+    val rowColor by animateColorAsState(
+        targetValue = if (watched) M3EColor.positive().copy(alpha = 0.10f) else M3EColor.card(),
+        animationSpec = tween(AppMotion.STANDARD),
+        label = "episode-row"
+    )
+    val numberColor by animateColorAsState(
+        targetValue = if (watched) M3EColor.textMuted() else M3EColor.accentText(background = M3EColor.card()),
+        animationSpec = tween(AppMotion.STANDARD),
+        label = "episode-number"
+    )
+    M3ETonalCard(
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = rowColor
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(M3ESpacing.inlineGap),
             verticalAlignment = Alignment.CenterVertically
@@ -305,7 +324,7 @@ internal fun EpisodeRow(episode: EpisodeEntity, watched: Boolean, onToggle: (Boo
             Text(
                 text = "E${episode.episodeNumber}",
                 style = M3EType.metric(),
-                color = if (watched) M3EColor.textMuted() else M3EColor.accentText(background = M3EColor.card()),
+                color = numberColor,
                 maxLines = 1,
                 modifier = Modifier.width(56.dp)
             )

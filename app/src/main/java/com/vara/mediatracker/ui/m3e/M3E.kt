@@ -153,6 +153,16 @@ object M3EType {
     @Composable
     fun screenTitle(): TextStyle = MaterialTheme.typography.displayLarge
 
+    /**
+     * A root title for a screen that opens with controls rather than a hero.
+     *
+     * Library, Calendar and Settings lead with a control panel, so a display-size
+     * heading pushed the thing the screen exists for below the fold. Home and the
+     * other browse-first surfaces keep the editorial [screenTitle].
+     */
+    @Composable
+    fun denseScreenTitle(): TextStyle = MaterialTheme.typography.headlineMedium
+
     /** A section heading inside a screen: "In Progress", "Up Next For You". */
     @Composable
     fun sectionTitle(): TextStyle = MaterialTheme.typography.headlineSmall

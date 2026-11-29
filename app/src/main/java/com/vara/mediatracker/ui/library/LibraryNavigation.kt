@@ -30,6 +30,141 @@ import com.vara.mediatracker.ui.m3e.LIBRARY
  * The tonal plate is painted underneath on purpose: while an image loads — or when a title has
  * none — the tile keeps the card tone instead of showing the page through as a black hole.
  */
+/** The width a screen gives up when the expanded navigation rail is present. */
+internal val ExpandedNavGutter = 96.dp
+
+/**
+ * Navigation on a wide window: a rail where the floating capsule would waste the side.
+ *
+ * M3's own rail composition, with the same four destinations and the same contextual
+ * entries as [FloatingNav]. Keeping one set of handlers means the two layouts cannot
+ * drift on where Back, Search or Remove goes.
+ */
+@Composable
+internal fun ExpandedNavRail(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    onSearch: () -> Unit,
+    searching: Boolean,
+    parentLabel: String? = null,
+    parentIcon: ImageVector = Icons.AutoMirrored.Filled.ArrowBack,
+    onBackToParent: () -> Unit = {},
+    hubTab: Int? = null,
+    onHubTab: (Int) -> Unit = {},
+    onDelete: (() -> Unit)? = null,
+    calendarBadge: Int? = null,
+    settingsStale: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .width(ExpandedNavGutter - M3ESpacing.tightGap)
+            .fillMaxHeight()
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+        shape = RoundedCornerShape(32.dp),
+        color = M3EColor.card(),
+        shadowElevation = 8.dp
+    ) {
+        NavigationRail(
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            modifier = Modifier.fillMaxHeight()
+        ) {
+            if (parentLabel != null) {
+                NavigationRailItem(
+                    selected = true,
+                    onClick = onBackToParent,
+                    icon = { Icon(parentIcon, contentDescription = null) },
+                    label = {
+                        Text(
+                            text = if (parentLabel == "Close") "Close" else "Back",
+                            style = M3EType.action(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                )
+                if (hubTab != null) {
+                    NavigationRailItem(
+                        selected = hubTab == 0,
+                        onClick = { onHubTab(0) },
+                        icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
+                        label = { Text("Smart", style = M3EType.action()) }
+                    )
+                    NavigationRailItem(
+                        selected = hubTab == 1,
+                        onClick = { onHubTab(1) },
+                        icon = { Icon(Icons.Default.Bookmarks, contentDescription = null) },
+                        label = { Text("Lists", style = M3EType.action()) }
+                    )
+                }
+            } else {
+                NavigationRailItem(
+                    selected = selected == HOME,
+                    onClick = { onSelect(HOME) },
+                    icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                    label = { Text("Home", style = M3EType.action()) }
+                )
+                NavigationRailItem(
+                    selected = selected == CALENDAR,
+                    onClick = { onSelect(CALENDAR) },
+                    icon = {
+                        BadgedBox(
+                            badge = {
+                                if (calendarBadge != null && calendarBadge > 0) {
+                                    Badge { Text("$calendarBadge") }
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.CalendarMonth, contentDescription = null)
+                        }
+                    },
+                    label = { Text("Calendar", style = M3EType.action()) }
+                )
+                NavigationRailItem(
+                    selected = selected == LIBRARY,
+                    onClick = { onSelect(LIBRARY) },
+                    icon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
+                    label = { Text("Library", style = M3EType.action()) }
+                )
+                NavigationRailItem(
+                    selected = selected == SETTINGS,
+                    onClick = { onSelect(SETTINGS) },
+                    icon = {
+                        BadgedBox(badge = { if (settingsStale) Badge() }) {
+                            Icon(Icons.Default.Settings, contentDescription = null)
+                        }
+                    },
+                    label = { Text("Settings", style = M3EType.action()) }
+                )
+            }
+
+            Spacer(Modifier.weight(1f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            NavigationRailItem(
+                selected = searching,
+                onClick = onSearch,
+                icon = { Icon(Icons.Default.Search, contentDescription = null) },
+                label = { Text("Search", style = M3EType.action()) }
+            )
+            if (onDelete != null) {
+                NavigationRailItem(
+                    selected = false,
+                    onClick = onDelete,
+                    icon = {
+                        Icon(
+                            Icons.Default.DeleteOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    label = { Text("Remove", style = M3EType.action()) }
+                )
+            }
+        }
+    }
+}
+
 /**
  * The floating capsule navigation: the headline M3E cue. The active item carries a contained
  * pill with a stroke; the rest are bare icons.

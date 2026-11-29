@@ -83,7 +83,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -96,7 +95,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -214,6 +212,7 @@ internal fun LibrarySection(
                 M3EScreenHeader(
                     eyebrow = "${library.size} titles",
                     title = "Library",
+                    dense = true,
                     trailing = {
                         // Icon as the label, not in the `icon` slot.
                         //
@@ -339,7 +338,8 @@ internal fun FinishedSection(library: List<MediaItemEntity>, onOpen: (MediaItemE
     }
     ScreenScaffold(
         title = "Finished",
-        eyebrow = "${finished.size} watched"
+        eyebrow = "${finished.size} watched",
+        compact = true
     ) {
         if (finished.isEmpty()) {
             item {
@@ -441,44 +441,6 @@ internal fun FadeIn(key: Any?, rise: Dp = 0.dp, content: @Composable () -> Unit)
 }
 
 // MARK: - Building blocks
-
-/** The emphasised container: the single thing on a screen meant to be noticed. */
-@Composable
-internal fun EmphasisBanner(count: Int, onClick: (() -> Unit)? = null) {
-    Card(
-        onClick = { onClick?.invoke() },
-        enabled = onClick != null,
-        modifier = Modifier.fillMaxWidth(),
-        // An expressive silhouette rather than a rounded rectangle. This is the one card the
-        // language says should be noticed, so it is the one place a shape from `MaterialShapes`
-        // reads as deliberate instead of decorative.
-        shape = MaterialShapes.Cookie9Sided.toShape(),
-        colors = CardDefaults.cardColors(
-            containerColor = M3EColor.emphasis(),
-            contentColor = M3EColor.onEmphasis()
-        )
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(M3ESpacing.cardGap),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Default.AutoAwesome, contentDescription = null)
-            Spacer(Modifier.width(M3ESpacing.inlineGap))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (count > 0) "$count titles in progress" else "Your library is up to date",
-                    style = M3EType.rowTitleStrong(),
-                    color = M3EColor.onEmphasis()
-                )
-                Text(
-                    text = if (count > 0) "Pick up where you left off" else "Add something to watch",
-                    style = M3EType.rowSupporting(),
-                    color = M3EColor.onEmphasis()
-                )
-            }
-        }
-    }
-}
 
 /** One tonal card per row: poster, title, supporting line, trailing action. */
 @Composable

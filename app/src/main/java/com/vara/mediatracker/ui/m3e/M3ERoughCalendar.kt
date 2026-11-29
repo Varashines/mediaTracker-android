@@ -283,6 +283,7 @@ fun M3ERoughCalendar(
             M3EScreenHeader(
                 title = "Calendar",
                 eyebrow = "Release radar",
+                dense = true,
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(

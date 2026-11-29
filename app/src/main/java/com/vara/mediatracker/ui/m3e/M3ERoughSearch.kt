@@ -49,6 +49,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -126,6 +127,10 @@ internal fun M3ERoughSearch(
     }
 
     val owned = remember(library) { library.associateBy { it.id } }
+    val searchColumns = adaptivePosterColumns(
+        LocalConfiguration.current.screenWidthDp.dp,
+        requested = 3
+    )
     val local = remember(library, query) {
         if (query.isBlank()) {
             emptyList()
@@ -278,7 +283,7 @@ internal fun M3ERoughSearch(
 
         when {
             query.isBlank() -> LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
+                columns = GridCells.Fixed(searchColumns),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = M3ESpacing.page),
@@ -383,7 +388,7 @@ internal fun M3ERoughSearch(
             }
 
             else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
+                columns = GridCells.Fixed(searchColumns),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = M3ESpacing.page),

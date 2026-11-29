@@ -1,11 +1,13 @@
 package com.vara.mediatracker.ui.library
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Update
@@ -15,6 +17,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.vara.mediatracker.data.model.MediaItemEntity
@@ -24,6 +30,9 @@ import com.vara.mediatracker.ui.m3e.*
 import com.vara.mediatracker.ui.m3e.ListSubtitle
 
 internal const val RAIL_SIZE = 5
+
+/** A portrait carousel can show more than the five rows the other rails use. */
+internal const val CONTINUE_RAIL_SIZE = 8
 
 /**
  * The one manual sync, as a symbol in the Home header.
@@ -120,21 +129,7 @@ internal fun HomeSection(
                     }
                 )
             }
-        } else {
-            item {
-                // It says "pick up where you left off", which is an instruction — so it goes there.
-                // A card that reads as a call to action and does nothing is worse than no card.
-                EmphasisBanner(
-                    count = inProgress.size,
-                    onClick = if (inProgress.isNotEmpty()) {
-                        { onSeeAll("Continue watching", inProgress, ListSubtitle.Episode) }
-                    } else {
-                        null
-                    }
-                )
-            }
         }
-
 
         if (inProgress.isNotEmpty()) {
             item {
@@ -144,22 +139,22 @@ internal fun HomeSection(
                     icon = Icons.Default.PlayArrow,
                     tint = M3EColor.accent(),
                     trailing = {
-                        TextButton(onClick = { onSeeAll("Continue watching", inProgress, ListSubtitle.Episode) }) {
-                            Text("See all")
+                        SectionAll("Continue watching") {
+                            onSeeAll("Continue watching", inProgress, ListSubtitle.Episode)
                         }
                     }
                 )
             }
-            // Each rail is namespaced. Three `items` blocks in one LazyColumn share a single key
-            // space, and a show can legitimately be in two of them at once — in progress *and*
-                    // airing soon — which put the same id in the list twice.
-            items(inProgress.take(RAIL_SIZE), key = { "continue_${it.id}" }) { item ->
-                TitleRow(
-                    item = item,
-                    trailing = Icons.Default.PlayArrow,
-                    onClick = { onOpen(item) },
-                    subtitle = nextEpisodeSubtitle(item, core)
-                )
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)) {
+                    items(inProgress.take(CONTINUE_RAIL_SIZE), key = { "continue_${it.id}" }) { item ->
+                        ContinueWatchingCard(
+                            item = item,
+                            subtitle = nextEpisodeSubtitle(item, core) ?: item.type,
+                            onClick = { onOpen(item) }
+                        )
+                    }
+                }
             }
         }
         if (comingSoon.isNotEmpty()) {
@@ -170,19 +165,23 @@ internal fun HomeSection(
                     icon = Icons.Default.Schedule,
                     tint = M3EColor.warning(),
                     trailing = {
-                        TextButton(onClick = { onSeeAll("Coming soon", comingSoon, ListSubtitle.Arrival) }) {
-                            Text("See all")
+                        SectionAll("Coming soon") {
+                            onSeeAll("Coming soon", comingSoon, ListSubtitle.Arrival)
                         }
                     }
                 )
             }
-            items(comingSoon.take(RAIL_SIZE), key = { "soon_${it.id}" }) { item ->
-                TitleRow(
-                    item = item,
-                    trailing = Icons.Default.Schedule,
-                    onClick = { onOpen(item) },
-                    subtitle = comingSoonSubtitle(item, core)
-                )
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)) {
+                    items(comingSoon.take(RAIL_SIZE), key = { "soon_${it.id}" }) { item ->
+                        ContinueWatchingCard(
+                            item = item,
+                            subtitle = comingSoonSubtitle(item, core),
+                            subtitleLines = 2,
+                            onClick = { onOpen(item) }
+                        )
+                    }
+                }
             }
         }
         if (recentlyAdded.isNotEmpty()) {
@@ -193,8 +192,8 @@ internal fun HomeSection(
                     icon = Icons.Default.Update,
                     tint = M3EColor.positive(),
                     trailing = {
-                        TextButton(onClick = { onSeeAll("Recently added", recentlyAdded, ListSubtitle.None) }) {
-                            Text("See all")
+                        SectionAll("Recently added") {
+                            onSeeAll("Recently added", recentlyAdded, ListSubtitle.None)
                         }
                     }
                 )
@@ -208,6 +207,91 @@ internal fun HomeSection(
             }
         }
         item { Spacer(Modifier.height(LocalNavClearance.current)) }
+    }
+}
+
+/** One section's full-list action: a chevron, not a third "See all" label on the page. */
+@Composable
+private fun SectionAll(label: String, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.minimumInteractiveComponentSize()
+    ) {
+        Icon(
+            imageVector = Icons.Default.ChevronRight,
+            contentDescription = "See all $label",
+            tint = M3EColor.textMuted()
+        )
+    }
+}
+
+/**
+ * A Home rail card: portrait artwork, the actionable line pinned over it, then the title.
+ *
+ * The row form made a rail read like a settings list and spent a full-width card on one
+ * title. A poster rail is what a media screen is for; the subtitle stays on the artwork
+ * because "S2 E5" or the arrival day is the reason this title is in the rail at all.
+ */
+@Composable
+internal fun ContinueWatchingCard(
+    item: MediaItemEntity,
+    subtitle: String?,
+    subtitleLines: Int = 1,
+    onClick: () -> Unit
+) {
+    val hero = rememberTileOrigin(item.id)
+    M3EArtworkCard(
+        title = item.title,
+        modifier = Modifier.width(144.dp),
+        onClick = { hero.record(); onClick() }
+    ) {
+        Column {
+            Box {
+                PosterTile(
+                    posterUrl = item.posterUrl,
+                    title = item.title,
+                    decorative = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f)
+                        .then(hero.modifier)
+                )
+                if (subtitle != null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .clip(M3EShape.chip())
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        M3EColor.artworkScrim.copy(alpha = 0.82f)
+                                    )
+                                )
+                            )
+                            .padding(horizontal = M3ESpacing.tightGap, vertical = M3ESpacing.tightGap)
+                    ) {
+                        Text(
+                            text = subtitle,
+                            style = M3EType.action(),
+                            color = M3EColor.onArtwork,
+                            maxLines = subtitleLines,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = item.title,
+                style = M3EType.rowTitleStrong(),
+                color = M3EColor.text(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 

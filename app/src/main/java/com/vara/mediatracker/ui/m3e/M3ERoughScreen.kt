@@ -5,10 +5,12 @@ import com.vara.mediatracker.ui.library.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -197,11 +199,54 @@ fun M3ERoughScreen(
         section = if (section == SETTINGS) settingsOrigin else HOME
     }
 
-    Box(
+    // Shared by the compact capsule and the expanded rail, so the two navigation layouts
+    // cannot disagree about where Back, Search or Remove goes.
+    val navParentLabel = when {
+        overlay is Overlay.Search -> "Close"
+        overlay != null -> when (val below = stack.getOrNull(stack.size - 2)) {
+            is Overlay.Detail -> below.item.title
+            is Overlay.Titles -> below.title
+            Overlay.Hub -> "Hub"
+            Overlay.Finished -> "Finished"
+            else -> sectionLabel(section)
+        }
+        else -> null
+    }
+    val navParentIcon = if (overlay is Overlay.Search) {
+        Icons.Default.Close
+    } else {
+        Icons.AutoMirrored.Filled.ArrowBack
+    }
+    val navOnSelect: (Int) -> Unit = { target ->
+        if (target != section || stack.isNotEmpty()) haptics.tap()
+        if (target == SETTINGS && section != SETTINGS) settingsOrigin = section
+        stack = emptyList()
+        section = target
+    }
+    val navOnSearch: () -> Unit = {
+        haptics.tap()
+        stack = stack + Overlay.Search
+    }
+    val navOnDelete: (() -> Unit)? = detail?.let { current -> { deleteTarget = current.item } }
+    val navSettingsStale = remember(syncing) {
+        val last = SyncScheduler.lastSyncTimestamp(context)
+        last == 0L || System.currentTimeMillis() - last > TimeUnit.HOURS.toMillis(24)
+    }
+    // The IME can cover the capsule without changing any of the shell's own state. Read
+    // the inset so Search only loses the bar while the keyboard is actually up.
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(M3EColor.page())
     ) {
+        val expanded = maxWidth >= 840.dp
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = if (expanded) ExpandedNavGutter else 0.dp)
+        ) {
         // Each section keeps its own state — the calendar's month, the detail's season, a search
         // query — because leaving a section and returning otherwise resets it and makes the whole
         // thing feel like a demo.
@@ -445,67 +490,52 @@ fun M3ERoughScreen(
 
         // While an overlay is open no section is current — Settings was being lit *alongside* Home,
         // which made it look like a child of whichever section you happened to be in.
-        FloatingNav(
-            selected = if (overlay == null) section else -1,
-            onSelect = { target ->
-                if (target != section || stack.isNotEmpty()) haptics.tap()
-                if (target == SETTINGS && section != SETTINGS) settingsOrigin = section
-                // The bar means "take me to that section", from anywhere, so everything open is
-                // cleared rather than left behind the screen.
-                stack = emptyList()
-                section = target
-            },
-            onSearch = {
-                haptics.tap()
-                stack = stack + Overlay.Search
-            },
-            searching = overlay is Overlay.Search,
-            // Search keeps the four pills — you can move on from it without going back — and so do
-            // the sections. Everything else is somewhere you came from a section, and the bar
-            // offers the way back to it rather than four places that are behind the screen.
-            // Named from the entry *below* the top, so a title opened from Finished says
-            // "Back to Finished" and Finished says "Back to Library" — the real step, not the
-            // section everything happens to sit in.
-            // Search is the one screen whose way out is a close rather than a step back — there is
-            // nothing behind it that you were looking at.
-            hubTab = if (overlay is Overlay.Hub) hubTab else null,
-            onHubTab = { hubTab = it },
-            parentLabel = when {
-                overlay is Overlay.Search -> "Close"
-                overlay != null -> when (val below = stack.getOrNull(stack.size - 2)) {
-                    is Overlay.Detail -> below.item.title
-                    is Overlay.Titles -> below.title
-                    Overlay.Hub -> "Hub"
-                    Overlay.Finished -> "Finished"
-                    else -> sectionLabel(section)
-                }
-                else -> null
-            },
-            parentIcon = if (overlay is Overlay.Search) {
-                Icons.Default.Close
-            } else {
-                Icons.AutoMirrored.Filled.ArrowBack
-            },
-            onBackToParent = { stack = stack.dropLast(1) },
-            // Only when there is a title on screen. The bar is the one place reachable from every
-            // overlay, which is why removing lives here rather than buried in a sheet.
-            onDelete = detail?.let { { deleteTarget = it.item } },
-            // No badge: a count of things that are coming was a number to look at, not a
-            // thing to do. The calendar itself shows what is in it.
-            calendarBadge = null,
-            // Remembered rather than computed in the call: this read the preferences file on every
-            // recomposition of the shell, and keyed on `syncing` so a manual sync — the one moment
-            // the answer can change — re-evaluates it.
-            settingsStale = remember(syncing) {
-                val last = SyncScheduler.lastSyncTimestamp(context)
-                last == 0L || System.currentTimeMillis() - last > TimeUnit.HOURS.toMillis(24)
-            },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = M3ESpacing.navGap)
-                .onSizeChanged { navHeight = with(density) { it.height.toDp() } }
-        )
+        //
+        // Search carries its own visible Close above the keyboard now, so the bar does not
+        // need to sit under the IME offering a second, hidden one. It comes back when the
+        // keyboard is dismissed.
+        if (!expanded && !(overlay is Overlay.Search && imeVisible)) {
+            FloatingNav(
+                selected = if (overlay == null) section else -1,
+                onSelect = navOnSelect,
+                onSearch = navOnSearch,
+                searching = overlay is Overlay.Search,
+                hubTab = if (overlay is Overlay.Hub) hubTab else null,
+                onHubTab = { hubTab = it },
+                parentLabel = navParentLabel,
+                parentIcon = navParentIcon,
+                onBackToParent = { stack = stack.dropLast(1) },
+                onDelete = navOnDelete,
+                calendarBadge = null,
+                settingsStale = navSettingsStale,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = M3ESpacing.navGap)
+                    .onSizeChanged { navHeight = with(density) { it.height.toDp() } }
+            )
+        }
+        }
+
+        if (expanded) {
+            ExpandedNavRail(
+                selected = if (overlay == null) section else -1,
+                onSelect = navOnSelect,
+                onSearch = navOnSearch,
+                searching = overlay is Overlay.Search,
+                hubTab = if (overlay is Overlay.Hub) hubTab else null,
+                onHubTab = { hubTab = it },
+                parentLabel = navParentLabel,
+                parentIcon = navParentIcon,
+                onBackToParent = { stack = stack.dropLast(1) },
+                onDelete = navOnDelete,
+                calendarBadge = null,
+                settingsStale = navSettingsStale,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = M3ESpacing.tightGap)
+            )
+        }
     }
 }
 }
