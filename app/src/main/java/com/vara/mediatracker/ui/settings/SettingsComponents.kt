@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -359,12 +360,13 @@ internal fun ChannelToggles(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = M3ESpacing.cardGap, vertical = M3ESpacing.tightGap),
-        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
     ) {
         ToggleButton(
             checked = movies,
             onCheckedChange = onMovies,
             enabled = enabled,
+            shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
             modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
             icon = { Icon(Icons.Outlined.Movie, contentDescription = null, modifier = Modifier.size(16.dp)) },
             content = { Text(stringResource(R.string.label_films), style = M3EType.action()) }
@@ -373,6 +375,7 @@ internal fun ChannelToggles(
             checked = tv,
             onCheckedChange = onTv,
             enabled = enabled,
+            shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
             modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
             icon = { Icon(Icons.Outlined.Tv, contentDescription = null, modifier = Modifier.size(16.dp)) },
             content = { Text(stringResource(R.string.label_tv), style = M3EType.action()) }
@@ -395,13 +398,23 @@ internal fun ThemeSegmented(selected: Int, onSelect: (Int) -> Unit) {
         Triple(1, stringResource(R.string.theme_mode_dark), Icons.Outlined.DarkMode),
         Triple(2, stringResource(R.string.theme_mode_light), Icons.Outlined.LightMode)
     )
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
+    ) {
         options.forEachIndexed { index, (mode, label, icon) ->
-            SegmentedButton(
-                selected = selected == mode,
-                onClick = { onSelect(mode) },
-                modifier = Modifier.minimumInteractiveComponentSize(),
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+            ToggleButton(
+                checked = selected == mode,
+                onCheckedChange = { if (it) onSelect(mode) },
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .semantics { role = Role.RadioButton },
                 icon = {
                     Icon(
                         imageVector = icon,
@@ -409,7 +422,7 @@ internal fun ThemeSegmented(selected: Int, onSelect: (Int) -> Unit) {
                         modifier = Modifier.size(16.dp)
                     )
                 },
-                label = { Text(label, style = M3EType.action()) }
+                content = { Text(label, style = M3EType.action()) }
             )
         }
     }
