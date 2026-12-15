@@ -53,6 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.vara.mediatracker.R
 import java.time.LocalDate
 
 /**
@@ -151,9 +152,9 @@ fun M3ERoughSettings(
     val nowMillis = LocalNowMillis.current
     val lastSyncedLabel = remember(lastSyncedAt, nowMillis) {
         if (lastSyncedAt == 0L) {
-            "Never synced"
+            context.getString(R.string.settings_never_synced)
         } else {
-            "Last synced " + DateUtils.getRelativeTimeSpanString(
+            context.getString(R.string.settings_last_synced) + " " + DateUtils.getRelativeTimeSpanString(
                 lastSyncedAt,
                 nowMillis,
                 DateUtils.MINUTE_IN_MILLIS,
@@ -192,7 +193,9 @@ fun M3ERoughSettings(
             withContext(Dispatchers.Main) {
                 outcome.fold(
                     onSuccess = { pendingImport = it },
-                    onFailure = { AppToast.show("Import failed: ${it.message ?: "bad file"}") }
+                    onFailure = { AppToast.show(
+                        context.getString(R.string.settings_import_failed, it.message ?: "bad file")
+                    ) }
                 )
             }
         }
@@ -208,8 +211,16 @@ fun M3ERoughSettings(
             val outcome = runCatching { WatchHistoryExportService.write(container, context, uri) }
             withContext(Dispatchers.Main) {
                 outcome.fold(
-                    onSuccess = { count -> AppToast.show("Exported $count watch events") },
-                    onFailure = { AppToast.show("CSV export failed: ${it.message ?: "unknown"}") }
+                    onSuccess = { count -> AppToast.show(
+                            context.resources.getQuantityString(
+                                R.plurals.settings_exported_events,
+                                count,
+                                count
+                            )
+                        ) },
+                    onFailure = { AppToast.show(
+                            context.getString(R.string.settings_csv_export_failed, it.message ?: "unknown")
+                        ) }
                 )
             }
         }
@@ -231,7 +242,9 @@ fun M3ERoughSettings(
         scope.launch {
             val outcome = runCatching { LibraryBackupService.export(container, context) }
             val file = outcome.getOrElse {
-                withContext(Dispatchers.Main) { AppToast.show("Export failed: ${it.message ?: "unknown"}") }
+                withContext(Dispatchers.Main) { AppToast.show(
+                    context.getString(R.string.settings_export_failed, it.message ?: "unknown")
+                ) }
                 return@launch
             }
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
@@ -241,7 +254,7 @@ fun M3ERoughSettings(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             withContext(Dispatchers.Main) {
-                context.startActivity(Intent.createChooser(share, "Save library backup"))
+                context.startActivity(Intent.createChooser(share, context.getString(R.string.settings_save_backup)))
             }
         }
     }
@@ -254,9 +267,15 @@ fun M3ERoughSettings(
                 if (summary != null) {
                     lastSyncedAt = SyncScheduler.lastSyncTimestamp(context)
                     lastSummary = summary
-                    AppToast.show("Synced — ↑ ${summary.outgoing} sent, ↓ ${summary.incoming} received")
+                    AppToast.show(
+                        context.getString(
+                            R.string.home_synced,
+                            summary.outgoing,
+                            summary.incoming
+                        )
+                    )
                 } else {
-                    AppToast.show("Sync failed — check Keys")
+                    AppToast.show(context.getString(R.string.settings_sync_failed))
                 }
             }
         }
@@ -396,12 +415,12 @@ fun M3ERoughSettings(
                 haptics.tap()
                 maintenanceShown = false
                 SyncScheduler.enrichEpisodesNow(context, forceAll = true)
-                AppToast.show("Refreshing episodes…")
+                AppToast.show(context.getString(R.string.settings_refreshing_episodes))
             },
             onResync = {
                 haptics.tap()
                 maintenanceShown = false
-                AppToast.show("Pulling everything from the cloud…")
+                AppToast.show(context.getString(R.string.settings_pulling_cloud))
                 resync()
             },
             onPickRegion = {
@@ -440,13 +459,18 @@ fun M3ERoughSettings(
                         outcome.fold(
                             onSuccess = { restored ->
                                 AppToast.show(
-                                    "Restored ${restored.media} titles, " +
-                                        "${restored.episodes} episodes, " +
-                                        "${restored.events} history events"
+                                    context.getString(
+                                        R.string.settings_restored,
+                                        restored.media,
+                                        restored.episodes,
+                                        restored.events
+                                    )
                                 )
                             },
                             onFailure = {
-                                AppToast.show("Import failed: ${it.message ?: "bad file"}")
+                                AppToast.show(
+                                    context.getString(R.string.settings_import_failed, it.message ?: "bad file")
+                                )
                             }
                         )
                     }

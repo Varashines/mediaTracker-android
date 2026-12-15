@@ -32,7 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import com.vara.mediatracker.ui.m3e.*
 import com.vara.mediatracker.ui.theme.ThemePresets
 import java.util.Locale
@@ -305,7 +307,7 @@ internal fun ChoiceDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_done)) }
         }
     )
 }
@@ -326,7 +328,11 @@ internal fun ConnectionMark(connected: Boolean) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Icon(
                 imageVector = if (connected) Icons.Outlined.CloudDone else Icons.Outlined.CloudOff,
-                contentDescription = if (connected) "Cloud connected" else "Standalone — no cloud configured",
+                contentDescription = if (connected) {
+                    stringResource(R.string.settings_cloud_connected)
+                } else {
+                    stringResource(R.string.settings_standalone)
+                },
                 tint = if (connected) M3EColor.positive() else M3EColor.textMuted(),
                 modifier = Modifier.size(20.dp)
             )
@@ -361,7 +367,7 @@ internal fun ChannelToggles(
             enabled = enabled,
             modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
             icon = { Icon(Icons.Outlined.Movie, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            content = { Text("Films", style = M3EType.action()) }
+            content = { Text(stringResource(R.string.label_films), style = M3EType.action()) }
         )
         ToggleButton(
             checked = tv,
@@ -369,7 +375,7 @@ internal fun ChannelToggles(
             enabled = enabled,
             modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
             icon = { Icon(Icons.Outlined.Tv, contentDescription = null, modifier = Modifier.size(16.dp)) },
-            content = { Text("TV", style = M3EType.action()) }
+            content = { Text(stringResource(R.string.label_tv), style = M3EType.action()) }
         )
     }
 }
@@ -385,9 +391,9 @@ internal fun ChannelToggles(
 @Composable
 internal fun ThemeSegmented(selected: Int, onSelect: (Int) -> Unit) {
     val options = listOf(
-        Triple(0, "Auto", Icons.Outlined.BrightnessAuto),
-        Triple(1, "Dark", Icons.Outlined.DarkMode),
-        Triple(2, "Light", Icons.Outlined.LightMode)
+        Triple(0, stringResource(R.string.theme_mode_auto), Icons.Outlined.BrightnessAuto),
+        Triple(1, stringResource(R.string.theme_mode_dark), Icons.Outlined.DarkMode),
+        Triple(2, stringResource(R.string.theme_mode_light), Icons.Outlined.LightMode)
     )
     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
         options.forEachIndexed { index, (mode, label, icon) ->
@@ -468,7 +474,7 @@ internal fun PaletteStrip(selected: Int, onSelect: (Int) -> Unit) {
         }
         Spacer(Modifier.height(M3ESpacing.tightGap))
         Text(
-            text = presets.getOrNull(selected)?.name ?: "Custom",
+            text = presets.getOrNull(selected)?.name ?: stringResource(R.string.presets_custom),
             style = M3EType.rowTitle(),
             color = M3EColor.text(),
             maxLines = 1,
@@ -506,7 +512,11 @@ internal fun CredentialField(
                         } else {
                             Icons.Outlined.Visibility
                         },
-                        contentDescription = if (revealed) "Hide $label" else "Show $label"
+                        contentDescription = if (revealed) {
+                            stringResource(R.string.credential_hide, label)
+                        } else {
+                            stringResource(R.string.credential_show, label)
+                        }
                     )
                 }
             }
@@ -552,10 +562,12 @@ internal fun TimePickerPopup(
                     onConfirm(state.hour * 3600 + state.minute * 60)
                     onDismiss()
                 }
-            ) { Text("Set", style = M3EType.action()) }
+            ) { Text(stringResource(R.string.action_set), style = M3EType.action()) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", style = M3EType.action()) }
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel), style = M3EType.action())
+            }
         },
         title = {
             Text(
@@ -587,15 +599,24 @@ internal fun TimePickerPopup(
     }
 }
 
-/** The Mac stores weekdays 1..7 starting at Sunday; this reads them in that order. */
-internal val WEEKDAY_NAMES = listOf(
-    "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
-)
+/**
+ * The Mac stores weekdays 1..7 starting at Sunday; this reads them in that order.
+ *
+ * The names come from the platform locale rather than a hardcoded English list, so a
+ * non-English device sees its own weekday names.
+ */
+internal val WEEKDAY_NAMES: List<String>
+    get() = java.time.DayOfWeek.entries
+        .map { it.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()) }
+        .let { names -> listOf(names.last()) + names.dropLast(1) }
 
 internal fun weekdayLabel(macWeekday: Int): String =
-    WEEKDAY_NAMES.getOrElse(macWeekday - 1) { "Sunday" }
+    WEEKDAY_NAMES.getOrElse(macWeekday - 1) { WEEKDAY_NAMES.first() }
 
 
 
-internal fun clockLabel(seconds: Int): String =
-    String.format(Locale.US, "%02d:%02d", seconds / 3600, (seconds % 3600) / 60)
+internal fun clockLabel(seconds: Int): String {
+    val time = java.time.LocalTime.of(seconds / 3600 % 24, (seconds % 3600) / 60)
+    val pattern = android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "hm")
+    return time.format(java.time.format.DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
+}

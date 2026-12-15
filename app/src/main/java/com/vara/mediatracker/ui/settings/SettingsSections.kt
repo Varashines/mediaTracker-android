@@ -11,7 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import com.vara.mediatracker.data.sync.CloudSyncManager
 import com.vara.mediatracker.ui.m3e.*
 
@@ -40,7 +42,7 @@ internal fun SettingsHeader(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
+                contentDescription = stringResource(R.string.action_back),
                 tint = M3EColor.text()
             )
         }
@@ -49,7 +51,7 @@ internal fun SettingsHeader(
     }
     Spacer(Modifier.height(M3ESpacing.tightGap))
     Text(
-        text = "Settings",
+        text = stringResource(R.string.settings_title),
         style = M3EType.denseScreenTitle(),
         color = M3EColor.text(),
         modifier = Modifier.semantics { heading() }
@@ -64,7 +66,7 @@ internal fun AppearanceSection(
     onPresetChanged: (Int) -> Unit
 ) {
     SettingsSection(
-        label = "Appearance",
+        label = stringResource(R.string.settings_appearance),
         rows = {
             // The theme and the palette are the two things this screen exists to change, so
             // they are the controls themselves rather than rows that open another surface.
@@ -105,12 +107,12 @@ internal fun NotificationsSection(
     onPickDigestTime: () -> Unit
 ) {
     SettingsSection(
-        label = "Notifications",
+        label = stringResource(R.string.settings_notifications),
         rows = {
             SettingsSwitchRow(
                 icon = Icons.Outlined.Notifications,
-                title = "Release reminders",
-                subtitle = "Something on your list is out today",
+                title = stringResource(R.string.settings_release_reminders),
+                subtitle = stringResource(R.string.settings_release_reminders_sub),
                 checked = notificationsEnabled,
                 onToggle = onNotificationsEnabled
             )
@@ -121,8 +123,8 @@ internal fun NotificationsSection(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Notifications,
-                    title = "Allow notifications",
-                    subtitle = "Android needs your permission",
+                    title = stringResource(R.string.settings_allow_notifications),
+                    subtitle = stringResource(R.string.settings_allow_notifications_sub),
                     emphasise = true,
                     onClick = onAllowNotifications
                 )
@@ -142,8 +144,8 @@ internal fun NotificationsSection(
             SettingsDivider()
             SettingsSwitchRow(
                 icon = Icons.Outlined.Schedule,
-                title = "Weekly digest",
-                subtitle = "One summary of the week, on a day you pick",
+                title = stringResource(R.string.settings_weekly_digest),
+                subtitle = stringResource(R.string.settings_weekly_digest_sub),
                 checked = notificationsEnabled && digestEnabled,
                 enabled = notificationsEnabled,
                 onToggle = onDigestEnabled
@@ -153,14 +155,14 @@ internal fun NotificationsSection(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Schedule,
-                    title = "Digest day",
+                    title = stringResource(R.string.settings_digest_day),
                     subtitle = weekdayLabel(digestWeekday),
                     onClick = onPickWeekday
                 )
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Schedule,
-                    title = "Digest time",
+                    title = stringResource(R.string.settings_digest_time),
                     subtitle = clockLabel(digestTime),
                     onClick = onPickDigestTime
                 )
@@ -170,7 +172,7 @@ internal fun NotificationsSection(
                 SettingsDivider()
                 SettingsRow(
                     icon = Icons.Outlined.Schedule,
-                    title = "Delivery time",
+                    title = stringResource(R.string.settings_delivery_time),
                     subtitle = clockLabel(deliverySeconds),
                     onClick = onPickDeliveryTime
                 )
@@ -191,7 +193,7 @@ internal fun CloudSyncSection(
     onOpenMaintenance: () -> Unit
 ) {
     SettingsSection(
-        label = "Cloud sync",
+        label = stringResource(R.string.settings_cloud_sync),
         rows = {
             // Sync itself lives on Home, where the library it acts on is. What stays here
             // is the state: the last result, and whether this device is connected at all.
@@ -201,23 +203,27 @@ internal fun CloudSyncSection(
                 } else {
                     Icons.Outlined.CloudOff
                 },
-                title = if (isCloudConnected) "Last sync" else "Not connected",
+                title = if (isCloudConnected) {
+                    stringResource(R.string.settings_last_sync)
+                } else {
+                    stringResource(R.string.settings_not_connected)
+                },
                 subtitle = if (!isCloudConnected) {
-                    "Add your keys to sync with the Mac"
+                    stringResource(R.string.settings_add_keys)
                 } else {
                     lastSummary?.let {
-                        "↑ ${it.outgoing} sent · ↓ ${it.incoming} received"
+                        stringResource(R.string.settings_sync_summary, it.outgoing, it.incoming)
                     } ?: lastSyncedLabel
                 }
             )
             SettingsDivider()
             SettingsSwitchRow(
                 icon = Icons.Outlined.Schedule,
-                title = "Background sync",
+                title = stringResource(R.string.settings_background_sync),
                 subtitle = if (backgroundSync) {
-                    "Every 30 minutes, while closed"
+                    stringResource(R.string.settings_background_sync_on)
                 } else {
-                    "Off — sync only when you ask"
+                    stringResource(R.string.settings_background_sync_off)
                 },
                 checked = backgroundSync,
                 onToggle = onBackgroundSync
@@ -227,12 +233,12 @@ internal fun CloudSyncSection(
             // row rather than a page of their own.
             SettingsRow(
                 icon = Icons.Outlined.Key,
-                title = "Keys",
+                title = stringResource(R.string.settings_keys),
                 subtitle = when {
-                    isCloudConnected && isTmdbConnected -> "Cloud and TMDB"
-                    isCloudConnected -> "Cloud only"
-                    isTmdbConnected -> "TMDB only"
-                    else -> "Not set — sync is off"
+                    isCloudConnected && isTmdbConnected -> stringResource(R.string.settings_keys_cloud_tmdb)
+                    isCloudConnected -> stringResource(R.string.settings_keys_cloud)
+                    isTmdbConnected -> stringResource(R.string.settings_keys_tmdb)
+                    else -> stringResource(R.string.settings_keys_none)
                 },
                 onClick = onOpenKeys
             )
@@ -242,8 +248,8 @@ internal fun CloudSyncSection(
             // rather than taking two of the four rows on the everyday screen.
             SettingsRow(
                 icon = Icons.Outlined.Tune,
-                title = "Maintenance",
-                subtitle = "Refresh episodes · resync · region",
+                title = stringResource(R.string.settings_maintenance),
+                subtitle = stringResource(R.string.settings_maintenance_sub),
                 onClick = onOpenMaintenance
             )
         }
@@ -256,21 +262,21 @@ internal fun DataSection(
     onExportCsv: () -> Unit
 ) {
     SettingsSection(
-        label = "Data",
+        label = stringResource(R.string.settings_data),
         rows = {
             // Cloud sync restores a library only while another device still holds it. This
             // is the copy that survives an uninstall, a lost phone, or a bad sync.
             SettingsRow(
                 icon = Icons.Outlined.Save,
-                title = "Backup",
-                subtitle = "Export a file, or restore one",
+                title = stringResource(R.string.settings_backup),
+                subtitle = stringResource(R.string.settings_backup_sub),
                 onClick = onOpenBackup
             )
             SettingsDivider()
             SettingsRow(
                 icon = Icons.Outlined.TableChart,
-                title = "Watch history CSV",
-                subtitle = "One row per watch, for spreadsheets",
+                title = stringResource(R.string.settings_csv),
+                subtitle = stringResource(R.string.settings_csv_sub),
                 onClick = onExportCsv
             )
         }
@@ -280,7 +286,7 @@ internal fun DataSection(
 @Composable
 internal fun SettingsFooter(presetName: String) {
     Text(
-        text = "MediaTracker · $presetName",
+        text = stringResource(R.string.settings_footer, presetName),
         style = M3EType.rowSupporting(),
         color = M3EColor.textMuted(),
         textAlign = TextAlign.Center,

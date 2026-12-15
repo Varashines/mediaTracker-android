@@ -10,6 +10,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
+import com.vara.mediatracker.R
 import com.vara.mediatracker.data.backup.LibraryBackup
 import com.vara.mediatracker.data.backup.ParsedBackup
 import com.vara.mediatracker.ui.m3e.*
@@ -30,35 +32,35 @@ internal fun KeysDialog(
 ) {
         AlertDialog(
             onDismissRequest = { onDismiss() },
-            title = { Text("Keys") },
+            title = { Text(stringResource(R.string.settings_keys)) },
             text = {
                 // Scrollable: four fields plus the note can outgrow a small window, and a dialog
                 // that cannot scroll simply cuts the last one off.
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        text = "The four this app syncs with. Stored on this device only.",
+                        text = stringResource(R.string.settings_keys_note),
                         style = M3EType.rowSupporting(),
                         color = M3EColor.textMuted()
                     )
                     CredentialField(
-                        label = "Supabase URL",
+                        label = stringResource(R.string.field_supabase_url),
                         value = supabaseUrl,
                         onValueChange = onSupabaseUrl
                     )
                     CredentialField(
-                        label = "Supabase anon key",
+                        label = stringResource(R.string.field_supabase_anon_key),
                         value = supabaseAnonKey,
                         onValueChange = onSupabaseAnonKey,
                         masked = true
                     )
                     CredentialField(
-                        label = "Sync key",
+                        label = stringResource(R.string.field_sync_key),
                         value = syncKey,
                         onValueChange = onSyncKey,
                         masked = true
                     )
                     CredentialField(
-                        label = "TMDB API key",
+                        label = stringResource(R.string.field_tmdb_key),
                         value = tmdbKey,
                         onValueChange = onTmdbKey,
                         masked = true
@@ -68,7 +70,7 @@ internal fun KeysDialog(
             confirmButton = {
                 TextButton(onClick = {
                     onSave()
-                }) { Text("Done") }
+                }) { Text(stringResource(R.string.action_done)) }
             }
         )
 }
@@ -83,22 +85,22 @@ internal fun MaintenanceSheet(
 ) {
         M3ESheet(onDismiss = { onDismiss() }) {
             Text(
-                text = "Maintenance",
+                text = stringResource(R.string.settings_maintenance),
                 style = M3EType.sectionTitle(),
                 color = M3EColor.text(),
                 modifier = Modifier.semantics { heading() }
             )
             Spacer(Modifier.height(M3ESpacing.tightGap))
             Text(
-                "For when something looks wrong, not for every day.",
+                stringResource(R.string.settings_maintenance_note),
                 style = M3EType.rowSupporting(),
                 color = M3EColor.textMuted()
             )
             Spacer(Modifier.height(M3ESpacing.cardGap))
             SettingsRow(
                 icon = Icons.Outlined.Refresh,
-                title = "Refresh episodes",
-                subtitle = "Fetch episode data again",
+                title = stringResource(R.string.settings_refresh_episodes),
+                subtitle = stringResource(R.string.settings_refresh_episodes_sub),
                 onClick = {
                     onRefreshEpisodes()
                 }
@@ -108,8 +110,8 @@ internal fun MaintenanceSheet(
             // covers every table, "nothing newer" means a wrong local state is never corrected.
             SettingsRow(
                 icon = Icons.Outlined.Sync,
-                title = "Resync from cloud",
-                subtitle = "Pull everything, ignoring what it already has",
+                title = stringResource(R.string.settings_resync),
+                subtitle = stringResource(R.string.settings_resync_sub),
                 onClick = {
                     onResync()
                 }
@@ -117,9 +119,9 @@ internal fun MaintenanceSheet(
             SettingsDivider()
             SettingsRow(
                 icon = Icons.Outlined.Public,
-                title = "Discovery region",
+                title = stringResource(R.string.settings_discovery_region),
                 subtitle = if (providerRegion.isBlank()) {
-                    "Auto — follow this device"
+                    stringResource(R.string.settings_region_auto)
                 } else {
                     regionDisplayName(providerRegion)
                 },
@@ -138,22 +140,22 @@ internal fun BackupSheet(
 ) {
         M3ESheet(onDismiss = { onDismiss() }) {
             Text(
-                text = "Backup",
+                text = stringResource(R.string.settings_backup),
                 style = M3EType.sectionTitle(),
                 color = M3EColor.text(),
                 modifier = Modifier.semantics { heading() }
             )
             Spacer(Modifier.height(M3ESpacing.tightGap))
             Text(
-                "A file on your own storage is the copy that survives an uninstall or a lost phone.",
+                stringResource(R.string.settings_backup_note),
                 style = M3EType.rowSupporting(),
                 color = M3EColor.textMuted()
             )
             Spacer(Modifier.height(M3ESpacing.cardGap))
             SettingsRow(
                 icon = Icons.Outlined.Save,
-                title = "Export library",
-                subtitle = "One JSON file you can keep anywhere",
+                title = stringResource(R.string.settings_export_library),
+                subtitle = stringResource(R.string.settings_export_library_sub),
                 onClick = {
                     onExport()
                 }
@@ -161,8 +163,8 @@ internal fun BackupSheet(
             SettingsDivider()
             SettingsRow(
                 icon = Icons.Outlined.UploadFile,
-                title = "Import backup",
-                subtitle = "Restore from a file — replaces matching titles",
+                title = stringResource(R.string.settings_import_backup),
+                subtitle = stringResource(R.string.settings_import_backup_sub),
                 onClick = {
                     onImport()
                 }
@@ -179,22 +181,26 @@ internal fun RestoreBackupDialog(
         val summary = parsed.summary
         AlertDialog(
             onDismissRequest = { onDismiss() },
-            title = { Text("Restore backup?") },
+            title = { Text(stringResource(R.string.settings_restore_title)) },
             text = {
                 Text(
-                    "This replaces matching titles with the file's copy. " +
-                        "${summary.media} titles, ${summary.episodes} episodes, " +
-                        "${summary.collections} collections and ${summary.events} history events.",
+                    stringResource(
+                        R.string.settings_restore_body,
+                        summary.media,
+                        summary.episodes,
+                        summary.collections,
+                        summary.events
+                    ),
                     style = M3EType.rowSupporting()
                 )
             },
             confirmButton = {
                 TextButton(
                     onClick = { onRestore(parsed.backup) }
-                ) { Text("Restore") }
+                ) { Text(stringResource(R.string.action_restore)) }
             },
             dismissButton = {
-                TextButton(onClick = { onDismiss() }) { Text("Cancel") }
+                TextButton(onClick = { onDismiss() }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
 }
@@ -208,7 +214,11 @@ internal fun NotificationTimePicker(
     onConfirm: (Int) -> Unit
 ) {
         TimePickerPopup(
-            title = if (which == 0) "Delivery time" else "Digest time",
+            title = if (which == 0) {
+                stringResource(R.string.settings_delivery_time)
+            } else {
+                stringResource(R.string.settings_digest_time)
+            },
             initialSeconds = if (which == 0) deliverySeconds else digestTime,
             onDismiss = { onDismiss() },
             onConfirm = onConfirm
@@ -222,7 +232,7 @@ internal fun DigestWeekdayPicker(
     onDismiss: () -> Unit
 ) {
         ChoiceDialog(
-            title = "Digest day",
+            title = stringResource(R.string.settings_digest_day),
             options = (1..7).map { day -> Choice(day, weekdayLabel(day)) },
             selected = selected,
             onSelect = { day ->
@@ -239,7 +249,7 @@ internal fun RegionPickerDialog(
     onDismiss: () -> Unit
 ) {
         ChoiceDialog(
-            title = "Discovery region",
+            title = stringResource(R.string.settings_discovery_region),
             // The region is keyed by a code rather than a position in the list, so this list is
             // built by hand instead of from the shared option shape.
             options = emptyList(),
@@ -248,7 +258,7 @@ internal fun RegionPickerDialog(
             onDismiss = { onDismiss() },
             custom = {
                 ChoiceRow(
-                    label = "Auto — follow this device",
+                    label = stringResource(R.string.settings_region_auto),
                     selected = providerRegion.isBlank(),
                     onClick = {
                         onSelect("")
@@ -256,7 +266,7 @@ internal fun RegionPickerDialog(
                 )
                 ProviderRegions.forEach { code ->
                     ChoiceRow(
-                        label = "${regionDisplayName(code)} ($code)",
+                        label = stringResource(R.string.settings_region_option, regionDisplayName(code), code),
                         selected = providerRegion == code,
                         onClick = {
                             onSelect(code)
