@@ -3,6 +3,7 @@ package com.vara.mediatracker.ui.m3e
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,6 +35,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.SplitButtonDefaults
+import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,10 +54,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -302,34 +309,83 @@ fun M3ERoughCalendar(
                             )
                         }
                         }
-                        Row(
-                            modifier = Modifier
-                                .clip(M3EShape.chip())
-                                .clickable {
-                                    haptics.tap()
-                                    listMode = !listMode
-                                }
-                                .minimumInteractiveComponentSize()
-                                .padding(horizontal = M3ESpacing.tightGap, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = monthLabel.format(monthValue),
-                                style = M3EType.rowTitleStrong(),
-                                color = M3EColor.text(),
-                                maxLines = 1
-                            )
-                            Spacer(Modifier.width(2.dp))
-                            Icon(
-                                imageVector = if (listMode) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = if (listMode) {
-                                    stringResource(R.string.calendar_back_to_grid)
-                                } else {
-                                    stringResource(R.string.calendar_month_as_list)
+                        var monthMenuOpen by remember { mutableStateOf(false) }
+                        val monthOptionsLabel = stringResource(R.string.calendar_month_options)
+                        val expandedLabel = stringResource(R.string.calendar_expanded)
+                        val collapsedLabel = stringResource(R.string.calendar_collapsed)
+                        Box(modifier = Modifier.weight(1f)) {
+                            SplitButtonLayout(
+                                modifier = Modifier.fillMaxWidth(),
+                                leadingButton = {
+                                    SplitButtonDefaults.TonalLeadingButton(
+                                        onClick = {
+                                            haptics.tap()
+                                            listMode = !listMode
+                                        },
+                                    ) {
+                                        Text(
+                                            text = monthLabel.format(monthValue),
+                                            style = M3EType.rowTitleStrong(),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 },
-                                tint = M3EColor.accent(),
-                                modifier = Modifier.size(18.dp)
+                                trailingButton = {
+                                    SplitButtonDefaults.TonalTrailingButton(
+                                        checked = monthMenuOpen,
+                                        onCheckedChange = { monthMenuOpen = it },
+                                        modifier = Modifier.semantics {
+                                            contentDescription = monthOptionsLabel
+                                            stateDescription = if (monthMenuOpen) {
+                                                expandedLabel
+                                            } else {
+                                                collapsedLabel
+                                            }
+                                        },
+                                    ) {
+                                        val rotation by animateFloatAsState(
+                                            targetValue = if (monthMenuOpen) 180f else 0f,
+                                            label = "monthMenuRotation",
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Default.ExpandMore,
+                                            contentDescription = null,
+                                            modifier = Modifier
+                                                .size(SplitButtonDefaults.TrailingIconSize)
+                                                .graphicsLayer { rotationZ = rotation },
+                                        )
+                                    }
+                                },
                             )
+                            DropdownMenu(
+                                expanded = monthMenuOpen,
+                                onDismissRequest = { monthMenuOpen = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.calendar_today)) },
+                                    onClick = {
+                                        monthMenuOpen = false
+                                        month = YearMonth.from(today).toString()
+                                        selected = today.toString()
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            if (listMode) {
+                                                stringResource(R.string.calendar_view_month)
+                                            } else {
+                                                stringResource(R.string.calendar_view_list)
+                                            }
+                                        )
+                                    },
+                                    onClick = {
+                                        monthMenuOpen = false
+                                        listMode = !listMode
+                                    },
+                                )
+                            }
                         }
                         M3ETooltip(text = stringResource(R.string.calendar_next_month)) {
                         IconButton(

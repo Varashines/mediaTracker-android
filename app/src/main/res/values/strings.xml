@@ -126,8 +126,6 @@
     <string name="calendar_eyebrow">Release radar</string>
     <string name="calendar_previous_month">Previous month</string>
     <string name="calendar_next_month">Next month</string>
-    <string name="calendar_back_to_grid">Back to the month grid</string>
-    <string name="calendar_month_as_list">See the whole month as a list</string>
     <string name="calendar_show_month">Show month</string>
     <string name="calendar_quiet_title">A quiet stretch.</string>
     <string name="calendar_quiet_body">Nothing lands here. Try another week.</string>
@@ -326,4 +324,10 @@
     <string name="detail_episodes_syncing">Episodes still syncing…</string>
     <string name="detail_first_watched">First watched</string>
     <string name="detail_rewatches">Rewatches</string>
+    <string name="calendar_month_options">Month options</string>
+    <string name="calendar_expanded">Expanded</string>
+    <string name="calendar_collapsed">Collapsed</string>
+    <string name="calendar_today">Today</string>
+    <string name="calendar_view_month">Month grid</string>
+    <string name="calendar_view_list">List view</string>
 </resources>
