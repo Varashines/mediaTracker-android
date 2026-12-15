@@ -1,5 +1,6 @@
 package com.vara.mediatracker.ui.settings
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -444,13 +445,24 @@ internal fun PaletteStrip(selected: Int, onSelect: (Int) -> Unit) {
         ) {
             presets.forEachIndexed { index, preset ->
                 val isSelected = selected == index
+                // The chosen swatch blooms from a circle into a Material cookie shape.
+                val morphProgress = animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0f,
+                    animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                    label = "paletteMorph"
+                )
+                val swatchShape = rememberMorphShape(
+                    from = MaterialShapes.Circle,
+                    to = MaterialShapes.Cookie4Sided,
+                    progress = morphProgress
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .aspectRatio(1f)
                         .minimumInteractiveComponentSize()
                         // Clipped before the click, so the ripple follows the shape.
-                        .clip(CircleShape)
+                        .clip(swatchShape)
                         // A colour swatch with no name is unreachable: TalkBack announced six
                         // anonymous boxes. Role plus selected state turns the row into a radio
                         // group of palettes, and the label says which palette it is.
@@ -460,7 +472,7 @@ internal fun PaletteStrip(selected: Int, onSelect: (Int) -> Unit) {
                             onClick = { onSelect(index) }
                         )
                         .semantics { contentDescription = preset.name }
-                        .background(preset.accentColor, CircleShape)
+                        .background(preset.accentColor, swatchShape)
                         .border(
                             width = if (isSelected) 3.dp else 1.dp,
                             color = if (isSelected) {
@@ -468,7 +480,7 @@ internal fun PaletteStrip(selected: Int, onSelect: (Int) -> Unit) {
                             } else {
                                 MaterialTheme.colorScheme.outlineVariant
                             },
-                            shape = CircleShape
+                            shape = swatchShape
                         ),
                     contentAlignment = Alignment.Center
                 ) {
