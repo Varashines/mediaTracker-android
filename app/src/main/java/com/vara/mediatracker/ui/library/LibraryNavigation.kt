@@ -277,38 +277,42 @@ internal fun FloatingNav(
         // Remove, between the capsule and search: an action, not a place, and the one destructive
         // thing here. It takes the error colour so it does not read as a third destination.
         if (onDelete != null) {
-            Surface(
-                onClick = onDelete,
-                shape = RoundedCornerShape(50),
-                color = M3EColor.card(),
-                shadowElevation = 12.dp,
-                modifier = Modifier.size(56.dp)
-            ) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = stringResource(R.string.action_remove_from_library),
-                        tint = MaterialTheme.colorScheme.error
-                    )
+            M3ETooltip(text = stringResource(R.string.action_remove_from_library)) {
+                Surface(
+                    onClick = onDelete,
+                    shape = RoundedCornerShape(50),
+                    color = M3EColor.card(),
+                    shadowElevation = 12.dp,
+                    modifier = Modifier.size(56.dp)
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = stringResource(R.string.action_remove_from_library),
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
             }
         }
 
         // Search, on its own: an action rather than a place you stay. Lit while the overlay is
         // open, because then it is the only thing on screen saying where you are.
-        Surface(
-            onClick = onSearch,
-            shape = RoundedCornerShape(50),
-            color = if (searching) M3EColor.accent().copy(alpha = 0.16f) else M3EColor.card(),
-            shadowElevation = 12.dp,
-            modifier = Modifier.size(56.dp)
-        ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = stringResource(R.string.nav_search),
-                    tint = if (searching) M3EColor.accent() else M3EColor.textMuted()
-                )
+        M3ETooltip(text = stringResource(R.string.nav_search)) {
+            Surface(
+                onClick = onSearch,
+                shape = RoundedCornerShape(50),
+                color = if (searching) M3EColor.accent().copy(alpha = 0.16f) else M3EColor.card(),
+                shadowElevation = 12.dp,
+                modifier = Modifier.size(56.dp)
+            ) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = stringResource(R.string.nav_search),
+                        tint = if (searching) M3EColor.accent() else M3EColor.textMuted()
+                    )
+                }
             }
         }
     }

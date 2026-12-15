@@ -289,6 +289,7 @@ fun M3ERoughCalendar(
                 dense = true,
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        M3ETooltip(text = stringResource(R.string.calendar_previous_month)) {
                         IconButton(
                             onClick = { stepMonth(-1) },
                             modifier = Modifier.minimumInteractiveComponentSize().size(32.dp)
@@ -299,6 +300,7 @@ fun M3ERoughCalendar(
                                 tint = M3EColor.text(),
                                 modifier = Modifier.size(20.dp)
                             )
+                        }
                         }
                         Row(
                             modifier = Modifier
@@ -329,6 +331,7 @@ fun M3ERoughCalendar(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
+                        M3ETooltip(text = stringResource(R.string.calendar_next_month)) {
                         IconButton(
                             onClick = { stepMonth(1) },
                             modifier = Modifier.minimumInteractiveComponentSize().size(32.dp)
@@ -339,6 +342,7 @@ fun M3ERoughCalendar(
                                 tint = M3EColor.text(),
                                 modifier = Modifier.size(20.dp)
                             )
+                        }
                         }
                     }
                 }

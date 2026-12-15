@@ -40,6 +40,7 @@ internal const val CONTINUE_RAIL_SIZE = 6
  */
 @Composable
 internal fun SyncButton(syncing: Boolean, onSync: () -> Unit) {
+    M3ETooltip(text = stringResource(R.string.sync_with_cloud)) {
     Surface(
         onClick = onSync,
         shape = CircleShape,
@@ -61,6 +62,7 @@ internal fun SyncButton(syncing: Boolean, onSync: () -> Unit) {
                 )
             }
         }
+    }
     }
 }
 

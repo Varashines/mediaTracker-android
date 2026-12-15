@@ -225,6 +225,7 @@ internal fun LibrarySection(
                         // here. Tinted explicitly rather than left to LocalContentColor, which was
                         // how the nav's icons ended up black on dark earlier.
                         SingleChoiceSegmentedButtonRow {
+                            M3ETooltip(text = stringResource(R.string.library_grid)) {
                             SegmentedButton(
                                 selected = !listView,
                                 onClick = { listView = false },
@@ -242,6 +243,7 @@ internal fun LibrarySection(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
+                            M3ETooltip(text = stringResource(R.string.library_list)) {
                             SegmentedButton(
                                 selected = listView,
                                 onClick = { listView = true },
@@ -258,6 +260,8 @@ internal fun LibrarySection(
                                     },
                                     modifier = Modifier.size(18.dp)
                                 )
+                            }
+                            }
                             }
                         }
                     }

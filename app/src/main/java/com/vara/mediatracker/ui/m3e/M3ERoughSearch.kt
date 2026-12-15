@@ -238,12 +238,14 @@ internal fun M3ERoughSearch(
             // The keyboard is open from the first frame, and it covers the nav's Close
             // pill. Without this the screen's only visible exit is the X that clears
             // the query, which leaves the user on a search they cannot see a way out of.
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.search_close),
-                    tint = M3EColor.text()
-                )
+            M3ETooltip(text = stringResource(R.string.search_close)) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.search_close),
+                        tint = M3EColor.text()
+                    )
+                }
             }
             TextField(
                 value = query,
@@ -264,12 +266,14 @@ internal fun M3ERoughSearch(
                 },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
+                        M3ETooltip(text = stringResource(R.string.search_clear)) {
                         IconButton(onClick = { query = "" }) {
                             Icon(
                                 Icons.Default.Close,
                                 contentDescription = stringResource(R.string.search_clear),
                                 tint = M3EColor.textMuted()
                             )
+                        }
                         }
                     }
                 },
