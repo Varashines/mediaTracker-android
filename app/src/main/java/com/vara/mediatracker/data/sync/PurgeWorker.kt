@@ -5,7 +5,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.vara.mediatracker.data.badge.BadgeComputer
-import com.vara.mediatracker.di.AppContainer
+import com.vara.mediatracker.MediaTrackerApp
 import java.time.Instant
 
 /**
@@ -28,7 +28,7 @@ class PurgeWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val container = AppContainer(applicationContext)
+        val container = (applicationContext as MediaTrackerApp).container
         val db = container.database
 
         return try {

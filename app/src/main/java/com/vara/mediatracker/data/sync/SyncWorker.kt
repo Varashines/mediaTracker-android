@@ -8,7 +8,7 @@ import com.vara.mediatracker.data.badge.BadgeComputer
 import com.vara.mediatracker.data.badge.BadgeResult
 import com.vara.mediatracker.data.badge.SmartBadge
 import com.vara.mediatracker.data.model.MediaIds
-import com.vara.mediatracker.di.AppContainer
+import com.vara.mediatracker.MediaTrackerApp
 import com.vara.mediatracker.util.withPerformanceHint
 import com.vara.mediatracker.widget.UpNextWidgetUpdater
 
@@ -32,7 +32,7 @@ class SyncWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val container = AppContainer(applicationContext)
+        val container = (applicationContext as MediaTrackerApp).container
         val prefs = container.preferences
 
         // Nothing configured yet is a permanent state, not a failure. Retrying would

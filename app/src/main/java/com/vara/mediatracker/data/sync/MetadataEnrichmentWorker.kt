@@ -1,6 +1,8 @@
 package com.vara.mediatracker.data.sync
 
 import android.content.Context
+import com.vara.mediatracker.MediaTrackerApp
+import com.vara.mediatracker.di.AppContainer
 import androidx.room.withTransaction
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -43,7 +45,7 @@ class MetadataEnrichmentWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val container = com.vara.mediatracker.di.AppContainer(applicationContext)
+        val container = (applicationContext as MediaTrackerApp).container
         if (container.preferences.tmdbApiKey.isBlank()) {
             return Result.success(workDataOf(KEY_ITEMS to 0))
         }
@@ -101,7 +103,7 @@ class MetadataEnrichmentWorker(
      *  3. the locale region,
      *  4. US.
      */
-    private fun effectiveRegion(container: com.vara.mediatracker.di.AppContainer): String {
+    private fun effectiveRegion(container: AppContainer): String {
         val manual = container.preferences.providerRegion
         if (manual.length == 2) return manual
 

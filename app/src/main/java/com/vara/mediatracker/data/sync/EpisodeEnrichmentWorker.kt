@@ -1,6 +1,7 @@
 package com.vara.mediatracker.data.sync
 
 import android.content.Context
+import com.vara.mediatracker.MediaTrackerApp
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
@@ -43,7 +44,7 @@ class EpisodeEnrichmentWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val container = com.vara.mediatracker.di.AppContainer(applicationContext)
+        val container = (applicationContext as MediaTrackerApp).container
         val prefs = container.preferences
         // TVMaze needs no key, but resolving a show's TVMaze id goes through TMDB, so a
         // TMDB key is required. Supabase is deliberately NOT required: air times are

@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.vara.mediatracker.di.AppContainer
+import com.vara.mediatracker.MediaTrackerApp
 import com.vara.mediatracker.util.withPerformanceHint
 import com.vara.mediatracker.widget.UpNextWidgetUpdater
 
@@ -32,7 +32,7 @@ class BadgeUpdateWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val container = AppContainer(applicationContext)
+        val container = (applicationContext as MediaTrackerApp).container
         return try {
             val count = withPerformanceHint(applicationContext, BADGE_TARGET_MILLIS) {
                 BadgeComputer.recompute(container.database)

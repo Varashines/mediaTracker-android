@@ -7,6 +7,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.vara.mediatracker.data.model.MediaIds
+import com.vara.mediatracker.MediaTrackerApp
 import com.vara.mediatracker.di.AppContainer
 import java.time.DayOfWeek
 import java.time.Instant
@@ -92,7 +93,7 @@ class WeeklyDigestWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val container = AppContainer(applicationContext)
+        val container = (applicationContext as MediaTrackerApp).container
         if (!container.preferences.digestEnabled) return Result.success()
 
         val digest = WeeklyDigestPlanner.digest(container)
