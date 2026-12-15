@@ -85,6 +85,42 @@ object WatchHistoryRecorder {
     }
 
     /**
+     * Starts a rewatch run: the open cycle is archived and a new rewatch cycle opens.
+     *
+     * The caller clears the episode projection (it owns the show id). The cycle is what
+     * carries the reset to the other device, because a cleared episode row has no date
+     * to compare and is not pushed.
+     */
+    suspend fun startRewatchCycle(
+        dao: WatchHistoryDao,
+        mediaId: String,
+        kind: String,
+        at: String
+    ): WatchCycleEntity {
+        dao.getOpenCycle(mediaId)?.let { open ->
+            dao.upsertCycles(
+                listOf(
+                    open.copy(
+                        state = "archived",
+                        completedAt = open.completedAt ?: at,
+                        updatedAt = at
+                    )
+                )
+            )
+        }
+        val cycle = WatchCycleEntity(
+            id = UUID.randomUUID().toString(),
+            mediaId = mediaId,
+            kind = kind,
+            startedAt = at,
+            isRewatch = true,
+            updatedAt = at
+        )
+        dao.upsertCycles(listOf(cycle))
+        return cycle
+    }
+
+    /**
      * Closes the open cycle — the whole title is done (movie finished, show's last episode
      * watched). A later watch then opens a fresh, `isRewatch` cycle.
      */

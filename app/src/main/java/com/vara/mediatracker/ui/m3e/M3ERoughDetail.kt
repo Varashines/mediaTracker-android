@@ -253,6 +253,8 @@ fun M3ERoughDetail(
         val now = TrackingLogic.isoNow()
         val wasCompleted = live.state.equals("Completed", ignoreCase = true)
         val isCompleted = next.equals("Completed", ignoreCase = true)
+        val wasRewatching = live.state.equals("Re-watching", ignoreCase = true)
+        val isRewatching = next.equals("Re-watching", ignoreCase = true)
         val taste = live.taste
         haptics.toggle()
         live = live.copy(state = next, lastStateChangeDate = now, lastInteractionDate = now)
@@ -269,7 +271,18 @@ fun M3ERoughDetail(
 
             // The ledger is not the state column, so a status change has to move it too.
             val historyDao = db.watchHistoryDao()
-            if (isCompleted && !wasCompleted) {
+            if (isRewatching && !wasRewatching) {
+                // The Mac clears the projection when a rewatch starts, so the second run
+                // can be tracked. The cycle carries the reset to the other device; the
+                // cleared rows themselves are not pushed.
+                db.mediaDao().clearEpisodeProjectionBefore(item.id, now)
+                WatchHistoryRecorder.startRewatchCycle(
+                    dao = historyDao,
+                    mediaId = item.id,
+                    kind = if (isTv) WatchHistoryRecorder.KIND_TV else WatchHistoryRecorder.KIND_MOVIE,
+                    at = now
+                )
+            } else if (isCompleted && !wasCompleted) {
                 if (!isTv) {
                     WatchHistoryRecorder.recordWatch(
                         dao = historyDao,
