@@ -83,4 +83,58 @@
         <item quantity="one">%1$d episode</item>
         <item quantity="other">%1$d episodes</item>
     </plurals>
+    <!-- Detail. -->
+    <string name="detail_created_by">Created by %1$s</string>
+    <string name="detail_directed_by">Directed by %1$s</string>
+    <string name="detail_season">Season</string>
+    <string name="detail_status">Status</string>
+    <string name="detail_taste">Taste</string>
+    <!-- Collections. -->
+    <string name="collections_title">Collections</string>
+    <string name="collections_empty_title">No collections yet.</string>
+    <string name="collections_empty_body">Group things the way you already think about them — by mood, by era, by whatever.</string>
+    <string name="collections_new">New collection</string>
+    <string name="collections_edit">Edit collection</string>
+    <string name="collections_new_short">New</string>
+    <string name="collections_smart_header">Smart playlists (%1$d)</string>
+    <string name="collections_your_header">Your collections (%1$d)</string>
+    <string name="collections_none_yet">None yet.</string>
+    <string name="collections_deleted">Deleted \"%1$s\"</string>
+    <string name="collections_restored">Restored \"%1$s\"</string>
+    <string name="collections_dialog_hint">A name and a glyph. The tint comes from the first title inside.</string>
+    <string name="collections_smart_note">Smart collection — its rules are edited on the Mac.</string>
+    <string name="collections_actions">Collection actions</string>
+    <string name="collections_smart_badge">SMART</string>
+    <plurals name="collections_count">
+        <item quantity="one">%1$d collection</item>
+        <item quantity="other">%1$d collections</item>
+    </plurals>
+    <plurals name="collections_titles">
+        <item quantity="one">%1$d title</item>
+        <item quantity="other">%1$d titles</item>
+    </plurals>
+
+    <!-- Shared form actions. -->
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_create">Create</string>
+    <string name="action_save">Save</string>
+    <string name="field_name">Name</string>
+    <string name="field_icon">Icon</string>
+    <!-- Release calendar. -->
+    <string name="calendar_title">Calendar</string>
+    <string name="calendar_eyebrow">Release radar</string>
+    <string name="calendar_previous_month">Previous month</string>
+    <string name="calendar_next_month">Next month</string>
+    <string name="calendar_back_to_grid">Back to the month grid</string>
+    <string name="calendar_month_as_list">See the whole month as a list</string>
+    <string name="calendar_show_month">Show month</string>
+    <string name="calendar_quiet_title">A quiet stretch.</string>
+    <string name="calendar_quiet_body">Nothing lands here. Try another week.</string>
+    <string name="calendar_day_empty_title">Nothing lands on this day.</string>
+    <string name="calendar_day_empty_body">Pick another day, or switch to the month.</string>
+    <plurals name="calendar_releases">
+        <item quantity="one">%1$d release</item>
+        <item quantity="other">%1$d releases</item>
+    </plurals>
 </resources>

@@ -57,7 +57,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import coil3.compose.AsyncImage
 import com.vara.mediatracker.data.model.EpisodeEntity
 import com.vara.mediatracker.data.model.MediaIds
@@ -281,8 +284,8 @@ fun M3ERoughCalendar(
             // what says the name is tappable — a title that is secretly a button is a button nobody
             // presses.
             M3EScreenHeader(
-                title = "Calendar",
-                eyebrow = "Release radar",
+                title = stringResource(R.string.calendar_title),
+                eyebrow = stringResource(R.string.calendar_eyebrow),
                 dense = true,
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -292,7 +295,7 @@ fun M3ERoughCalendar(
                         ) {
                             Icon(
                                 Icons.Default.ChevronLeft,
-                                contentDescription = "Previous month",
+                                contentDescription = stringResource(R.string.calendar_previous_month),
                                 tint = M3EColor.text(),
                                 modifier = Modifier.size(20.dp)
                             )
@@ -318,9 +321,9 @@ fun M3ERoughCalendar(
                             Icon(
                                 imageVector = if (listMode) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                 contentDescription = if (listMode) {
-                                    "Back to the month grid"
+                                    stringResource(R.string.calendar_back_to_grid)
                                 } else {
-                                    "See the whole month as a list"
+                                    stringResource(R.string.calendar_month_as_list)
                                 },
                                 tint = M3EColor.accent(),
                                 modifier = Modifier.size(18.dp)
@@ -332,7 +335,7 @@ fun M3ERoughCalendar(
                         ) {
                             Icon(
                                 Icons.Default.ChevronRight,
-                                contentDescription = "Next month",
+                                contentDescription = stringResource(R.string.calendar_next_month),
                                 tint = M3EColor.text(),
                                 modifier = Modifier.size(20.dp)
                             )
@@ -379,8 +382,8 @@ fun M3ERoughCalendar(
                 if (agenda.isEmpty()) {
                     item {
                         EmptyState(
-                            title = "A quiet stretch.",
-                            body = "Nothing lands here. Try another week."
+                            title = stringResource(R.string.calendar_quiet_title),
+                            body = stringResource(R.string.calendar_quiet_body)
                         )
                     }
                 } else {
@@ -420,8 +423,11 @@ fun M3ERoughCalendar(
                             title = fullLabel.format(selectedDay),
                             trailing = {
                                 Text(
-                                    text = "${releases.size} " +
-                                        if (releases.size == 1) "release" else "releases",
+                                    text = pluralStringResource(
+                                        R.plurals.calendar_releases,
+                                        releases.size,
+                                        releases.size
+                                    ),
                                     style = M3EType.rowSupporting(),
                                     color = M3EColor.textMuted()
                                 )
@@ -432,8 +438,8 @@ fun M3ERoughCalendar(
                 if (releases.isEmpty()) {
                     item {
                         EmptyState(
-                            title = "Nothing lands on this day.",
-                            body = "Pick another day, or switch to the month."
+                            title = stringResource(R.string.calendar_day_empty_title),
+                            body = stringResource(R.string.calendar_day_empty_body)
                         )
                     }
                 } else {
@@ -487,7 +493,7 @@ private fun DateHeader(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "$count ${if (count == 1) "release" else "releases"}",
+                text = pluralStringResource(R.plurals.calendar_releases, count, count),
                 style = M3EType.rowSupporting(),
                 color = M3EColor.textMuted()
             )
@@ -645,7 +651,7 @@ private fun MonthGrid(
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = "Show month",
+                        text = stringResource(R.string.calendar_show_month),
                         style = M3EType.action(),
                         color = M3EColor.accentText()
                     )
@@ -685,7 +691,9 @@ private fun monthCells(month: YearMonth): List<LocalDate?> {
 
 @Composable
 private fun WeekdayHeader() {
-    val labels = listOf("M", "T", "W", "T", "F", "S", "S")
+    val labels = java.time.DayOfWeek.entries.map {
+        it.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault())
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -840,7 +848,12 @@ private fun releaseSupport(
 ): String {
     // The resolved local time, not the raw airTime field: the field is the broadcaster's clock,
     // and a title airing at 21:00 in New York is not 21:00 here.
-    val clock = time?.let { DateTimeFormatter.ofPattern("h:mm a", Locale.US).format(it) }
+    val clock = time?.let {
+        DateTimeFormatter.ofPattern(
+            android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "hm"),
+            Locale.getDefault()
+        ).format(it)
+    }
     if (episodes.isEmpty()) return listOfNotNull(type, clock).joinToString(" · ")
 
     // Named individually up to three, then by season: "S2 E1, E2, E3" is a schedule, "Season 2" is

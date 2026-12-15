@@ -51,7 +51,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.vara.mediatracker.data.TrackingLogic
@@ -139,9 +143,11 @@ internal fun M3ERoughCollections(
     fun membersOf(collection: CollectionEntity): List<MediaItemEntity> =
         membership[collection.id].orEmpty()
 
+    val context = LocalContext.current
+
     GridScaffold(
-        title = "Collections",
-        eyebrow = "${live.size} collections",
+        title = stringResource(R.string.collections_title),
+        eyebrow = pluralStringResource(R.plurals.collections_count, live.size, live.size),
         columns = 2,
         header = showHeader
     ) {
@@ -149,10 +155,10 @@ internal fun M3ERoughCollections(
         if (live.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 EmptyState(
-                    title = "No collections yet.",
-                    body = "Group things the way you already think about them — by mood, by era, by whatever.",
+                    title = stringResource(R.string.collections_empty_title),
+                    body = stringResource(R.string.collections_empty_body),
                     action = {
-                        Button(onClick = { creating = true }) { Text("New collection") }
+                        Button(onClick = { creating = true }) { Text(stringResource(R.string.collections_new)) }
                     }
                 )
             }
@@ -162,7 +168,7 @@ internal fun M3ERoughCollections(
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 M3ESectionHeader(
-                    "Smart playlists (${smart.size})",
+                    stringResource(R.string.collections_smart_header, smart.size),
                     icon = Icons.Default.AutoAwesome,
                     tint = M3EColor.accent()
                 )
@@ -171,7 +177,7 @@ internal fun M3ERoughCollections(
         if (smart.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
-                    text = "None yet.",
+                    text = stringResource(R.string.collections_none_yet),
                     style = M3EType.rowSupporting(),
                     color = M3EColor.textMuted()
                 )
@@ -196,12 +202,12 @@ internal fun M3ERoughCollections(
             Column {
                 Spacer(Modifier.height(M3ESpacing.tightGap))
                 M3ESectionHeader(
-                    "Your collections (${mine.size})",
+                    stringResource(R.string.collections_your_header, mine.size),
                     icon = Icons.Default.Bookmark,
                     tint = M3EColor.positive(),
                     trailing = {
                         TextButton(onClick = { creating = true }) {
-                            Text("New", style = M3EType.action())
+                            Text(stringResource(R.string.collections_new_short), style = M3EType.action())
                         }
                     }
                 )
@@ -210,7 +216,7 @@ internal fun M3ERoughCollections(
         if (mine.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
-                    text = "None yet.",
+                    text = stringResource(R.string.collections_none_yet),
                     style = M3EType.rowSupporting(),
                     color = M3EColor.textMuted()
                 )
@@ -293,8 +299,8 @@ internal fun M3ERoughCollections(
                     // app-scoped sequence so navigation cannot strand a confirmed deletion.
                     val result = withContext(Dispatchers.Main) {
                         snackbar.showSnackbar(
-                            message = "Deleted \"${collection.name}\"",
-                            actionLabel = "Undo",
+                            message = context.getString(R.string.collections_deleted, collection.name),
+                            actionLabel = context.getString(R.string.action_undo),
                             duration = SnackbarDuration.Long
                         )
                     }
@@ -307,7 +313,7 @@ internal fun M3ERoughCollections(
                             )
                         }
                         withContext(Dispatchers.Main) {
-                            AppToast.show("Restored \"${collection.name}\"")
+                            AppToast.show(context.getString(R.string.collections_restored, collection.name))
                         }
                     }
                 }
@@ -346,28 +352,38 @@ private fun CollectionEditorSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (collection != null) {
                     TextButton(onClick = { onDelete(collection) }) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDismiss) { Text("Cancel") }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
                 Button(
                     onClick = { onSave(name.trim(), icon) },
                     enabled = name.isNotBlank()
                 ) {
-                    Text(if (collection == null) "Create" else "Save")
+                    Text(
+                        if (collection == null) {
+                            stringResource(R.string.action_create)
+                        } else {
+                            stringResource(R.string.action_save)
+                        }
+                    )
                 }
             }
         }
     ) {
         Text(
-            if (collection == null) "New collection" else "Edit collection",
+            if (collection == null) {
+                stringResource(R.string.collections_new)
+            } else {
+                stringResource(R.string.collections_edit)
+            },
             style = M3EType.sectionTitle(),
             color = M3EColor.text()
         )
         Spacer(Modifier.height(M3ESpacing.tightGap))
         Text(
-            "A name and a glyph. The tint comes from the first title inside.",
+            stringResource(R.string.collections_dialog_hint),
             style = M3EType.rowSupporting(),
             color = M3EColor.textMuted()
         )
@@ -413,7 +429,7 @@ private fun CollectionEditorSheet(
         if (collection?.isSmart == true) {
             Spacer(Modifier.height(M3ESpacing.cardGap))
             Text(
-                "Smart collection — its rules are edited on the Mac.",
+                stringResource(R.string.collections_smart_note),
                 style = M3EType.rowSupporting(),
                 color = M3EColor.textMuted()
             )
@@ -499,7 +515,7 @@ private fun CollectionCard(
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "$count ${if (count == 1) "title" else "titles"}",
+                    text = pluralStringResource(R.plurals.collections_titles, count, count),
                     style = M3EType.rowSupporting(),
                     color = M3EColor.textMuted()
                 )
@@ -512,7 +528,7 @@ private fun CollectionCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.MoreVert,
-                            contentDescription = "Collection actions",
+                            contentDescription = stringResource(R.string.collections_actions),
                             tint = M3EColor.textMuted(),
                             modifier = Modifier.size(18.dp)
                         )
@@ -526,7 +542,7 @@ private fun CollectionCard(
                         contentColor = M3EColor.onEmphasis()
                     ) {
                         Text(
-                            text = "SMART",
+                            text = stringResource(R.string.collections_smart_badge),
                             style = AppTextStyles.MonoLabel,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )

@@ -44,9 +44,11 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.WatchHistoryRecorder
 import com.vara.mediatracker.data.api.TMDBCastMember
@@ -543,8 +545,14 @@ fun M3ERoughDetail(
         // each tab scrolls on its own — so swiping between them would move the top, because there
         // would be no single top to move. It folds instead, which it can do from here.
         val byline = when {
-            isTv && creators.isNotEmpty() -> "Created by ${creators.joinToString(", ")}"
-            !isTv && directors.isNotEmpty() -> "Directed by ${directors.joinToString(", ")}"
+            isTv && creators.isNotEmpty() -> stringResource(
+                R.string.detail_created_by,
+                creators.joinToString(", ")
+            )
+            !isTv && directors.isNotEmpty() -> stringResource(
+                R.string.detail_directed_by,
+                directors.joinToString(", ")
+            )
             else -> null
         }
         DetailHeader(
@@ -642,7 +650,7 @@ fun M3ERoughDetail(
         // The shared picker, so all three dialogs are the same shape by construction. It had its own
         // layout before, and that is exactly how two dialogs that look alike drift apart.
         ChoicePicker(
-            title = "Season",
+            title = stringResource(R.string.detail_season),
             // The numbers alone. The title says "Season", so repeating it in every cell is what made
             // them wide enough to truncate at "Season 10".
             options = seasons.map { it.toString() },
@@ -663,7 +671,7 @@ fun M3ERoughDetail(
 
     if (statusPickerOpen) {
         ChoicePicker(
-            title = "Status",
+            title = stringResource(R.string.detail_status),
             options = TrackingStatuses,
             selected = live.state,
             tintFor = { statusTint(it) },
@@ -674,7 +682,7 @@ fun M3ERoughDetail(
 
     if (tastePickerOpen) {
         ChoicePicker(
-            title = "Taste",
+            title = stringResource(R.string.detail_taste),
             options = listOf("None", "Dislike", "Like", "Love"),
             selected = live.taste,
             tintFor = { tasteTint(it) },
