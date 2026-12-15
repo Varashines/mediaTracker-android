@@ -286,16 +286,16 @@ fun M3ERoughCalendar(
     ) {
         Column(modifier = Modifier.padding(horizontal = M3ESpacing.page)) {
             Spacer(Modifier.height(M3ESpacing.pageVertical))
-            // The month sits with the title, where it is read, and the whole thing is one control:
-            // step a month either way, or tap the name to open the month as a list. The caret is
-            // what says the name is tappable — a title that is secretly a button is a button nobody
-            // presses.
             M3EScreenHeader(
                 title = stringResource(R.string.calendar_title),
                 eyebrow = stringResource(R.string.calendar_eyebrow),
                 dense = true,
-                trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+            )
+            Spacer(Modifier.height(M3ESpacing.tightGap))
+            // The month gets its own row rather than the header's trailing slot: the split
+            // button plus two arrows left the title column too narrow to lay out even an
+            // eyebrow, so "RELEASE RADAR" stacked one letter per line.
+            Row(verticalAlignment = Alignment.CenterVertically) {
                         M3ETooltip(text = stringResource(R.string.calendar_previous_month)) {
                         IconButton(
                             onClick = { stepMonth(-1) },
@@ -401,8 +401,6 @@ fun M3ERoughCalendar(
                         }
                         }
                     }
-                }
-            )
 
             if (!listMode) {
                 MonthGrid(

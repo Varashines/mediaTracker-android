@@ -156,11 +156,14 @@ fun M3ERoughSettings(
         if (lastSyncedAt == 0L) {
             resources.getString(R.string.settings_never_synced)
         } else {
-            resources.getString(R.string.settings_last_synced) + " " + DateUtils.getRelativeTimeSpanString(
+            resources.getString(
+                R.string.settings_last_synced,
+                DateUtils.getRelativeTimeSpanString(
                 lastSyncedAt,
                 nowMillis,
                 DateUtils.MINUTE_IN_MILLIS,
                 DateUtils.FORMAT_ABBREV_RELATIVE
+            )
             )
         }
     }

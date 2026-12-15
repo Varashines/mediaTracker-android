@@ -205,9 +205,10 @@ internal fun FloatingNav(
             shape = RoundedCornerShape(50),
             color = M3EColor.card(),
             shadowElevation = 12.dp,
-            // Capped, because weighted children take everything they are offered — and four equal
-            // pills across a full screen is a toolbar, not a capsule.
-            modifier = Modifier.widthIn(max = 300.dp)
+            // Takes only what it needs from the row, but may use the room the search button
+            // leaves. A fixed 300dp cap truncated the active label ("Settin…") on ordinary
+            // phones once the system font scale went up.
+            modifier = Modifier.weight(1f, fill = false)
         ) {
             Row(
                 modifier = Modifier.padding(M3ESpacing.tightGap),
