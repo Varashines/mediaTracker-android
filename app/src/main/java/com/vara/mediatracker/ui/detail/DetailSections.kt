@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.vara.mediatracker.R
@@ -226,6 +227,7 @@ internal fun LazyListScope.detailInfo(
                         // One tap into the calendar the user already has, rather than
                         // another reminder system inside the app.
                         val calendarContext = LocalContext.current
+                        val resources = LocalResources.current
                         val releaseDay = remember(released) { isoDay(released) }
                         if (releaseDay != null) {
                             TextButton(
@@ -235,7 +237,7 @@ internal fun LazyListScope.detailInfo(
                                             data = CalendarContract.Events.CONTENT_URI
                                             putExtra(
                                                 CalendarContract.Events.TITLE,
-                                                calendarContext.getString(R.string.detail_release_calendar, item.title)
+                                                resources.getString(R.string.detail_release_calendar, item.title)
                                             )
                                             putExtra(CalendarContract.Events.ALL_DAY, true)
                                             putExtra(

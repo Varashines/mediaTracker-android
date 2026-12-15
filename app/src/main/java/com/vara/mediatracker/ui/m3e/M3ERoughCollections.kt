@@ -51,7 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -143,7 +143,7 @@ internal fun M3ERoughCollections(
     fun membersOf(collection: CollectionEntity): List<MediaItemEntity> =
         membership[collection.id].orEmpty()
 
-    val context = LocalContext.current
+    val resources = LocalResources.current
 
     GridScaffold(
         title = stringResource(R.string.collections_title),
@@ -299,8 +299,8 @@ internal fun M3ERoughCollections(
                     // app-scoped sequence so navigation cannot strand a confirmed deletion.
                     val result = withContext(Dispatchers.Main) {
                         snackbar.showSnackbar(
-                            message = context.getString(R.string.collections_deleted, collection.name),
-                            actionLabel = context.getString(R.string.action_undo),
+                            message = resources.getString(R.string.collections_deleted, collection.name),
+                            actionLabel = resources.getString(R.string.action_undo),
                             duration = SnackbarDuration.Long
                         )
                     }
@@ -313,7 +313,7 @@ internal fun M3ERoughCollections(
                             )
                         }
                         withContext(Dispatchers.Main) {
-                            AppToast.show(context.getString(R.string.collections_restored, collection.name))
+                            AppToast.show(resources.getString(R.string.collections_restored, collection.name))
                         }
                     }
                 }
@@ -391,12 +391,16 @@ private fun CollectionEditorSheet(
         OutlinedTextField(
             value = name,
             onValueChange = { name = it },
-            label = { Text("Name") },
+            label = { Text(stringResource(R.string.field_name)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(M3ESpacing.cardGap))
-        Text("Icon", style = M3EType.rowTitle(), color = M3EColor.text())
+        Text(
+            stringResource(R.string.field_icon),
+            style = M3EType.rowTitle(),
+            color = M3EColor.text()
+        )
         Spacer(Modifier.height(M3ESpacing.tightGap))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap),

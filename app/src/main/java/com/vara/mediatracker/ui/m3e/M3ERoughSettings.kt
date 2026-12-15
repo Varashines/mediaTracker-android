@@ -33,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.vara.mediatracker.data.backup.LibraryBackupService
@@ -85,6 +86,7 @@ fun M3ERoughSettings(
 ) {
     val prefs = container.preferences
     val context = LocalContext.current
+    val resources = LocalResources.current
     val haptics = rememberHaptics()
 
     // ── Appearance ───────────────────────────────────────────────────────────────────────────
@@ -152,9 +154,9 @@ fun M3ERoughSettings(
     val nowMillis = LocalNowMillis.current
     val lastSyncedLabel = remember(lastSyncedAt, nowMillis) {
         if (lastSyncedAt == 0L) {
-            context.getString(R.string.settings_never_synced)
+            resources.getString(R.string.settings_never_synced)
         } else {
-            context.getString(R.string.settings_last_synced) + " " + DateUtils.getRelativeTimeSpanString(
+            resources.getString(R.string.settings_last_synced) + " " + DateUtils.getRelativeTimeSpanString(
                 lastSyncedAt,
                 nowMillis,
                 DateUtils.MINUTE_IN_MILLIS,
@@ -194,7 +196,7 @@ fun M3ERoughSettings(
                 outcome.fold(
                     onSuccess = { pendingImport = it },
                     onFailure = { AppToast.show(
-                        context.getString(R.string.settings_import_failed, it.message ?: "bad file")
+                        resources.getString(R.string.settings_import_failed, it.message ?: "bad file")
                     ) }
                 )
             }
@@ -219,7 +221,7 @@ fun M3ERoughSettings(
                             )
                         ) },
                     onFailure = { AppToast.show(
-                            context.getString(R.string.settings_csv_export_failed, it.message ?: "unknown")
+                            resources.getString(R.string.settings_csv_export_failed, it.message ?: "unknown")
                         ) }
                 )
             }
@@ -243,7 +245,7 @@ fun M3ERoughSettings(
             val outcome = runCatching { LibraryBackupService.export(container, context) }
             val file = outcome.getOrElse {
                 withContext(Dispatchers.Main) { AppToast.show(
-                    context.getString(R.string.settings_export_failed, it.message ?: "unknown")
+                    resources.getString(R.string.settings_export_failed, it.message ?: "unknown")
                 ) }
                 return@launch
             }
@@ -254,7 +256,7 @@ fun M3ERoughSettings(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             withContext(Dispatchers.Main) {
-                context.startActivity(Intent.createChooser(share, context.getString(R.string.settings_save_backup)))
+                context.startActivity(Intent.createChooser(share, resources.getString(R.string.settings_save_backup)))
             }
         }
     }
@@ -268,14 +270,14 @@ fun M3ERoughSettings(
                     lastSyncedAt = SyncScheduler.lastSyncTimestamp(context)
                     lastSummary = summary
                     AppToast.show(
-                        context.getString(
+                        resources.getString(
                             R.string.home_synced,
                             summary.outgoing,
                             summary.incoming
                         )
                     )
                 } else {
-                    AppToast.show(context.getString(R.string.settings_sync_failed))
+                    AppToast.show(resources.getString(R.string.settings_sync_failed))
                 }
             }
         }
@@ -415,12 +417,12 @@ fun M3ERoughSettings(
                 haptics.tap()
                 maintenanceShown = false
                 SyncScheduler.enrichEpisodesNow(context, forceAll = true)
-                AppToast.show(context.getString(R.string.settings_refreshing_episodes))
+                AppToast.show(resources.getString(R.string.settings_refreshing_episodes))
             },
             onResync = {
                 haptics.tap()
                 maintenanceShown = false
-                AppToast.show(context.getString(R.string.settings_pulling_cloud))
+                AppToast.show(resources.getString(R.string.settings_pulling_cloud))
                 resync()
             },
             onPickRegion = {
@@ -459,7 +461,7 @@ fun M3ERoughSettings(
                         outcome.fold(
                             onSuccess = { restored ->
                                 AppToast.show(
-                                    context.getString(
+                                    resources.getString(
                                         R.string.settings_restored,
                                         restored.media,
                                         restored.episodes,
@@ -469,7 +471,7 @@ fun M3ERoughSettings(
                             },
                             onFailure = {
                                 AppToast.show(
-                                    context.getString(R.string.settings_import_failed, it.message ?: "bad file")
+                                    resources.getString(R.string.settings_import_failed, it.message ?: "bad file")
                                 )
                             }
                         )

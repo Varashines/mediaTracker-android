@@ -691,8 +691,9 @@ private fun monthCells(month: YearMonth): List<LocalDate?> {
 
 @Composable
 private fun WeekdayHeader() {
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val labels = java.time.DayOfWeek.entries.map {
-        it.getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.getDefault())
+        it.getDisplayName(java.time.format.TextStyle.NARROW, locale)
     }
     Row(
         modifier = Modifier.fillMaxWidth(),

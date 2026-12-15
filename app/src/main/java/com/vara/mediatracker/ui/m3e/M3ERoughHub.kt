@@ -44,7 +44,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -155,18 +155,18 @@ private fun SmartTab(
     networkLogos: Map<String, String>,
     onOpenList: (String, List<MediaItemEntity>, ListSubtitle, ListLayout) -> Unit
 ) {
-    val context = LocalContext.current
-    val groups = remember(library, context) {
+    val resources = LocalResources.current
+    val groups = remember(library, resources) {
         listOf(
             Facet(
-                context.getString(R.string.facet_continue_watching),
+                resources.getString(R.string.facet_continue_watching),
                 library.filter { it.state.equals("Active", true) || it.state.equals("Re-watching", true) }
             ),
-            Facet(context.getString(R.string.facet_loved), library.filter { it.taste.equals("Love", true) }),
-            Facet(context.getString(R.string.facet_wishlist), library.filter { it.state.equals("Wishlist", true) }),
-            Facet(context.getString(R.string.facet_finished), library.filter { it.state.equals("Completed", true) }),
-            Facet(context.getString(R.string.facet_on_hold), library.filter { it.state.equals("On Hold", true) }),
-            Facet(context.getString(R.string.facet_liked), library.filter { it.taste.equals("Like", true) })
+            Facet(resources.getString(R.string.facet_loved), library.filter { it.taste.equals("Love", true) }),
+            Facet(resources.getString(R.string.facet_wishlist), library.filter { it.state.equals("Wishlist", true) }),
+            Facet(resources.getString(R.string.facet_finished), library.filter { it.state.equals("Completed", true) }),
+            Facet(resources.getString(R.string.facet_on_hold), library.filter { it.state.equals("On Hold", true) }),
+            Facet(resources.getString(R.string.facet_liked), library.filter { it.taste.equals("Like", true) })
         ).filter { it.items.isNotEmpty() }
     }
     val brands = remember(library) {

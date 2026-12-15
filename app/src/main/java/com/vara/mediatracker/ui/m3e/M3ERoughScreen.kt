@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import com.vara.mediatracker.R
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -158,6 +159,7 @@ fun M3ERoughScreen(
     val detail = overlay as? Overlay.Detail
     val haptics = rememberHaptics()
     val context = LocalContext.current
+    val resources = LocalResources.current
 
     // The launcher shortcut is refreshed from the same derivation Home already computed, so the
     // label can never describe a different "up next" than the rail does.
@@ -298,9 +300,9 @@ fun M3ERoughScreen(
                                 syncing = false
                                 AppToast.show(
                                     if (summary == null) {
-                                        context.getString(R.string.home_sync_failed)
+                                        resources.getString(R.string.home_sync_failed)
                                     } else {
-                                        context.getString(
+                                        resources.getString(
                                             R.string.home_synced,
                                             summary.outgoing,
                                             summary.incoming
@@ -430,8 +432,8 @@ fun M3ERoughScreen(
                             container.database.mediaDao().softDelete(target.id, removedAt)
                             container.syncManager().pushMediaDeletes(listOf(target))
                             val result = snackbar.showSnackbar(
-                                message = context.getString(R.string.home_removed, target.title),
-                                actionLabel = context.getString(R.string.action_undo),
+                                message = resources.getString(R.string.home_removed, target.title),
+                                actionLabel = resources.getString(R.string.action_undo),
                                 duration = SnackbarDuration.Short
                             )
                             if (result == SnackbarResult.ActionPerformed) {
@@ -448,7 +450,7 @@ fun M3ERoughScreen(
                                         )
                                     )
                                 )
-                                AppToast.show(context.getString(R.string.home_restored, target.title))
+                                AppToast.show(resources.getString(R.string.home_restored, target.title))
                             }
                         }
                         // Leave after the dialog has gone. Dismissing in the same frame as the
