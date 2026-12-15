@@ -216,6 +216,13 @@ fun M3ERoughDetail(
         if (isTv) db.mediaDao().getEpisodesForShow(showKey) else flowOf(emptyList())
     }
     val episodes by episodeFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    // The Mac keeps these as durable columns; here the shared watch ledger already has
+    // the facts, so they are derived rather than stored twice.
+    val historyDao = remember(item.id) { db.watchHistoryDao() }
+    val firstWatch by remember(item.id) { historyDao.observeFirstWatch(item.id) }
+        .collectAsStateWithLifecycle(initialValue = null)
+    val rewatchCount by remember(item.id) { historyDao.observeRewatchCount(item.id) }
+        .collectAsStateWithLifecycle(initialValue = 0)
     val ordered = remember(episodes) {
         episodes.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
     }
@@ -646,7 +653,9 @@ fun M3ERoughDetail(
             DetailSection.Info, DetailSection.Overview -> detailInfo(
                 item = live,
                 ordered = ordered,
-                cast = cast
+                cast = cast,
+                firstWatch = firstWatch,
+                rewatchCount = rewatchCount
             )
             DetailSection.Related -> detailRelated(
                 related = related,

@@ -324,4 +324,6 @@
     <string name="shortcut_up_next_title">Up next · %1$s</string>
     <string name="shortcut_up_next_title_with_sub">Up next · %1$s · %2$s</string>
     <string name="detail_episodes_syncing">Episodes still syncing…</string>
+    <string name="detail_first_watched">First watched</string>
+    <string name="detail_rewatches">Rewatches</string>
 </resources>

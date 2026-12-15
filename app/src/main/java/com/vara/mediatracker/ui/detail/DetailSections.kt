@@ -173,7 +173,9 @@ internal fun LazyListScope.detailSeasons(
 internal fun LazyListScope.detailInfo(
     item: MediaItemEntity,
     ordered: List<EpisodeEntity>,
-    cast: List<TMDBCastMember>
+    cast: List<TMDBCastMember>,
+    firstWatch: String? = null,
+    rewatchCount: Int = 0
 ) {
     item {
         Column(verticalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)) {
@@ -260,6 +262,16 @@ internal fun LazyListScope.detailInfo(
                                 Text(stringResource(R.string.detail_add_to_calendar), style = M3EType.action())
                             }
                         }
+                    }
+                    val firstWatchLabel = localDateLabel(firstWatch)
+                    if (firstWatchLabel != null) {
+                        DetailRow(stringResource(R.string.detail_first_watched), firstWatchLabel)
+                    }
+                    if (rewatchCount > 0) {
+                        DetailRow(
+                            stringResource(R.string.detail_rewatches),
+                            rewatchCount.toString()
+                        )
                     }
                     DetailRow(
                         stringResource(R.string.detail_added),

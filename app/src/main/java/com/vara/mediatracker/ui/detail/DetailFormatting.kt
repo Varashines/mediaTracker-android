@@ -3,9 +3,11 @@ package com.vara.mediatracker.ui.detail
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.vara.mediatracker.data.model.EpisodeEntity
+import com.vara.mediatracker.util.WireTime
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Date
 import java.util.Locale
 
@@ -35,6 +37,14 @@ internal fun landingLabel(iso: String?, instant: Date?): String? {
         name
     }
 }
+
+/** An ISO instant from the watch ledger as a local date, in the device locale. */
+internal fun localDateLabel(instant: String?): String? =
+    WireTime.parseInstant(instant)
+        ?.toInstant()
+        ?.atZone(ZoneId.systemDefault())
+        ?.toLocalDate()
+        ?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 
 internal fun indianDate(iso: String?): String? {
     val raw = iso?.take(10) ?: return null

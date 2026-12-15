@@ -595,6 +595,17 @@ interface WatchHistoryDao {
     @Query("SELECT * FROM watch_events WHERE mediaId = :mediaId AND voidedAt IS NULL")
     suspend fun getLiveEvents(mediaId: String): List<WatchEventEntity>
 
+    /**
+     * Earliest non-voided watch for a title — the Mac's durable `firstWatchedDate`,
+     * derived from the shared ledger instead of stored a second time.
+     */
+    @Query("SELECT MIN(watchedAt) FROM watch_events WHERE mediaId = :mediaId AND voidedAt IS NULL")
+    fun observeFirstWatch(mediaId: String): Flow<String?>
+
+    /** Runs after the original viewing, the Mac's denormalized `rewatchCount`. */
+    @Query("SELECT COUNT(*) FROM watch_cycles WHERE mediaId = :mediaId AND isRewatch = 1")
+    fun observeRewatchCount(mediaId: String): Flow<Int>
+
     @Query("DELETE FROM watch_cycles WHERE mediaId IN (:mediaIds)")
     suspend fun deleteCyclesFor(mediaIds: List<String>)
 
