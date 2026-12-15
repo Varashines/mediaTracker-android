@@ -48,6 +48,14 @@ class PreferencesManager private constructor(
     }
 
     private fun migrateCredential(key: String) {
+        val secretPlaintext = secrets.getString(key, null)
+        val legacyPlaintext = prefs.getString(key, null)
+        if (secretPlaintext.isNullOrEmpty() && legacyPlaintext.isNullOrEmpty()) {
+            // Nothing left to migrate. Checking the ciphertext first would cost a
+            // Keystore decrypt on every cold start for no benefit.
+            return
+        }
+
         try {
             val encryptedKey = ciphertextKey(key)
             val existingCiphertext = secrets.getString(encryptedKey, null)
@@ -56,13 +64,7 @@ class PreferencesManager private constructor(
                 return
             }
 
-            val secretPlaintext = secrets.getString(key, null)
-            val legacyPlaintext = prefs.getString(key, null)
-            val plaintext = when {
-                !secretPlaintext.isNullOrEmpty() -> secretPlaintext
-                !legacyPlaintext.isNullOrEmpty() -> legacyPlaintext
-                else -> secretPlaintext ?: legacyPlaintext ?: return
-            }
+            val plaintext = if (!secretPlaintext.isNullOrEmpty()) secretPlaintext else legacyPlaintext!!
             if (!secrets.edit().putString(encryptedKey, cipher.encrypt(plaintext)).commit()) return
 
             val readBack = secrets.getString(encryptedKey, null) ?: return
