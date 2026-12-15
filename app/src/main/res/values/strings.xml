@@ -320,4 +320,7 @@
     <string name="detail_skip_release">Skip this release</string>
     <string name="detail_no_upcoming">No upcoming release in the next 90 days.</string>
     <string name="detail_remind_again">Remind me again</string>
+    <!-- Launcher shortcut. -->
+    <string name="shortcut_up_next_title">Up next · %1$s</string>
+    <string name="shortcut_up_next_title_with_sub">Up next · %1$s · %2$s</string>
 </resources>

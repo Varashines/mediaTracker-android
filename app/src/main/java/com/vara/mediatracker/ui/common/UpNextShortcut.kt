@@ -33,11 +33,15 @@ object UpNextShortcut {
             action = Intent.ACTION_VIEW
             if (item != null) putExtra(EXTRA_OPEN_MEDIA, item.id)
         }
-        val short = item?.title ?: "Continue watching"
+        val short = item?.title ?: app.getString(R.string.rail_continue_watching)
         val long = if (item != null) {
-            "Up next · ${item.title}${subtitle?.let { " · $it" }.orEmpty()}"
+            if (subtitle != null) {
+                app.getString(R.string.shortcut_up_next_title_with_sub, item.title, subtitle)
+            } else {
+                app.getString(R.string.shortcut_up_next_title, item.title)
+            }
         } else {
-            "Continue watching"
+            app.getString(R.string.rail_continue_watching)
         }
         val shortcut = ShortcutInfoCompat.Builder(app, ID)
             .setShortLabel(short.take(30))
