@@ -29,7 +29,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.model.CollectionEntity
 import com.vara.mediatracker.data.model.CollectionItemEntity
@@ -94,9 +96,9 @@ internal fun CollectionPickerSheet(
         onDismiss = onDismiss,
         footer = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { creating = true }) { Text("New collection") }
+                TextButton(onClick = { creating = true }) { Text(stringResource(R.string.collections_new)) }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDismiss) { Text("Done") }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_done)) }
             }
         }
     ) {
@@ -108,14 +110,14 @@ internal fun CollectionPickerSheet(
             )
             Spacer(Modifier.width(M3ESpacing.tightGap))
             Text(
-                text = "Add to collection",
+                text = stringResource(R.string.collection_add_title),
                 style = M3EType.sectionTitle(),
                 color = M3EColor.text()
             )
         }
         Spacer(Modifier.height(M3ESpacing.tightGap))
         Text(
-            text = "Choose one or more. Changes sync with the Mac.",
+            text = stringResource(R.string.collection_add_hint),
             style = M3EType.rowSupporting(),
             color = M3EColor.textMuted()
         )
@@ -123,7 +125,7 @@ internal fun CollectionPickerSheet(
 
         if (choices.isEmpty()) {
             Text(
-                text = "No collections yet. Create one below, or start from the Hub.",
+                text = stringResource(R.string.collection_add_empty),
                 style = M3EType.rowSupporting(),
                 color = M3EColor.textMuted()
             )
@@ -160,7 +162,7 @@ internal fun CollectionPickerSheet(
 
         Spacer(Modifier.height(M3ESpacing.cardGap))
         Text(
-            text = "Smart collections follow their rules from the Mac.",
+            text = stringResource(R.string.collection_smart_note),
             style = M3EType.rowSupporting(),
             color = M3EColor.textMuted()
         )
@@ -217,18 +219,18 @@ private fun CreateCollectionDialog(
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New collection") },
+        title = { Text(stringResource(R.string.collections_new)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)) {
                 Text(
-                    text = "The title you are looking at will be added.",
+                    text = stringResource(R.string.collection_new_hint),
                     style = M3EType.rowSupporting(),
                     color = M3EColor.textMuted()
                 )
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Name") },
+                    label = { Text(stringResource(R.string.field_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -238,8 +240,8 @@ private fun CreateCollectionDialog(
             TextButton(
                 onClick = { onCreate(name.trim()) },
                 enabled = name.isNotBlank()
-            ) { Text("Create") }
+            ) { Text(stringResource(R.string.action_create)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } }
     )
 }

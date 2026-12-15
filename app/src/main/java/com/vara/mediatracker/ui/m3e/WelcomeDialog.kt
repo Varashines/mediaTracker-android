@@ -16,7 +16,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 
@@ -53,13 +55,13 @@ fun WelcomeDialog(
                 verticalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
             ) {
                 Text(
-                    text = "Welcome to MediaTracker",
+                    text = stringResource(R.string.welcome_title),
                     style = M3EType.sectionTitle(),
                     color = M3EColor.text(),
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "Your films and shows, tracked by you — what you're watching, what's next, and what you thought of it.",
+                    text = stringResource(R.string.welcome_body),
                     style = M3EType.rowSupporting(),
                     color = M3EColor.textMuted(),
                     textAlign = TextAlign.Center
@@ -69,7 +71,7 @@ fun WelcomeDialog(
 
                 // The pairing line, because it is the one thing nobody guesses.
                 Text(
-                    text = "Got the Mac app too? Open Settings → Cloud sync → Keys on both and paste the same key. Everything you mark here shows up there.",
+                    text = stringResource(R.string.welcome_pairing),
                     style = M3EType.rowSupporting(),
                     color = M3EColor.textMuted(),
                     textAlign = TextAlign.Center
@@ -81,10 +83,10 @@ fun WelcomeDialog(
                     onClick = onFindSomething,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Find something to watch")
+                    Text(stringResource(R.string.welcome_find))
                 }
                 TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                    Text("I'll look around", style = M3EType.action())
+                    Text(stringResource(R.string.welcome_look_around), style = M3EType.action())
                 }
             }
         }

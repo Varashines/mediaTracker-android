@@ -222,4 +222,35 @@
     <string name="credential_hide">Hide %1$s</string>
     <string name="credential_show">Show %1$s</string>
     <string name="action_set">Set</string>
+    <!-- Library. -->
+    <string name="library_title">Library</string>
+    <string name="library_grid">Grid</string>
+    <string name="library_list">List</string>
+    <string name="nav_history">History</string>
+    <string name="library_empty_title">Your library\'s a blank slate.</string>
+    <string name="library_empty_body">Find something you love in Search and it\'ll settle in here — posters, air dates, all of it.</string>
+    <string name="library_search">Search for something</string>
+    <string name="library_filter_empty_title">Nothing matches those filters.</string>
+    <string name="library_filter_empty_body">Loosen one of them and the shelf fills back up.</string>
+    <string name="library_finished_empty_title">Nothing finished yet.</string>
+    <string name="library_finished_empty_body">The ones you see through will end up here.</string>
+    <plurals name="library_titles">
+        <item quantity="one">%1$d title</item>
+        <item quantity="other">%1$d titles</item>
+    </plurals>
+    <plurals name="library_watched">
+        <item quantity="one">%1$d watched</item>
+        <item quantity="other">%1$d watched</item>
+    </plurals>
+    <!-- Collection picker + welcome. -->
+    <string name="collection_add_title">Add to collection</string>
+    <string name="collection_add_hint">Choose one or more. Changes sync with the Mac.</string>
+    <string name="collection_add_empty">No collections yet. Create one below, or start from the Hub.</string>
+    <string name="collection_smart_note">Smart collections follow their rules from the Mac.</string>
+    <string name="collection_new_hint">The title you are looking at will be added.</string>
+    <string name="welcome_title">Welcome to MediaTracker</string>
+    <string name="welcome_body">Your films and shows, tracked by you — what you\'re watching, what\'s next, and what you thought of it.</string>
+    <string name="welcome_pairing">Got the Mac app too? Open Settings → Cloud sync → Keys on both and paste the same key. Everything you mark here shows up there.</string>
+    <string name="welcome_find">Find something to watch</string>
+    <string name="welcome_look_around">I\'ll look around</string>
 </resources>

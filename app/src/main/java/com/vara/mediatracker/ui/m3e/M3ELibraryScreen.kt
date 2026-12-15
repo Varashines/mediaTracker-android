@@ -142,7 +142,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import coil3.compose.AsyncImage
 import com.vara.mediatracker.data.model.EpisodeEntity
 import com.vara.mediatracker.data.model.MediaIds
@@ -199,7 +202,7 @@ internal fun LibrarySection(
     // view toggle, the way into the other three views, and both filters — so it keeps its own slot
     // rather than being squeezed into a title's trailing area.
     GridScaffold(
-        title = "Library",
+        title = stringResource(R.string.library_title),
         columns = if (listView) 1 else 3,
         header = false,
         horizontalArrangement = Arrangement.spacedBy(M3ESpacing.inlineGap)
@@ -210,8 +213,8 @@ internal fun LibrarySection(
             Column {
                 Spacer(Modifier.height(M3ESpacing.pageVertical))
                 M3EScreenHeader(
-                    eyebrow = "${library.size} titles",
-                    title = "Library",
+                    eyebrow = pluralStringResource(R.plurals.library_titles, library.size, library.size),
+                    title = stringResource(R.string.library_title),
                     dense = true,
                     trailing = {
                         // Icon as the label, not in the `icon` slot.
@@ -230,7 +233,7 @@ internal fun LibrarySection(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.GridView,
-                                    contentDescription = "Grid",
+                                    contentDescription = stringResource(R.string.library_grid),
                                     tint = if (!listView) {
                                         MaterialTheme.colorScheme.onSecondaryContainer
                                     } else {
@@ -247,7 +250,7 @@ internal fun LibrarySection(
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.List,
-                                    contentDescription = "List",
+                                    contentDescription = stringResource(R.string.library_list),
                                     tint = if (listView) {
                                         MaterialTheme.colorScheme.onSecondaryContainer
                                     } else {
@@ -264,9 +267,17 @@ internal fun LibrarySection(
                 // are when you want either of them, and because a screen you open is a screen back
                 // can leave — which is what a section could never do.
                 Row(horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)) {
-                    LibraryShortcut(Icons.Default.AutoAwesome, "Hub", onHub)
-                    LibraryShortcut(Icons.Default.Check, "Finished", onFinished)
-                    LibraryShortcut(Icons.Default.History, "History", onHistory)
+                    LibraryShortcut(Icons.Default.AutoAwesome, stringResource(R.string.nav_parent_hub), onHub)
+                    LibraryShortcut(
+                        Icons.Default.Check,
+                        stringResource(R.string.nav_parent_finished),
+                        onFinished
+                    )
+                    LibraryShortcut(
+                        Icons.Default.History,
+                        stringResource(R.string.nav_history),
+                        onHistory
+                    )
                 }
                 Spacer(Modifier.height(M3ESpacing.tightGap))
                 ChipRow(
@@ -289,18 +300,18 @@ internal fun LibrarySection(
         if (core.items.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 EmptyState(
-                    title = "Your library's a blank slate.",
-                    body = "Find something you love in Search and it'll settle in here — posters, air dates, all of it.",
+                    title = stringResource(R.string.library_empty_title),
+                    body = stringResource(R.string.library_empty_body),
                     action = {
-                        Button(onClick = onSearch) { Text("Search for something") }
+                        Button(onClick = onSearch) { Text(stringResource(R.string.library_search)) }
                     }
                 )
             }
         } else if (library.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 EmptyState(
-                    title = "Nothing matches those filters.",
-                    body = "Loosen one of them and the shelf fills back up."
+                    title = stringResource(R.string.library_filter_empty_title),
+                    body = stringResource(R.string.library_filter_empty_body)
                 )
             }
         }
@@ -337,15 +348,15 @@ internal fun FinishedSection(library: List<MediaItemEntity>, onOpen: (MediaItemE
             .sortedByDescending { it.lastStateChangeDate ?: it.lastInteractionDate ?: "" }
     }
     ScreenScaffold(
-        title = "Finished",
-        eyebrow = "${finished.size} watched",
+        title = stringResource(R.string.nav_parent_finished),
+        eyebrow = pluralStringResource(R.plurals.library_watched, finished.size, finished.size),
         compact = true
     ) {
         if (finished.isEmpty()) {
             item {
                 EmptyState(
-                    title = "Nothing finished yet.",
-                    body = "The ones you see through will end up here."
+                    title = stringResource(R.string.library_finished_empty_title),
+                    body = stringResource(R.string.library_finished_empty_body)
                 )
             }
         }
