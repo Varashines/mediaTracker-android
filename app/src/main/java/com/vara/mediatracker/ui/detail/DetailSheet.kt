@@ -17,7 +17,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import com.vara.mediatracker.ui.m3e.*
 
 /**
@@ -50,6 +52,8 @@ internal fun DetailSheet(
     var height by remember { mutableStateOf(0.dp) }
     // Hoisted out of `graphicsLayer`: its lambda is not composable, and a shape token is.
     val sheetShape = M3EShape.sheet()
+    // Hoisted out of `semantics`: its lambda is not composable either.
+    val paneTitleText = stringResource(R.string.detail_details)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -57,7 +61,7 @@ internal fun DetailSheet(
             // The sheet is a second window over a screen that still exists. Naming the pane is what
             // lets a screen reader announce where focus went, now that the section underneath is
             // hidden from the tree.
-            .semantics { paneTitle = "Details" }
+            .semantics { paneTitle = paneTitleText }
     ) {
         Box(
             modifier = Modifier

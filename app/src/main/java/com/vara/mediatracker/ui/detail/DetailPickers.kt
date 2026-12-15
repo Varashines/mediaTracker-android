@@ -10,7 +10,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import com.vara.mediatracker.data.model.ReminderOverrideEntity
 import com.vara.mediatracker.data.sync.PlannedRelease
 import com.vara.mediatracker.ui.m3e.*
@@ -43,10 +45,18 @@ internal fun ReminderSheet(
     val snoozedUntil = override?.snoozedUntilMillis?.takeIf { it > nowMillis }
 
     M3ESheet(onDismiss = onDismiss) {
-            Text("Reminders", style = M3EType.sectionTitle(), color = M3EColor.text())
+            Text(
+                stringResource(R.string.detail_reminders),
+                style = M3EType.sectionTitle(),
+                color = M3EColor.text()
+            )
             Spacer(Modifier.height(M3ESpacing.tightGap))
             Text(
-                if (isTv) "New episodes" else "Release day",
+                if (isTv) {
+                    stringResource(R.string.detail_new_episodes)
+                } else {
+                    stringResource(R.string.detail_release_day)
+                },
                 style = M3EType.rowSupporting(),
                 color = M3EColor.textMuted()
             )
@@ -57,9 +67,13 @@ internal fun ReminderSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Remind me", style = M3EType.rowTitle())
+                    Text(stringResource(R.string.detail_remind_me), style = M3EType.rowTitle())
                     Text(
-                        if (paused) "Paused for this title" else "Reminders are on",
+                        if (paused) {
+                            stringResource(R.string.detail_reminders_paused_title)
+                        } else {
+                            stringResource(R.string.detail_reminders_are_on)
+                        },
                         style = M3EType.rowSupporting(),
                         color = M3EColor.textMuted()
                     )
@@ -70,7 +84,7 @@ internal fun ReminderSheet(
             if (snoozedUntil != null) {
                 Spacer(Modifier.height(M3ESpacing.tightGap))
                 Text(
-                    "Snoozed until ${formatReminderDate(snoozedUntil)}",
+                    stringResource(R.string.detail_snoozed_until, formatReminderDate(snoozedUntil)),
                     style = M3EType.rowSupporting(),
                     color = M3EColor.textMuted()
                 )
@@ -79,19 +93,28 @@ internal fun ReminderSheet(
             if (nextRelease != null && !paused) {
                 Spacer(Modifier.height(M3ESpacing.cardGap))
                 Text(
-                    "Next: ${nextRelease.subtitle} · " +
-                        nextRelease.key.substringAfterLast('@'),
+                    stringResource(
+                        R.string.detail_next_release,
+                        nextRelease.subtitle,
+                        nextRelease.key.substringAfterLast('@')
+                    ),
                     style = M3EType.rowSupporting(),
                     color = M3EColor.textMuted()
                 )
                 Spacer(Modifier.height(M3ESpacing.tightGap))
-                TextButton(onClick = { onSnooze(1) }) { Text("Snooze 1 day") }
-                TextButton(onClick = { onSnooze(7) }) { Text("Snooze 1 week") }
-                TextButton(onClick = onSkip) { Text("Skip this release") }
+                TextButton(onClick = { onSnooze(1) }) {
+                    Text(stringResource(R.string.detail_snooze_day))
+                }
+                TextButton(onClick = { onSnooze(7) }) {
+                    Text(stringResource(R.string.detail_snooze_week))
+                }
+                TextButton(onClick = onSkip) {
+                    Text(stringResource(R.string.detail_skip_release))
+                }
             } else if (!paused) {
                 Spacer(Modifier.height(M3ESpacing.cardGap))
                 Text(
-                    "No upcoming release in the next 90 days.",
+                    stringResource(R.string.detail_no_upcoming),
                     style = M3EType.rowSupporting(),
                     color = M3EColor.textMuted()
                 )
@@ -99,15 +122,19 @@ internal fun ReminderSheet(
 
             if (paused || snoozedUntil != null || override?.skippedReleaseKeys?.isNotEmpty() == true) {
                 Spacer(Modifier.height(M3ESpacing.tightGap))
-                TextButton(onClick = onReset) { Text("Remind me again") }
+                TextButton(onClick = onReset) {
+                    Text(stringResource(R.string.detail_remind_again))
+                }
             }
     }
 }
 
-internal fun formatReminderDate(epochMillis: Long): String =
-    java.time.Instant.ofEpochMilli(epochMillis)
+internal fun formatReminderDate(epochMillis: Long): String {
+    val pattern = android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "MdHm")
+    return java.time.Instant.ofEpochMilli(epochMillis)
         .atZone(java.time.ZoneId.systemDefault())
-        .format(java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.getDefault()))
+        .format(java.time.format.DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
+}
 
 /** One popup for one decision: a row of chips, applied as it is chosen. */
 @Composable

@@ -204,7 +204,8 @@ fun M3ERoughScreen(
     // Shared by the compact capsule and the expanded rail, so the two navigation layouts
     // cannot disagree about where Back, Search or Remove goes.
     val navParentLabel = when {
-        overlay is Overlay.Search -> stringResource(R.string.nav_parent_close)
+        // Sentinels, not display text: the nav translates these when it renders.
+        overlay is Overlay.Search -> "Close"
         overlay != null -> when (val below = stack.getOrNull(stack.size - 2)) {
             is Overlay.Detail -> below.item.title
             is Overlay.Titles -> below.title

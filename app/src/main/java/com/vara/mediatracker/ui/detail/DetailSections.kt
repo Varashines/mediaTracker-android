@@ -32,7 +32,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import coil3.compose.AsyncImage
 import com.vara.mediatracker.data.api.TMDBCastMember
 import com.vara.mediatracker.data.api.TMDBClient
@@ -43,11 +45,11 @@ import com.vara.mediatracker.ui.m3e.*
 import com.vara.mediatracker.ui.theme.AppMotion
 
 
-internal enum class DetailSection(val label: String) {
-    Seasons("Seasons"),
-    Info("Info"),
-    Overview("Overview"),
-    Related("Related")
+internal enum class DetailSection(@androidx.annotation.StringRes val label: Int) {
+    Seasons(R.string.detail_tab_seasons),
+    Info(R.string.detail_tab_info),
+    Overview(R.string.detail_tab_overview),
+    Related(R.string.detail_tab_related)
 }
 
 internal fun LazyListScope.detailSeasons(
@@ -102,7 +104,7 @@ internal fun LazyListScope.detailSeasons(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Season $currentSeason",
+                        text = stringResource(R.string.detail_season_number, currentSeason),
                         style = M3EType.sectionTitle(),
                         color = M3EColor.text(),
                         modifier = Modifier.semantics { heading() }
@@ -111,7 +113,7 @@ internal fun LazyListScope.detailSeasons(
                         Spacer(Modifier.width(4.dp))
                         Icon(
                             imageVector = Icons.Default.ExpandMore,
-                            contentDescription = "Change season",
+                            contentDescription = stringResource(R.string.detail_change_season),
                             tint = M3EColor.accent(),
                             modifier = Modifier.size(20.dp)
                         )
@@ -131,7 +133,11 @@ internal fun LazyListScope.detailSeasons(
                     colors = tintedButtonColors()
                 ) {
                     Text(
-                        text = if (allWatched) "Clear season" else "Watch season",
+                        text = if (allWatched) {
+                            stringResource(R.string.detail_clear_season)
+                        } else {
+                            stringResource(R.string.detail_watch_season)
+                        },
                         style = M3EType.action()
                     )
                 }
@@ -142,7 +148,7 @@ internal fun LazyListScope.detailSeasons(
         item {
             M3ETonalCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "No episodes here yet.",
+                    text = stringResource(R.string.detail_no_episodes),
                     style = M3EType.rowSupporting(),
                     color = M3EColor.textMuted(),
                     modifier = Modifier.padding(M3ESpacing.cardGap)
@@ -184,7 +190,11 @@ internal fun LazyListScope.detailInfo(
                     )
                 )
             }
-            M3ESectionHeader("Details", icon = Icons.Default.Info, tint = M3EColor.textMuted())
+            M3ESectionHeader(
+                stringResource(R.string.detail_details),
+                icon = Icons.Default.Info,
+                tint = M3EColor.textMuted()
+            )
             M3ETonalCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(vertical = M3ESpacing.tightGap)) {
                     // Read once: `item` is a delegated property, so its fields cannot
@@ -195,14 +205,24 @@ internal fun LazyListScope.detailInfo(
                     val network = item.network
                     val released = item.releaseDate
                     if (orderedCount > 0) {
-                        DetailRow("Progress", "$watchedCount / $orderedCount episodes")
+                        DetailRow(
+                            stringResource(R.string.detail_progress),
+                            stringResource(
+                                R.string.detail_progress_value,
+                                watchedCount,
+                                orderedCount
+                            )
+                        )
                     }
                     if (!genres.isNullOrBlank()) {
-                        DetailRow("Genres", genres, lines = 2)
+                        DetailRow(stringResource(R.string.detail_genres), genres, lines = 2)
                     }
-                    if (!network.isNullOrBlank()) DetailRow("Network", network)
+                    if (!network.isNullOrBlank()) DetailRow(stringResource(R.string.detail_network), network)
                     if (!released.isNullOrBlank()) {
-                        DetailRow("Released", indianDate(released) ?: released)
+                        DetailRow(
+                            stringResource(R.string.detail_released),
+                            indianDate(released) ?: released
+                        )
                         // One tap into the calendar the user already has, rather than
                         // another reminder system inside the app.
                         val calendarContext = LocalContext.current
@@ -215,7 +235,7 @@ internal fun LazyListScope.detailInfo(
                                             data = CalendarContract.Events.CONTENT_URI
                                             putExtra(
                                                 CalendarContract.Events.TITLE,
-                                                "Release: ${item.title}"
+                                                calendarContext.getString(R.string.detail_release_calendar, item.title)
                                             )
                                             putExtra(CalendarContract.Events.ALL_DAY, true)
                                             putExtra(
@@ -235,16 +255,24 @@ internal fun LazyListScope.detailInfo(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(Modifier.width(6.dp))
-                                Text("Add to calendar", style = M3EType.action())
+                                Text(stringResource(R.string.detail_add_to_calendar), style = M3EType.action())
                             }
                         }
                     }
-                    DetailRow("Added", indianDate(item.dateAdded) ?: "—", divider = false)
+                    DetailRow(
+                        stringResource(R.string.detail_added),
+                        indianDate(item.dateAdded) ?: "—",
+                        divider = false
+                    )
                 }
             }
 
             if (cast.isNotEmpty()) {
-                M3ESectionHeader("Cast", icon = Icons.Default.People, tint = M3EColor.positive())
+                M3ESectionHeader(
+                    stringResource(R.string.detail_cast),
+                    icon = Icons.Default.People,
+                    tint = M3EColor.positive()
+                )
                 // A strip, because a cast is browsed sideways: you are looking for a
                 // face, not reading a list, and a horizontal run shows far more of them
                 // in the same height.
@@ -268,7 +296,7 @@ internal fun LazyListScope.detailRelated(
         item {
             M3ETonalCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Nothing to suggest yet.",
+                    text = stringResource(R.string.detail_nothing_related),
                     style = M3EType.rowSupporting(),
                     color = M3EColor.textMuted(),
                     modifier = Modifier.padding(M3ESpacing.cardGap)
@@ -322,7 +350,7 @@ internal fun EpisodeRow(episode: EpisodeEntity, watched: Boolean, onToggle: (Boo
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "E${episode.episodeNumber}",
+                text = stringResource(R.string.detail_episode_short, episode.episodeNumber),
                 style = M3EType.metric(),
                 color = numberColor,
                 maxLines = 1,
@@ -331,7 +359,9 @@ internal fun EpisodeRow(episode: EpisodeEntity, watched: Boolean, onToggle: (Boo
             Spacer(Modifier.width(M3ESpacing.inlineGap))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = episode.name.ifBlank { "Episode ${episode.episodeNumber}" },
+                    text = episode.name.ifBlank {
+                        stringResource(R.string.detail_episode_number, episode.episodeNumber)
+                    },
                     style = M3EType.rowTitleStrong(),
                     color = M3EColor.text(),
                     maxLines = 2,
@@ -351,6 +381,11 @@ internal fun EpisodeRow(episode: EpisodeEntity, watched: Boolean, onToggle: (Boo
                     )
                 }
             }
+            val watchedState = if (watched) {
+                stringResource(R.string.detail_watched)
+            } else {
+                stringResource(R.string.detail_unwatched)
+            }
             Checkbox(
                 checked = watched,
                 onCheckedChange = onToggle,
@@ -360,7 +395,7 @@ internal fun EpisodeRow(episode: EpisodeEntity, watched: Boolean, onToggle: (Boo
                         episodeNumber = episode.episodeNumber,
                         name = episode.name
                     )
-                    stateDescription = if (watched) "Watched" else "Unwatched"
+                    stateDescription = watchedState
                 }
             )
         }
@@ -370,7 +405,7 @@ internal fun EpisodeRow(episode: EpisodeEntity, watched: Boolean, onToggle: (Boo
 /** One suggestion, as the Library shows a title: poster over name. */
 @Composable
 internal fun RelatedCard(result: TMDBSearchItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val title = result.title ?: result.name ?: "Untitled"
+    val title = result.title ?: result.name ?: stringResource(R.string.search_untitled)
     M3EArtworkCard(title = title, modifier = modifier, onClick = onClick) {
         AsyncImage(
             model = TMDBClient.buildPosterUrl(result.poster_path),

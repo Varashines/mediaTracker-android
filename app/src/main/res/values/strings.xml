@@ -253,4 +253,71 @@
     <string name="welcome_pairing">Got the Mac app too? Open Settings → Cloud sync → Keys on both and paste the same key. Everything you mark here shows up there.</string>
     <string name="welcome_find">Find something to watch</string>
     <string name="welcome_look_around">I\'ll look around</string>
+    <!-- Bottom navigation / rail. -->
+    <string name="nav_home">Home</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_back">Back</string>
+    <string name="nav_back_to">Back to %1$s</string>
+    <string name="hub_tab_smart">Smart</string>
+    <string name="hub_tab_lists">Lists</string>
+    <string name="action_remove_from_library">Remove from library</string>
+    <!-- Home rails. -->
+    <string name="sync_with_cloud">Sync with cloud</string>
+    <string name="home_explore">Explore</string>
+    <string name="library_empty_body_short">Find something you love in Search and it\'ll settle in here.</string>
+    <string name="rail_continue_watching">Continue watching</string>
+    <string name="rail_coming_soon">Coming soon</string>
+    <string name="rail_recently_added">Recently added</string>
+    <string name="see_all">See all %1$s</string>
+    <!-- Detail header. -->
+    <string name="detail_reminders_on">Reminders on</string>
+    <string name="detail_reminders_paused">Reminders paused or snoozed</string>
+    <string name="detail_next_not_aired">Next episode not aired yet</string>
+    <string name="detail_mark_watched_full">Mark S%1$d E%2$d watched</string>
+    <string name="detail_mark_watched_dot">Mark S%1$d · E%2$d watched</string>
+    <string name="detail_episode_code">S%1$d E%2$d</string>
+    <string name="detail_everything_watched">Everything watched</string>
+    <string name="detail_watched">Watched</string>
+    <string name="detail_mark_watched">Mark watched</string>
+    <!-- Detail sections. -->
+    <string name="detail_tab_seasons">Seasons</string>
+    <string name="detail_tab_info">Info</string>
+    <string name="detail_tab_overview">Overview</string>
+    <string name="detail_tab_related">Related</string>
+    <string name="detail_season_number">Season %1$d</string>
+    <string name="detail_change_season">Change season</string>
+    <string name="detail_clear_season">Clear season</string>
+    <string name="detail_watch_season">Watch season</string>
+    <string name="detail_no_episodes">No episodes here yet.</string>
+    <string name="detail_details">Details</string>
+    <string name="detail_progress">Progress</string>
+    <string name="detail_progress_value">%1$d / %2$d episodes</string>
+    <string name="detail_genres">Genres</string>
+    <string name="detail_network">Network</string>
+    <string name="detail_released">Released</string>
+    <string name="detail_release_calendar">Release: %1$s</string>
+    <string name="detail_add_to_calendar">Add to calendar</string>
+    <string name="detail_added">Added</string>
+    <string name="detail_cast">Cast</string>
+    <string name="detail_nothing_related">Nothing to suggest yet.</string>
+    <string name="detail_episode_short">E%1$d</string>
+    <string name="detail_episode_number">Episode %1$d</string>
+    <string name="detail_unwatched">Unwatched</string>
+    <!-- Detail pickers. -->
+    <string name="detail_reminders">Reminders</string>
+    <string name="detail_new_episodes">New episodes</string>
+    <string name="detail_release_day">Release day</string>
+    <string name="detail_remind_me">Remind me</string>
+    <string name="detail_reminders_paused_title">Paused for this title</string>
+    <string name="detail_reminders_are_on">Reminders are on</string>
+    <string name="detail_snoozed_until">Snoozed until %1$s</string>
+    <string name="detail_next_release">Next: %1$s · %2$s</string>
+    <string name="detail_snooze_day">Snooze 1 day</string>
+    <string name="detail_snooze_week">Snooze 1 week</string>
+    <string name="detail_skip_release">Skip this release</string>
+    <string name="detail_no_upcoming">No upcoming release in the next 90 days.</string>
+    <string name="detail_remind_again">Remind me again</string>
 </resources>

@@ -18,7 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import com.vara.mediatracker.ui.m3e.*
 import com.vara.mediatracker.ui.m3e.CALENDAR
 import com.vara.mediatracker.ui.m3e.HOME
@@ -77,7 +79,11 @@ internal fun ExpandedNavRail(
                     icon = { Icon(parentIcon, contentDescription = null) },
                     label = {
                         Text(
-                            text = if (parentLabel == "Close") "Close" else "Back",
+                            text = if (parentLabel == "Close") {
+                                stringResource(R.string.nav_parent_close)
+                            } else {
+                                stringResource(R.string.nav_back)
+                            },
                             style = M3EType.action(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -89,13 +95,13 @@ internal fun ExpandedNavRail(
                         selected = hubTab == 0,
                         onClick = { onHubTab(0) },
                         icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
-                        label = { Text("Smart", style = M3EType.action()) }
+                        label = { Text(stringResource(R.string.hub_tab_smart), style = M3EType.action()) }
                     )
                     NavigationRailItem(
                         selected = hubTab == 1,
                         onClick = { onHubTab(1) },
                         icon = { Icon(Icons.Default.Bookmarks, contentDescription = null) },
-                        label = { Text("Lists", style = M3EType.action()) }
+                        label = { Text(stringResource(R.string.hub_tab_lists), style = M3EType.action()) }
                     )
                 }
             } else {
@@ -103,7 +109,7 @@ internal fun ExpandedNavRail(
                     selected = selected == HOME,
                     onClick = { onSelect(HOME) },
                     icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                    label = { Text("Home", style = M3EType.action()) }
+                    label = { Text(stringResource(R.string.nav_home), style = M3EType.action()) }
                 )
                 NavigationRailItem(
                     selected = selected == CALENDAR,
@@ -119,13 +125,13 @@ internal fun ExpandedNavRail(
                             Icon(Icons.Default.CalendarMonth, contentDescription = null)
                         }
                     },
-                    label = { Text("Calendar", style = M3EType.action()) }
+                    label = { Text(stringResource(R.string.nav_calendar), style = M3EType.action()) }
                 )
                 NavigationRailItem(
                     selected = selected == LIBRARY,
                     onClick = { onSelect(LIBRARY) },
                     icon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
-                    label = { Text("Library", style = M3EType.action()) }
+                    label = { Text(stringResource(R.string.nav_library), style = M3EType.action()) }
                 )
                 NavigationRailItem(
                     selected = selected == SETTINGS,
@@ -135,7 +141,7 @@ internal fun ExpandedNavRail(
                             Icon(Icons.Default.Settings, contentDescription = null)
                         }
                     },
-                    label = { Text("Settings", style = M3EType.action()) }
+                    label = { Text(stringResource(R.string.nav_settings), style = M3EType.action()) }
                 )
             }
 
@@ -145,7 +151,7 @@ internal fun ExpandedNavRail(
                 selected = searching,
                 onClick = onSearch,
                 icon = { Icon(Icons.Default.Search, contentDescription = null) },
-                label = { Text("Search", style = M3EType.action()) }
+                label = { Text(stringResource(R.string.nav_search), style = M3EType.action()) }
             )
             if (onDelete != null) {
                 NavigationRailItem(
@@ -158,7 +164,7 @@ internal fun ExpandedNavRail(
                             tint = MaterialTheme.colorScheme.error
                         )
                     },
-                    label = { Text("Remove", style = M3EType.action()) }
+                    label = { Text(stringResource(R.string.action_remove), style = M3EType.action()) }
                 )
             }
         }
@@ -213,7 +219,11 @@ internal fun FloatingNav(
                     // where it goes instead of offering four places that are behind the screen.
                     NavPill(
                         icon = parentIcon,
-                        label = if (parentLabel == "Close") "Close" else "Back to $parentLabel",
+                        label = if (parentLabel == "Close") {
+                            stringResource(R.string.nav_parent_close)
+                        } else {
+                            stringResource(R.string.nav_back_to, parentLabel)
+                        },
                         active = true,
                         onClick = onBackToParent
                     )
@@ -229,16 +239,24 @@ internal fun FloatingNav(
                         HubTabIcons(selected = hubTab, onSelect = onHubTab)
                     }
                 } else {
-                NavPill(Icons.Default.Home, "Home", selected == HOME) { onSelect(HOME) }
+                NavPill(
+                    Icons.Default.Home,
+                    stringResource(R.string.nav_home),
+                    selected == HOME
+                ) { onSelect(HOME) }
                 NavPill(
                     Icons.Default.CalendarMonth,
-                    "Calendar",
+                    stringResource(R.string.nav_calendar),
                     selected == CALENDAR,
                     badgeCount = calendarBadge
                 ) {
                     onSelect(CALENDAR)
                 }
-                NavPill(Icons.Default.VideoLibrary, "Library", selected == LIBRARY) {
+                NavPill(
+                    Icons.Default.VideoLibrary,
+                    stringResource(R.string.nav_library),
+                    selected == LIBRARY
+                ) {
                     onSelect(LIBRARY)
                 }
                 // Settings is a section like the other three, not an overlay. It was the fourth
@@ -246,7 +264,7 @@ internal fun FloatingNav(
                 // made it feel like it belonged to whichever section you came from.
                 NavPill(
                     Icons.Default.Settings,
-                    "Settings",
+                    stringResource(R.string.nav_settings),
                     selected == SETTINGS,
                     badgeDot = settingsStale
                 ) {
@@ -269,7 +287,7 @@ internal fun FloatingNav(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Remove from library",
+                        contentDescription = stringResource(R.string.action_remove_from_library),
                         tint = MaterialTheme.colorScheme.error
                     )
                 }
@@ -288,7 +306,7 @@ internal fun FloatingNav(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = Icons.Default.Search,
-                    contentDescription = "Search",
+                    contentDescription = stringResource(R.string.nav_search),
                     tint = if (searching) M3EColor.accent() else M3EColor.textMuted()
                 )
             }
@@ -310,7 +328,7 @@ internal fun HubTabIconsRow(selected: Int, onSelect: (Int) -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Default.AutoAwesome,
-            contentDescription = "Smart",
+            contentDescription = stringResource(R.string.hub_tab_smart),
             tint = if (selected == 0) M3EColor.accent() else M3EColor.textMuted()
         )
     }
@@ -320,7 +338,7 @@ internal fun HubTabIconsRow(selected: Int, onSelect: (Int) -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Default.Bookmarks,
-            contentDescription = "Collections",
+            contentDescription = stringResource(R.string.collections_title),
             tint = if (selected == 1) M3EColor.accent() else M3EColor.textMuted()
         )
     }
@@ -381,9 +399,10 @@ internal fun NavPill(
 }
 
 /** The bar's name for a section, so the back pill can say where it goes. */
+@Composable
 internal fun sectionLabel(index: Int): String = when (index) {
-    HOME -> "Home"
-    CALENDAR -> "Calendar"
-    LIBRARY -> "Library"
-    else -> "Settings"
+    HOME -> stringResource(R.string.nav_home)
+    CALENDAR -> stringResource(R.string.nav_calendar)
+    LIBRARY -> stringResource(R.string.nav_library)
+    else -> stringResource(R.string.nav_settings)
 }

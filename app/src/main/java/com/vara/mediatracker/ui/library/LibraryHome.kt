@@ -17,7 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.ui.common.HomeData
 import com.vara.mediatracker.ui.common.LibraryCore
@@ -53,7 +55,7 @@ internal fun SyncButton(syncing: Boolean, onSync: () -> Unit) {
             } else {
                 Icon(
                     imageVector = Icons.Outlined.CloudSync,
-                    contentDescription = "Sync with cloud",
+                    contentDescription = stringResource(R.string.sync_with_cloud),
                     tint = M3EColor.text(),
                     modifier = Modifier.size(22.dp)
                 )
@@ -105,8 +107,8 @@ internal fun HomeSection(
             // looking at: the action and its result are on the same screen, which is why the
             // count of what moved is worth a toast rather than a trip to Settings.
             M3EScreenHeader(
-                eyebrow = "Explore",
-                title = "MediaTracker",
+                eyebrow = stringResource(R.string.home_explore),
+                title = stringResource(R.string.app_name),
                 trailing = { SyncButton(syncing = syncing, onSync = onSync) }
             )
             }
@@ -117,10 +119,10 @@ internal fun HomeSection(
             // offered no way to do it. This is the same way in Library already uses.
             item {
                 EmptyState(
-                    title = "Your library's a blank slate.",
-                    body = "Find something you love in Search and it'll settle in here.",
+                    title = stringResource(R.string.library_empty_title),
+                    body = stringResource(R.string.library_empty_body_short),
                     action = {
-                        Button(onClick = onSearch) { Text("Search for something") }
+                        Button(onClick = onSearch) { Text(stringResource(R.string.library_search)) }
                     }
                 )
             }
@@ -130,12 +132,13 @@ internal fun HomeSection(
             item {
                 Spacer(Modifier.height(M3ESpacing.tightGap))
                 M3ESectionHeader(
-                    "Continue watching",
+                    stringResource(R.string.rail_continue_watching),
                     icon = Icons.Default.PlayArrow,
                     tint = M3EColor.accent(),
                     trailing = {
-                        SectionAll("Continue watching") {
-                            onSeeAll("Continue watching", inProgress, ListSubtitle.Episode)
+                        val continueLabel = stringResource(R.string.rail_continue_watching)
+                        SectionAll(continueLabel) {
+                            onSeeAll(continueLabel, inProgress, ListSubtitle.Episode)
                         }
                     }
                 )
@@ -153,12 +156,13 @@ internal fun HomeSection(
             item {
                 Spacer(Modifier.height(M3ESpacing.tightGap))
                 M3ESectionHeader(
-                    "Coming soon",
+                    stringResource(R.string.rail_coming_soon),
                     icon = Icons.Default.Schedule,
                     tint = M3EColor.warning(),
                     trailing = {
-                        SectionAll("Coming soon") {
-                            onSeeAll("Coming soon", comingSoon, ListSubtitle.Arrival)
+                        val comingSoonLabel = stringResource(R.string.rail_coming_soon)
+                        SectionAll(comingSoonLabel) {
+                            onSeeAll(comingSoonLabel, comingSoon, ListSubtitle.Arrival)
                         }
                     }
                 )
@@ -176,12 +180,13 @@ internal fun HomeSection(
             item {
                 Spacer(Modifier.height(M3ESpacing.tightGap))
                 M3ESectionHeader(
-                    "Recently added",
+                    stringResource(R.string.rail_recently_added),
                     icon = Icons.Default.Update,
                     tint = M3EColor.positive(),
                     trailing = {
-                        SectionAll("Recently added") {
-                            onSeeAll("Recently added", recentlyAdded, ListSubtitle.None)
+                        val recentLabel = stringResource(R.string.rail_recently_added)
+                        SectionAll(recentLabel) {
+                            onSeeAll(recentLabel, recentlyAdded, ListSubtitle.None)
                         }
                     }
                 )
@@ -207,7 +212,7 @@ private fun SectionAll(label: String, onClick: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Default.ChevronRight,
-            contentDescription = "See all $label",
+            contentDescription = stringResource(R.string.see_all, label),
             tint = M3EColor.textMuted()
         )
     }

@@ -38,7 +38,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.vara.mediatracker.data.model.EpisodeEntity
@@ -198,7 +200,11 @@ internal fun ReminderPill(
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Icon(
                 imageVector = if (active) Icons.Outlined.Notifications else Icons.Outlined.NotificationsOff,
-                contentDescription = if (active) "Reminders on" else "Reminders paused or snoozed",
+                contentDescription = if (active) {
+                            stringResource(R.string.detail_reminders_on)
+                        } else {
+                            stringResource(R.string.detail_reminders_paused)
+                        },
                 tint = tint
             )
         }
@@ -424,15 +430,19 @@ internal fun CompactTitleRow(
                     Icon(
                         imageVector = if (waiting) Icons.Default.Schedule else Icons.Default.Check,
                         contentDescription = if (waiting) {
-                            "Next episode not aired yet"
+                            stringResource(R.string.detail_next_not_aired)
                         } else {
-                            "Mark S${episode.seasonNumber} E${episode.episodeNumber} watched"
+                            stringResource(
+                                R.string.detail_mark_watched_full,
+                                episode.seasonNumber,
+                                episode.episodeNumber
+                            )
                         },
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        text = "S${episode.seasonNumber} E${episode.episodeNumber}",
+                        text = stringResource(R.string.detail_episode_code, episode.seasonNumber, episode.episodeNumber),
                         style = M3EType.action()
                     )
                 }
@@ -575,7 +585,7 @@ internal fun DetailHeader(
             horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
         ) {
             PickerPill(
-                label = "Status",
+                label = stringResource(R.string.detail_status),
                 value = item.state,
                 tint = statusTint(item.state),
                 modifier = Modifier.weight(0.64f).fillMaxHeight(),
@@ -605,7 +615,7 @@ internal fun DetailHeader(
         UpcomingNotice(
             icon = Icons.Default.Schedule,
             text = listOfNotNull(
-                "S${upcoming.seasonNumber} E${upcoming.episodeNumber}",
+                stringResource(R.string.detail_episode_code, upcoming.seasonNumber, upcoming.episodeNumber),
                 landingLabel(upcoming.airDate ?: upcoming.airstamp, upcomingAt)
             ).joinToString(" · ")
         )
@@ -620,8 +630,10 @@ internal fun DetailHeader(
     } else if (isTv) {
         PrimaryAction(
             label = nextEpisode
-                ?.let { "Mark S${it.seasonNumber} · E${it.episodeNumber} watched" }
-                ?: "Everything watched",
+                ?.let {
+                    stringResource(R.string.detail_mark_watched_dot, it.seasonNumber, it.episodeNumber)
+                }
+                ?: stringResource(R.string.detail_everything_watched),
             icon = Icons.Default.Check,
             enabled = nextEpisode != null,
             onClick = { nextEpisode?.let { onEpisodeWatched(it) } }
@@ -629,7 +641,11 @@ internal fun DetailHeader(
     } else {
         val watched = item.state.equals("Completed", ignoreCase = true)
         PrimaryAction(
-            label = if (watched) "Watched" else "Mark watched",
+            label = if (watched) {
+                stringResource(R.string.detail_watched)
+            } else {
+                stringResource(R.string.detail_mark_watched)
+            },
             icon = if (watched) Icons.Default.Check else Icons.Default.Bookmark,
             enabled = true,
             onClick = { onToggleMovie() }
@@ -649,7 +665,7 @@ internal fun DetailHeader(
             modifier = Modifier.size(18.dp)
         )
         Spacer(Modifier.width(M3ESpacing.tightGap))
-        Text("Add to collection", style = M3EType.action())
+        Text(stringResource(R.string.collection_add_title), style = M3EType.action())
     }
     }
             }
@@ -680,7 +696,7 @@ internal fun DetailHeader(
                         FilterChip(
                             selected = pagerState.currentPage == index,
                             onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                            label = { Text(candidate.label, style = M3EType.action()) },
+                            label = { Text(stringResource(candidate.label), style = M3EType.action()) },
                             shape = M3EShape.chip(),
                             // Filled when selected, not tinted.
                             //
