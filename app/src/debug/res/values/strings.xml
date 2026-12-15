@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Distinguishes the debug install from the signed release on the launcher. -->
+    <string name="app_name">MediaTracker Debug</string>
+</resources>

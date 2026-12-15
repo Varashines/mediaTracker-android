@@ -34,8 +34,6 @@ android {
         applicationId = "com.vara.mediatracker"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -57,6 +55,12 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // A separate id keeps a debug install (and any connected test, which
+            // uninstalls on teardown) away from the real library and credentials.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -138,7 +142,7 @@ dependencies {
 
     // Glance widgets
     implementation(libs.androidx.glance.appwidget)
-    implementation(libs.androidx.glance.preview)
+    debugImplementation(libs.androidx.glance.preview)
 
     // Coil Images
     implementation(libs.coil.compose)
