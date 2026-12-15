@@ -44,9 +44,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import coil3.compose.AsyncImage
 import com.vara.mediatracker.data.api.TMDBClient
 import com.vara.mediatracker.data.model.MediaItemEntity
@@ -96,7 +99,7 @@ internal fun M3ERoughHub(
                 .padding(horizontal = M3ESpacing.page)
         ) {
             Spacer(Modifier.height(M3ESpacing.pageVertical))
-            M3EScreenHeader(eyebrow = "Curated", title = "Hub")
+            M3EScreenHeader(eyebrow = stringResource(R.string.hub_eyebrow), title = stringResource(R.string.hub_title))
             Spacer(Modifier.height(M3ESpacing.cardGap))
         }
 
@@ -152,17 +155,18 @@ private fun SmartTab(
     networkLogos: Map<String, String>,
     onOpenList: (String, List<MediaItemEntity>, ListSubtitle, ListLayout) -> Unit
 ) {
-    val groups = remember(library) {
+    val context = LocalContext.current
+    val groups = remember(library, context) {
         listOf(
             Facet(
-                "Continue watching",
+                context.getString(R.string.facet_continue_watching),
                 library.filter { it.state.equals("Active", true) || it.state.equals("Re-watching", true) }
             ),
-            Facet("Loved", library.filter { it.taste.equals("Love", true) }),
-            Facet("Wishlist", library.filter { it.state.equals("Wishlist", true) }),
-            Facet("Finished", library.filter { it.state.equals("Completed", true) }),
-            Facet("On hold", library.filter { it.state.equals("On Hold", true) }),
-            Facet("Liked", library.filter { it.taste.equals("Like", true) })
+            Facet(context.getString(R.string.facet_loved), library.filter { it.taste.equals("Love", true) }),
+            Facet(context.getString(R.string.facet_wishlist), library.filter { it.state.equals("Wishlist", true) }),
+            Facet(context.getString(R.string.facet_finished), library.filter { it.state.equals("Completed", true) }),
+            Facet(context.getString(R.string.facet_on_hold), library.filter { it.state.equals("On Hold", true) }),
+            Facet(context.getString(R.string.facet_liked), library.filter { it.taste.equals("Like", true) })
         ).filter { it.items.isNotEmpty() }
     }
     val brands = remember(library) {
@@ -182,15 +186,15 @@ private fun SmartTab(
         if (groups.isEmpty() && brands.isEmpty() && genres.isEmpty() && languages.isEmpty()) {
             item {
                 EmptyState(
-                    title = "Nothing here to explore yet.",
-                    body = "Add a few titles and this fills itself in."
+                    title = stringResource(R.string.hub_empty_title),
+                    body = stringResource(R.string.hub_empty_body)
                 )
             }
         }
         if (groups.isNotEmpty()) {
             item {
                 FacetCarousel(
-                    title = "Your shelf",
+                    title = stringResource(R.string.hub_shelf),
                     facets = groups,
                     icon = Icons.Default.AutoAwesome,
                     tint = M3EColor.accent(),
@@ -201,7 +205,7 @@ private fun SmartTab(
         if (brands.isNotEmpty()) {
             item {
                 FacetCarousel(
-                    title = "Networks",
+                    title = stringResource(R.string.hub_networks),
                     facets = brands,
                     icon = Icons.Default.LiveTv,
                     tint = M3EColor.positive(),
@@ -215,7 +219,7 @@ private fun SmartTab(
         if (genres.isNotEmpty()) {
             item {
                 FacetCarousel(
-                    title = "Genres",
+                    title = stringResource(R.string.hub_genres),
                     facets = genres,
                     icon = Icons.Default.Category,
                     tint = M3EColor.warning(),
@@ -226,7 +230,7 @@ private fun SmartTab(
         if (languages.isNotEmpty()) {
             item {
                 FacetCarousel(
-                    title = "Languages",
+                    title = stringResource(R.string.hub_languages),
                     facets = languages,
                     icon = Icons.Default.Language,
                     tint = M3EColor.accent(),

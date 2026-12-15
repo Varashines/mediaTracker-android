@@ -46,6 +46,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.vara.mediatracker.R
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalDensity
 import com.vara.mediatracker.data.TrackingLogic
@@ -202,12 +204,12 @@ fun M3ERoughScreen(
     // Shared by the compact capsule and the expanded rail, so the two navigation layouts
     // cannot disagree about where Back, Search or Remove goes.
     val navParentLabel = when {
-        overlay is Overlay.Search -> "Close"
+        overlay is Overlay.Search -> stringResource(R.string.nav_parent_close)
         overlay != null -> when (val below = stack.getOrNull(stack.size - 2)) {
             is Overlay.Detail -> below.item.title
             is Overlay.Titles -> below.title
-            Overlay.Hub -> "Hub"
-            Overlay.Finished -> "Finished"
+            Overlay.Hub -> stringResource(R.string.nav_parent_hub)
+            Overlay.Finished -> stringResource(R.string.nav_parent_finished)
             else -> sectionLabel(section)
         }
         else -> null
@@ -295,9 +297,13 @@ fun M3ERoughScreen(
                                 syncing = false
                                 AppToast.show(
                                     if (summary == null) {
-                                        "Sync failed — check Keys in Settings"
+                                        context.getString(R.string.home_sync_failed)
                                     } else {
-                                        "Synced — ↑ ${summary.outgoing} sent, ↓ ${summary.incoming} received"
+                                        context.getString(
+                                            R.string.home_synced,
+                                            summary.outgoing,
+                                            summary.incoming
+                                        )
                                     }
                                 )
                             }
@@ -408,11 +414,10 @@ fun M3ERoughScreen(
         deleteTarget?.let { target ->
             AlertDialog(
                 onDismissRequest = { deleteTarget = null },
-                title = { Text("Remove \u201C${target.title}\u201D?") },
+                title = { Text(stringResource(R.string.home_remove_title, target.title)) },
                 text = {
                     Text(
-                        "It will leave your library here and on every device it syncs with. " +
-                            "You can add it back from search."
+                        stringResource(R.string.home_remove_body)
                     )
                 },
                 confirmButton = {
@@ -424,8 +429,8 @@ fun M3ERoughScreen(
                             container.database.mediaDao().softDelete(target.id, removedAt)
                             container.syncManager().pushMediaDeletes(listOf(target))
                             val result = snackbar.showSnackbar(
-                                message = "Removed \u201C${target.title}\u201D",
-                                actionLabel = "Undo",
+                                message = context.getString(R.string.home_removed, target.title),
+                                actionLabel = context.getString(R.string.action_undo),
                                 duration = SnackbarDuration.Short
                             )
                             if (result == SnackbarResult.ActionPerformed) {
@@ -442,7 +447,7 @@ fun M3ERoughScreen(
                                         )
                                     )
                                 )
-                                AppToast.show("Restored \u201C${target.title}\u201D")
+                                AppToast.show(context.getString(R.string.home_restored, target.title))
                             }
                         }
                         // Leave after the dialog has gone. Dismissing in the same frame as the
@@ -451,10 +456,10 @@ fun M3ERoughScreen(
                             delay(250)
                             stack = emptyList()
                         }
-                    }) { Text("Remove") }
+                    }) { Text(stringResource(R.string.action_remove)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { deleteTarget = null }) { Text("Keep") }
+                    TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.action_keep)) }
                 }
             )
         }

@@ -41,7 +41,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import coil3.compose.AsyncImage
 import com.vara.mediatracker.data.model.MediaIds
 import com.vara.mediatracker.data.model.MediaItemEntity
@@ -52,6 +55,7 @@ import com.vara.mediatracker.ui.common.LibraryCore
 import com.vara.mediatracker.ui.theme.LocalSemanticColors
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -78,6 +82,7 @@ internal fun M3ERoughHistory(
     }
 
     val byId = remember(core) { core.items.associateBy { it.id } }
+    val seasonCompleteLabel = stringResource(R.string.history_season_complete)
     val entries by produceState(emptyList<HistoryEntry>(), core.items) {
         value = withContext(Dispatchers.Default) {
             val dao = container.database.watchHistoryDao()
@@ -117,7 +122,7 @@ internal fun M3ERoughHistory(
                         at = done,
                         title = item.title,
                         isShow = cycle.kind != "movie",
-                        detail = "season complete",
+                        detail = seasonCompleteLabel,
                         season = null,
                         episode = null,
                         state = item.state,
@@ -137,16 +142,20 @@ internal fun M3ERoughHistory(
     var expanded by remember { mutableStateOf(setOf<String>()) }
 
     ScreenScaffold(
-        title = "Watch history",
-        eyebrow = if (entries.isEmpty()) "Nothing watched yet" else "${entries.size} entries",
+        title = stringResource(R.string.history_title),
+        eyebrow = if (entries.isEmpty()) {
+            stringResource(R.string.history_nothing_yet)
+        } else {
+            pluralStringResource(R.plurals.history_entries, entries.size, entries.size)
+        },
         compact = true,
         verticalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
     ) {
         if (entries.isEmpty()) {
             item {
                 EmptyState(
-                    title = "Your history starts with one episode.",
-                    body = "Watch something and the timeline begins."
+                    title = stringResource(R.string.history_empty_title),
+                    body = stringResource(R.string.history_empty_body)
                 )
             }
         }
@@ -263,7 +272,11 @@ private fun HistoryRow(
         if (count != null) {
             Icon(
                 imageVector = Icons.Default.ExpandMore,
-                contentDescription = if (expanded) "Collapse" else "Expand",
+                contentDescription = if (expanded) {
+                    stringResource(R.string.action_collapse)
+                } else {
+                    stringResource(R.string.action_expand)
+                },
                 tint = M3EColor.textMuted(),
                 modifier = Modifier.size(18.dp)
             )
@@ -272,23 +285,31 @@ private fun HistoryRow(
 }
 
 /** "S1E1–E7 · 7 episodes" when the run is contiguous, "7 episodes" when it is not. */
+@Composable
 private fun rangeLabel(group: List<HistoryEntry>): String {
     val eps = group.mapNotNull { it.episode }
     val seasons = group.mapNotNull { it.season }.distinct()
-    val countLabel = if (group.size == 1) "1 episode" else "${group.size} episodes"
+    val countLabel = pluralStringResource(R.plurals.history_episodes, group.size, group.size)
     if (seasons.size != 1 || eps.size != group.size) return countLabel
     val sorted = eps.sorted()
     val contiguous = sorted.zipWithNext().all { (a, b) -> b == a + 1 }
     return if (contiguous && sorted.size > 1) {
-        "S${seasons.first()}E${sorted.first()}–E${sorted.last()} · ${group.size} episodes"
+        stringResource(
+            R.string.history_episode_range,
+            seasons.first(),
+            sorted.first(),
+            sorted.last(),
+            group.size
+        )
     } else {
         countLabel
     }
 }
 
+@Composable
 private fun supporting(entry: HistoryEntry): String = buildString {
-    append(entry.detail ?: "watched")
-    if (entry.rewatch) append(" · rewatch")
+    append(entry.detail ?: stringResource(R.string.history_watched))
+    if (entry.rewatch) append(stringResource(R.string.history_rewatch_suffix))
 }
 
 @Composable
@@ -302,5 +323,8 @@ private fun stateColor(state: String): Color = when {
 
 /** "2026-10-20" → "Tue 20 Oct". */
 private fun dayLabel(day: String): String = runCatching {
-    LocalDate.parse(day).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.US))
+    LocalDate.parse(day).format(
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+            .withLocale(Locale.getDefault())
+    )
 }.getOrDefault(day)

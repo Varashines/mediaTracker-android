@@ -50,8 +50,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.R
 import coil3.compose.AsyncImage
 import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.api.TMDBClient
@@ -239,7 +241,7 @@ internal fun M3ERoughSearch(
             IconButton(onClick = onBack) {
                 Icon(
                     Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Close search",
+                    contentDescription = stringResource(R.string.search_close),
                     tint = M3EColor.text()
                 )
             }
@@ -253,7 +255,7 @@ internal fun M3ERoughSearch(
                     // fill alone was invisible against a dark background.
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, M3EShape.chip()),
                 placeholder = {
-                    Text("Search titles, or add something new", style = M3EType.rowSupporting())
+                    Text(stringResource(R.string.search_placeholder), style = M3EType.rowSupporting())
                 },
                 leadingIcon = {
                     // The accent, because the field is the one thing on this screen worth looking
@@ -265,7 +267,7 @@ internal fun M3ERoughSearch(
                         IconButton(onClick = { query = "" }) {
                             Icon(
                                 Icons.Default.Close,
-                                contentDescription = "Clear",
+                                contentDescription = stringResource(R.string.search_clear),
                                 tint = M3EColor.textMuted()
                             )
                         }
@@ -293,14 +295,14 @@ internal fun M3ERoughSearch(
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column {
                         Text(
-                            text = "Titles you own, and anything on TMDB you do not.",
+                            text = stringResource(R.string.search_owned_hint),
                             style = M3EType.rowSupporting(),
                             color = M3EColor.textMuted()
                         )
                         if (trending.isNotEmpty()) {
                             Spacer(Modifier.height(M3ESpacing.cardGap))
                             M3ESectionHeader(
-                                "Trending this week",
+                                stringResource(R.string.search_trending),
                                 icon = Icons.Default.TrendingUp,
                                 tint = M3EColor.warning()
                             )
@@ -310,7 +312,7 @@ internal fun M3ERoughSearch(
                 items(trending, key = { "${it.media_type}_${it.id}" }) { result ->
                     val mediaId = (if (result.media_type == "movie") "movie_" else "tv_") + result.id
                     SearchTile(
-                        title = result.title ?: result.name ?: "Untitled",
+                        title = result.title ?: result.name ?: stringResource(R.string.search_untitled),
                         posterUrl = TMDBClient.buildPosterUrl(result.poster_path),
                         owned = false,
                         busy = adding == mediaId,
@@ -328,29 +330,29 @@ internal fun M3ERoughSearch(
                 // never have asked — see SearchOutcome.
                 when (val state = outcome) {
                     is SearchOutcome.TooShort -> EmptyState(
-                        title = "Keep typing…",
-                        body = "Search starts at two characters."
+                        title = stringResource(R.string.search_keep_typing),
+                        body = stringResource(R.string.search_keep_typing_body)
                     )
 
                     is SearchOutcome.NeedsKey -> EmptyState(
-                        title = "Search needs a key.",
-                        body = "Add your TMDB key in Settings and results will come through.",
+                        title = stringResource(R.string.search_needs_key),
+                        body = stringResource(R.string.search_needs_key_body),
                         action = {
-                            Button(onClick = onOpenSettings) { Text("Open Settings") }
+                            Button(onClick = onOpenSettings) { Text(stringResource(R.string.search_open_settings)) }
                         }
                     )
 
                     is SearchOutcome.Failed -> EmptyState(
-                        title = "Couldn't reach TMDB.",
-                        body = "Check your connection and try again.",
+                        title = stringResource(R.string.search_unreachable),
+                        body = stringResource(R.string.search_unreachable_body),
                         action = {
-                            Button(onClick = { retryToken++ }) { Text("Try again") }
+                            Button(onClick = { retryToken++ }) { Text(stringResource(R.string.search_try_again)) }
                         }
                     )
 
                     is SearchOutcome.NoMatches -> EmptyState(
-                        title = "Nothing for “${state.query}”.",
-                        body = "Try a different spelling — or the original title."
+                        title = stringResource(R.string.search_no_matches, state.query),
+                        body = stringResource(R.string.search_no_matches_body)
                     )
 
                     is SearchOutcome.Searching -> M3ETonalCard(
@@ -367,12 +369,12 @@ internal fun M3ERoughSearch(
                             )
                             Spacer(Modifier.height(M3ESpacing.tightGap))
                             Text(
-                                text = "Searching…",
+                                text = stringResource(R.string.search_searching),
                                 style = M3EType.rowTitle(),
                                 color = M3EColor.text()
                             )
                             Text(
-                                text = "Looking for “$query”.",
+                                text = stringResource(R.string.search_looking_for, query),
                                 style = M3EType.rowSupporting(),
                                 color = M3EColor.textMuted()
                             )
@@ -381,8 +383,8 @@ internal fun M3ERoughSearch(
 
                     // Idle, or results that the library/local filters already covered.
                     else -> EmptyState(
-                        title = "Nothing for “$query”.",
-                        body = "Try a different spelling — or the original title."
+                        title = stringResource(R.string.search_no_matches, query),
+                        body = stringResource(R.string.search_no_matches_body)
                     )
                 }
             }
@@ -397,7 +399,7 @@ internal fun M3ERoughSearch(
             ) {
                 if (local.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        M3ESectionHeader("In your library", icon = Icons.Default.Bookmark, tint = M3EColor.accent())
+                        M3ESectionHeader(stringResource(R.string.search_in_library), icon = Icons.Default.Bookmark, tint = M3EColor.accent())
                     }
                     // Namespaced: a lazy grid's key space is shared by every `items` block in it,
                     // and the TMDB block below keys on "<media_type>_<id>" — which for a TV result
@@ -414,12 +416,12 @@ internal fun M3ERoughSearch(
                 }
                 if (remote.isNotEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        M3ESectionHeader("On TMDB", icon = Icons.Default.Public, tint = M3EColor.positive())
+                        M3ESectionHeader(stringResource(R.string.search_on_tmdb), icon = Icons.Default.Public, tint = M3EColor.positive())
                     }
                     items(remote, key = { "remote_${it.media_type}_${it.id}" }) { result ->
                         val mediaId = (if (result.media_type == "movie") "movie_" else "tv_") + result.id
                         SearchTile(
-                            title = result.title ?: result.name ?: "Untitled",
+                            title = result.title ?: result.name ?: stringResource(R.string.search_untitled),
                             posterUrl = TMDBClient.buildPosterUrl(result.poster_path),
                             owned = false,
                             busy = adding == mediaId,
@@ -464,7 +466,13 @@ private fun SearchTile(
                     .padding(M3ESpacing.tightGap)
             ) {
                 Text(
-                    text = if (owned) "In library" else if (busy) "Adding…" else "Add",
+                    text = if (owned) {
+                        stringResource(R.string.search_badge_in_library)
+                    } else if (busy) {
+                        stringResource(R.string.search_badge_adding)
+                    } else {
+                        stringResource(R.string.search_badge_add)
+                    },
                     style = M3EType.action(),
                     color = if (owned) MaterialTheme.colorScheme.onPrimary else M3EColor.text(),
                     modifier = Modifier.padding(horizontal = M3ESpacing.tightGap, vertical = 2.dp)

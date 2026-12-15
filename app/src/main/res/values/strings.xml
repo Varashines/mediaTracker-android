@@ -6,4 +6,81 @@
     <string name="shortcut_search">Search</string>
     <string name="shortcut_up_next">Up next</string>
     <string name="app_widget_up_next">Up next</string>
+    <!-- Shared actions. -->
+    <string name="action_undo">Undo</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_keep">Keep</string>
+
+    <!-- App shell / navigation. -->
+    <string name="nav_parent_close">Close</string>
+    <string name="nav_parent_hub">Hub</string>
+    <string name="nav_parent_finished">Finished</string>
+
+    <!-- Home. -->
+    <string name="home_sync_failed">Sync failed — check Keys in Settings</string>
+    <string name="home_synced">Synced — ↑ %1$d sent, ↓ %2$d received</string>
+    <string name="home_remove_title">Remove “%1$s”?</string>
+    <string name="home_remove_body">It will leave your library here and on every device it syncs with. You can add it back from search.</string>
+    <string name="home_removed">Removed “%1$s”</string>
+    <string name="home_restored">Restored “%1$s”</string>
+    <!-- Hub. -->
+    <string name="hub_eyebrow">Curated</string>
+    <string name="hub_title">Hub</string>
+    <string name="hub_empty_title">Nothing here to explore yet.</string>
+    <string name="hub_empty_body">Add a few titles and this fills itself in.</string>
+    <string name="hub_shelf">Your shelf</string>
+    <string name="hub_networks">Networks</string>
+    <string name="hub_genres">Genres</string>
+    <string name="hub_languages">Languages</string>
+    <string name="facet_continue_watching">Continue watching</string>
+    <string name="facet_loved">Loved</string>
+    <string name="facet_wishlist">Wishlist</string>
+    <string name="facet_finished">Finished</string>
+    <string name="facet_on_hold">On hold</string>
+    <string name="facet_liked">Liked</string>
+    <!-- Search. -->
+    <string name="search_close">Close search</string>
+    <string name="search_clear">Clear</string>
+    <string name="search_placeholder">Search titles, or add something new</string>
+    <string name="search_owned_hint">Titles you own, and anything on TMDB you do not.</string>
+    <string name="search_trending">Trending this week</string>
+    <string name="search_untitled">Untitled</string>
+    <string name="search_keep_typing">Keep typing…</string>
+    <string name="search_keep_typing_body">Search starts at two characters.</string>
+    <string name="search_needs_key">Search needs a key.</string>
+    <string name="search_needs_key_body">Add your TMDB key in Settings and results will come through.</string>
+    <string name="search_open_settings">Open Settings</string>
+    <string name="search_unreachable">Couldn\'t reach TMDB.</string>
+    <string name="search_unreachable_body">Check your connection and try again.</string>
+    <string name="search_try_again">Try again</string>
+    <string name="search_no_matches">Nothing for “%1$s”.</string>
+    <string name="search_no_matches_body">Try a different spelling — or the original title.</string>
+    <string name="search_searching">Searching…</string>
+    <string name="search_looking_for">Looking for “%1$s”.</string>
+    <string name="search_in_library">In your library</string>
+    <string name="search_on_tmdb">On TMDB</string>
+    <string name="search_badge_in_library">In library</string>
+    <string name="search_badge_adding">Adding…</string>
+    <string name="search_badge_add">Add</string>
+    <!-- Shared actions (additional). -->
+    <string name="action_collapse">Collapse</string>
+    <string name="action_expand">Expand</string>
+
+    <!-- Watch history. -->
+    <string name="history_title">Watch history</string>
+    <string name="history_nothing_yet">Nothing watched yet</string>
+    <string name="history_empty_title">Your history starts with one episode.</string>
+    <string name="history_empty_body">Watch something and the timeline begins.</string>
+    <string name="history_season_complete">season complete</string>
+    <string name="history_episode_range">S%1$dE%2$d–E%3$d · %4$d episodes</string>
+    <string name="history_watched">watched</string>
+    <string name="history_rewatch_suffix"> · rewatch</string>
+    <plurals name="history_entries">
+        <item quantity="one">%1$d entry</item>
+        <item quantity="other">%1$d entries</item>
+    </plurals>
+    <plurals name="history_episodes">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
 </resources>
