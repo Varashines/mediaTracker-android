@@ -19,10 +19,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.googlefonts.Font
-import androidx.compose.ui.text.googlefonts.GoogleFont
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vara.mediatracker.R
@@ -96,25 +95,17 @@ val LocalMotion = staticCompositionLocalOf { AppMotion }
 // Typography
 // ---------------------------------------------------------------------------
 
-val provider = GoogleFont.Provider(
-    providerAuthority = "com.google.android.gms.fonts",
-    providerPackage = "com.google.android.gms",
-    certificates = R.array.com_google_android_gms_fonts_certs
-)
-
-val PlusJakartaFont = GoogleFont("Plus Jakarta Sans")
-
 /**
- * Downloadable fonts are unavailable until the provider has been warmed up, which
- * makes a cold first frame fall back. Declaring the family with a matching system
- * fallback keeps the first paint correct instead of snapping once the font arrives.
+ * Tabular-weight family, shipped in the APK. It used to be fetched through the
+ * Google Fonts provider, which meant the first frame fell back to the system face
+ * and the app made a network request just to look like itself.
  */
 val AppFontFamily = FontFamily(
-    Font(googleFont = PlusJakartaFont, fontProvider = provider, weight = FontWeight.Normal),
-    Font(googleFont = PlusJakartaFont, fontProvider = provider, weight = FontWeight.Medium),
-    Font(googleFont = PlusJakartaFont, fontProvider = provider, weight = FontWeight.SemiBold),
-    Font(googleFont = PlusJakartaFont, fontProvider = provider, weight = FontWeight.Bold),
-    Font(googleFont = PlusJakartaFont, fontProvider = provider, weight = FontWeight.ExtraBold)
+    Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
+    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold),
+    Font(R.font.plus_jakarta_sans_extrabold, FontWeight.ExtraBold),
 )
 
 val AppTypography = Typography(
