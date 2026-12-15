@@ -503,6 +503,7 @@ internal fun DetailHeader(
     upcomingAt: Date?,
     showUnreleased: Boolean,
     nextEpisode: EpisodeEntity?,
+    nextEpisodeBlocked: Boolean = false,
     sections: List<DetailSection>,
     pagerState: PagerState,
     collapse: Float,
@@ -633,7 +634,11 @@ internal fun DetailHeader(
                 ?.let {
                     stringResource(R.string.detail_mark_watched_dot, it.seasonNumber, it.episodeNumber)
                 }
-                ?: stringResource(R.string.detail_everything_watched),
+                ?: if (nextEpisodeBlocked) {
+                    stringResource(R.string.detail_episodes_syncing)
+                } else {
+                    stringResource(R.string.detail_everything_watched)
+                },
             icon = Icons.Default.Check,
             enabled = nextEpisode != null,
             onClick = { nextEpisode?.let { onEpisodeWatched(it) } }

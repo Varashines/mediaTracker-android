@@ -50,6 +50,20 @@ object MediaIds {
     fun isCanonicalEpisodeId(uniqueId: String): Boolean = CANONICAL_EPISODE.matches(uniqueId)
 
     /**
+     * Canonicalises the wire spellings of a media type: `TV`, `TV Show`, `TVShow` and
+     * `Series` all mean TV, and a `tv_` id is TV regardless of what the row says.
+     *
+     * macOS does the same in `MediaItemData.canonicalMediaType`; the two clients
+     * historically disagreed on the spelling, so neither can compare raw strings.
+     */
+    fun canonicalMediaType(raw: String?, id: String): String {
+        val normalized = raw?.trim()?.lowercase().orEmpty()
+        val isTv = normalized == "tv" || normalized == "tv show" || normalized == "tvshow" ||
+            normalized == "series" || id.trim().lowercase().startsWith("tv_")
+        return if (isTv) "TV" else "Movie"
+    }
+
+    /**
      * Canonical `tv_{show}_s{season}_e{episode}` for either spelling; `null` stays `null`
      * (movies carry no episode id).
      *

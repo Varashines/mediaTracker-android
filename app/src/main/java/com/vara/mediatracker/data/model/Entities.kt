@@ -23,8 +23,8 @@ data class MediaItemEntity(
     val posterUrl: String? = null,
     val backdropUrl: String? = null,
     val releaseDate: String? = null,
-    val type: String = "Movie",              // "Movie" or "TV"
-    val state: String = "Wishlist",          // "Wishlist", "Watching", "Completed", "Paused", "Dropped"
+    val type: String = "Movie",              // canonical: "Movie" or "TV"
+    val state: String = "Wishlist",          // Wishlist | Active | On Hold | Dropped | Re-watching | Completed
     val taste: String = "None",              // "Love", "Like", "Dislike", "None" (singular, as stored)
     val customPosterUrl: String? = null,
     /**

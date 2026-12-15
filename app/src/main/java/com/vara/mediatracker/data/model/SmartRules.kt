@@ -149,8 +149,13 @@ object SmartRules {
     }
 
     private fun satisfies(item: MediaItemEntity, badgeLabel: String?, rule: SmartRule): Boolean = when (rule) {
-        // macOS does a substring test against the comma-joined genre string.
-        is SmartRule.Genre -> item.genres?.let { genres -> rule.values.any { genres.contains(it) } } ?: false
+        // Exact element match, like macOS's `cachedGenres.contains(g)`; a substring test
+        // made "Action" match "Live Action".
+        is SmartRule.Genre -> item.genres
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.let { genres -> rule.values.any { wanted -> genres.any { it.equals(wanted, true) } } }
+            ?: false
         is SmartRule.ReleaseYear -> {
             val year = releaseYear(item) ?: return false
             when (rule.comparison) {

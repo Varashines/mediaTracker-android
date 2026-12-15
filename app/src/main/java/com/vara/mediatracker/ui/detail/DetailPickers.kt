@@ -240,6 +240,22 @@ internal val TrackingStatuses = listOf(
 )
 
 /**
+ * Which states the picker offers at a given progress, mirroring macOS's
+ * `MediaItem.availableStates(for:progress:)`.
+ *
+ * A finished title can only be Completed or Re-watching; a started one cannot go back
+ * to Wishlist; a fresh one can be anything.
+ */
+internal fun availableStatuses(progress: Double?): List<String> {
+    val value = progress ?: 0.0
+    return when {
+        value >= 1.0 -> listOf("Completed", "Re-watching")
+        value > 0.0 -> listOf("Active", "On Hold", "Dropped", "Re-watching", "Completed")
+        else -> TrackingStatuses
+    }
+}
+
+/**
  * A row of chips wrapping to as many lines as it needs.
  *
  * Each option carries its own tint, so a selected chip says what it means — a finished title reads

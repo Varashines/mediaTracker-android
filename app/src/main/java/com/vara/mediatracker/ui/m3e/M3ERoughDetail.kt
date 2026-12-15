@@ -230,6 +230,18 @@ fun M3ERoughDetail(
     }
     val nextEpisode = remember(ordered) { ordered.firstOrNull { !it.isWatched && it.seasonNumber > 0 } }
 
+    // Declared season lengths, so "next episode" stops at a season that is only partly
+    // synced instead of jumping ahead to a later one (macOS's nextUnwatchedEpisode).
+    var declaredSeasons by remember(item.id) {
+        mutableStateOf(emptyList<com.vara.mediatracker.data.model.TVSeasonEntity>())
+    }
+    LaunchedEffect(item.id, isTv, showKey) {
+        declaredSeasons = if (isTv) db.seasonDao().getSeasonsForShow(showKey) else emptyList()
+    }
+    val nextTrackableEpisode = remember(ordered, declaredSeasons) {
+        TrackingLogic.nextUnwatchedEpisode(ordered, declaredSeasons)
+    }
+
     fun setStatus(next: String) {
         val now = TrackingLogic.isoNow()
         val wasCompleted = live.state.equals("Completed", ignoreCase = true)
@@ -487,9 +499,11 @@ fun M3ERoughDetail(
     val heroPlayed = remember { mutableStateOf(false) }
 
     val now = Date()
-    val upcoming = nextEpisode?.takeIf {
-        HomeEligibility.episodeInstant(live, it)?.after(now) == true
-    }
+    val nextEpisodeBlocked = nextTrackableEpisode == null &&
+        ordered.any { !it.isWatched && it.seasonNumber > 0 }
+    val upcoming = nextEpisode
+        ?.takeIf { !nextEpisodeBlocked }
+        ?.takeIf { HomeEligibility.episodeInstant(live, it)?.after(now) == true }
     val upcomingAt = upcoming?.let { HomeEligibility.episodeInstant(live, it) }
     val unreleased = isoDay(live.releaseDate)?.takeIf {
         it.isAfter(LocalDate.now()) && !live.state.equals("Completed", ignoreCase = true)
@@ -569,7 +583,8 @@ fun M3ERoughDetail(
             upcoming = upcoming,
             upcomingAt = upcomingAt,
             showUnreleased = unreleased != null,
-            nextEpisode = nextEpisode,
+            nextEpisode = nextTrackableEpisode,
+            nextEpisodeBlocked = nextEpisodeBlocked,
             sections = sections,
             pagerState = pagerState,
             collapse = collapse,
@@ -670,9 +685,19 @@ fun M3ERoughDetail(
     }
 
     if (statusPickerOpen) {
+        val progress = remember(ordered, isTv, live.state) {
+            if (isTv) {
+                if (ordered.isEmpty()) 0.0
+                else ordered.count { it.isWatched }.toDouble() / ordered.size.toDouble()
+            } else if (live.state.equals("Completed", true)) {
+                1.0
+            } else {
+                0.0
+            }
+        }
         ChoicePicker(
             title = stringResource(R.string.detail_status),
-            options = TrackingStatuses,
+            options = availableStatuses(progress),
             selected = live.state,
             tintFor = { statusTint(it) },
             onSelect = { if (!it.equals(live.state, true)) setStatus(it) },

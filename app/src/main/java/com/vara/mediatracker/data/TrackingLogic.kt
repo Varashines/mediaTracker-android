@@ -94,6 +94,32 @@ object TrackingLogic {
     }
 
     /**
+     * The next episode to mark watched, in season/episode order.
+     *
+     * A season that declares more episodes than are loaded is *unknown*, not finished,
+     * so this stops there instead of jumping to a later season. That mirrors macOS's
+     * `TVShowDetails.nextUnwatchedEpisode()`; without it a partially synced show marked
+     * watched from the wrong season.
+     */
+    fun nextUnwatchedEpisode(
+        episodes: List<EpisodeEntity>,
+        seasons: List<TVSeasonEntity>
+    ): EpisodeEntity? {
+        for (season in seasons.filter { it.seasonNumber > 0 }.sortedBy { it.seasonNumber }) {
+            val rows = episodes
+                .filter { it.seasonNumber == season.seasonNumber }
+                .sortedBy { it.episodeNumber }
+            if (rows.isEmpty()) {
+                if (season.episodeCount > 0) return null
+                continue
+            }
+            rows.firstOrNull { !it.isWatched }?.let { return it }
+            if (rows.size < season.episodeCount) return null
+        }
+        return null
+    }
+
+    /**
      * Mark a single episode watched or unwatched with intelligent show state progression.
      */
     suspend fun markEpisodeWatched(

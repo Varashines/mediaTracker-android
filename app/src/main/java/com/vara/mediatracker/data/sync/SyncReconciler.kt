@@ -348,7 +348,9 @@ object SyncReconciler {
         posterUrl = existing?.posterUrl,
         backdropUrl = existing?.backdropUrl,
         releaseDate = existing?.releaseDate,
-        type = remote.type,
+        // Canonicalised: the Mac writes "TV Show", this client "TV", and old rows may say
+        // "Series". Every reader should see one spelling regardless of who wrote the row.
+        type = MediaIds.canonicalMediaType(remote.type, remote.media_id),
         state = remote.state,
         // Canonical, so a legacy spelling pulled from the cloud heals locally.
         taste = Taste.normalize(remote.taste),
