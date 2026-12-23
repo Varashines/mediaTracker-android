@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -292,13 +293,11 @@ private fun FacetCarousel(
             // The width that is actually available, not the window's: an expanded
             // navigation rail has already taken its gutter from the content.
             //
-            // Geometry follows the Cards app's card rows: one large card with the next one
-            // peeking, Material's default small-item sizing, and a snap that lands on a whole
-            // card. The old rail forced 34%-wide items and widened the neighbours, which made
-            // every drag feel like it jumped several cards at once. Portrait posters want a
-            // little less than Cards' 80% width so the height stays sensible; 60% still gives
-            // one unmistakable lead card on a phone and two on a wide window.
-            val itemWidth = (maxWidth * 0.60f).coerceIn(180.dp, 260.dp)
+            // Geometry follows the Cards app's card rows: default small-item sizing and a
+            // snap that lands on a whole card. Portrait posters are much taller than a bank
+            // card, so the lead card takes 42% of the width — a normal poster card size —
+            // rather than the oversized 60% first pass.
+            val itemWidth = (maxWidth * 0.42f).coerceIn(132.dp, 176.dp)
             val itemHeight = itemWidth * 1.5f
             val state = rememberCarouselState { facets.size }
             HorizontalMultiBrowseCarousel(
@@ -397,19 +396,21 @@ private fun PosterFacetCard(
                 //
                 // On a white plate, because most marks are transparent PNGs of white or black type
                 // and a poster is neither. Without it an Apple TV+ logo on a dark poster is a
-                // smudge, and a Netflix one on a bright poster is nothing at all.
+                // smudge, and a Netflix one on a bright poster is nothing at all. The mark is
+                // tinted to a fixed dark ink and given a definite box: white/transparent marks
+                // were invisible on the white plate, and an unconstrained width could measure to
+                // nothing before the image settled.
                 Box(
                     modifier = Modifier
-                        .background(M3EColor.onArtwork.copy(alpha = 0.92f), M3EShape.chip())
+                        .background(M3EColor.onArtwork.copy(alpha = 0.94f), M3EShape.chip())
                         .padding(horizontal = 6.dp, vertical = 3.dp)
                 ) {
                     AsyncImage(
                         model = logoUrl,
                         contentDescription = facet.name,
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier
-                            .height(20.dp)
-                            .widthIn(max = 88.dp)
+                        colorFilter = ColorFilter.tint(M3EColor.logoInk),
+                        modifier = Modifier.size(width = 76.dp, height = 20.dp)
                     )
                 }
             } else {

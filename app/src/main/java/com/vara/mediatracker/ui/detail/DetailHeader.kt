@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import com.vara.mediatracker.R
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import com.vara.mediatracker.data.api.TMDBClient
 import com.vara.mediatracker.data.model.EpisodeEntity
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.ReminderOverrideEntity
@@ -385,9 +384,7 @@ internal fun UpNextEpisodeCard(
     upcomingAt: Date?,
     onMarkWatched: () -> Unit
 ) {
-    val stillUrl = remember(episode.stillPath, item.id) {
-        TMDBClient.buildStillUrl(episode.stillPath) ?: item.backdropUrl ?: item.posterUrl
-    }
+    val artworkUrl = remember(item.id) { item.backdropUrl ?: item.posterUrl }
     val supporting = if (upcoming) {
         landingLabel(episode.airDate ?: episode.airstamp, upcomingAt)
     } else {
@@ -410,9 +407,9 @@ internal fun UpNextEpisodeCard(
                     .clip(M3EShape.chip())
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             ) {
-                if (stillUrl != null) {
+                if (artworkUrl != null) {
                     AsyncImage(
-                        model = stillUrl,
+                        model = artworkUrl,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()

@@ -311,6 +311,9 @@ object M3EColor {
 
     /** The shadow that makes [onArtwork] legible on a poster of any brightness. */
     val artworkScrim: Color get() = Color.Black
+
+    /** Fixed dark ink for a brand mark on a white plate, independent of light/dark theme. */
+    val logoInk: Color get() = Color(0xFF15171C)
 }
 
 /** WCAG relative-luminance contrast ratio for two opaque colours. */
