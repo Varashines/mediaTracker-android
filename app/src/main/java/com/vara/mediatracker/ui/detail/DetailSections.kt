@@ -111,7 +111,7 @@ internal fun LazyListScope.detailSeasons(
                         modifier = Modifier.semantics { heading() }
                     )
                     if (canPickSeason) {
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(M3ESpacing.micro))
                         Icon(
                             imageVector = Icons.Default.ExpandMore,
                             contentDescription = stringResource(R.string.detail_change_season),
@@ -490,6 +490,7 @@ internal fun DetailRow(label: String, value: String, divider: Boolean = true, li
                 style = M3EType.rowSupporting(),
                 color = M3EColor.textMuted(),
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
             Text(

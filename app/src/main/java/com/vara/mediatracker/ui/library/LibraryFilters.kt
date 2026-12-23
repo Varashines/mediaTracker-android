@@ -1,13 +1,16 @@
 package com.vara.mediatracker.ui.library
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.Taste
 import java.util.Locale
 
 /**
- * The Library's filters: status (quick pills), badges, genres and languages, plus a sort
- * and a group-by. Deliberately small — the network/studio facets live on the Hub.
+ * The Library's filters: status, badges, genres, languages, networks, release years and
+ * providers, plus a sort and a group-by. Mirrors the Mac's library facets
+ * (`MediaFilterPredicates`), so the same title is found by the same choices on both.
  */
 /**
  * `@Immutable`: a snapshot of the filter state, all `val`, and the sets are rebuilt on every change
@@ -21,12 +24,50 @@ data class LibraryFilters(
     val badges: Set<String> = emptySet(),
     val genres: Set<String> = emptySet(),
     val languages: Set<String> = emptySet(),
+    val networks: Set<String> = emptySet(),
+    val years: Set<Int> = emptySet(),
+    val providers: Set<String> = emptySet(),
     val sort: String = SORT_RECENT,
     val groupBy: String = GROUP_NONE
 ) {
     /** Number of active facet selections, for the Filters button badge. */
     val activeCount: Int
-        get() = badges.size + genres.size + languages.size
+        get() = badges.size + genres.size + languages.size +
+            networks.size + years.size + providers.size
+
+    /** The selected values for one multi-select facet. */
+    fun selection(facet: LibraryFacet): Set<String> = when (facet) {
+        LibraryFacet.GENRE -> genres
+        LibraryFacet.LANGUAGE -> languages
+        LibraryFacet.NETWORK -> networks
+        LibraryFacet.YEAR -> years.map { it.toString() }.toSet()
+        LibraryFacet.PROVIDER -> providers
+    }
+
+    /** Adds or removes one facet value. */
+    fun toggle(facet: LibraryFacet, value: String): LibraryFilters {
+        fun Set<String>.toggled() = if (value in this) this - value else this + value
+        return when (facet) {
+            LibraryFacet.GENRE -> copy(genres = genres.toggled())
+            LibraryFacet.LANGUAGE -> copy(languages = languages.toggled())
+            LibraryFacet.NETWORK -> copy(networks = networks.toggled())
+            LibraryFacet.PROVIDER -> copy(providers = providers.toggled())
+            LibraryFacet.YEAR -> {
+                val year = value.toIntOrNull() ?: return this
+                copy(years = if (year in years) years - year else years + year)
+            }
+        }
+    }
+
+    /** Drops every facet selection but keeps type, state, sort and grouping. */
+    fun clearedFacets(): LibraryFilters = copy(
+        badges = emptySet(),
+        genres = emptySet(),
+        languages = emptySet(),
+        networks = emptySet(),
+        years = emptySet(),
+        providers = emptySet()
+    )
 
     companion object {
         const val TYPE_ALL = "All"
@@ -40,16 +81,67 @@ data class LibraryFilters(
         const val GROUP_NONE = "None"
         const val GROUP_GENRE = "Genre"
         const val GROUP_DECADE = "Decade"
+        const val GROUP_NETWORK = "Network"
+        const val GROUP_YEAR = "Year"
+        const val GROUP_LANGUAGE = "Language"
 
         val SORTS = listOf(SORT_RECENT, SORT_TITLE, SORT_RELEASE, SORT_WATCHED)
-        val GROUPS = listOf(GROUP_NONE, GROUP_GENRE, GROUP_DECADE)
+        val GROUPS = listOf(
+            GROUP_NONE, GROUP_GENRE, GROUP_DECADE, GROUP_NETWORK, GROUP_YEAR, GROUP_LANGUAGE
+        )
+        val STATES = listOf(STATE_ALL, "Watching", "Wishlist", "Completed", "Loved")
     }
 }
+
+/**
+ * Persists the filter set across section switches.
+ *
+ * A plain `remember` is lost the moment the Library leaves the composition (opening any
+ * title does it), and `LibraryFilters` is a data class of sets with no built-in saver.
+ * Values are joined with a separator that cannot appear in a genre or provider name.
+ */
+val LibraryFiltersSaver: Saver<LibraryFilters, Any> = listSaver(
+    save = { f ->
+        listOf(
+            f.type,
+            f.state,
+            f.sort,
+            f.groupBy,
+            f.badges.joinToString(SEP),
+            f.genres.joinToString(SEP),
+            f.languages.joinToString(SEP),
+            f.networks.joinToString(SEP),
+            f.years.joinToString(SEP),
+            f.providers.joinToString(SEP)
+        )
+    },
+    restore = { values ->
+        fun saved(index: Int): Set<String> =
+            values[index].split(SEP).filter { it.isNotEmpty() }.toSet()
+        LibraryFilters(
+            type = values[0],
+            state = values[1],
+            sort = values[2],
+            groupBy = values[3],
+            badges = saved(4),
+            genres = saved(5),
+            languages = saved(6),
+            networks = saved(7),
+            years = saved(8).mapNotNull { it.toIntOrNull() }.toSet(),
+            providers = saved(9)
+        )
+    }
+)
+
+private const val SEP = "\u001F"
 
 /** Facets the filter sheet offers as multi-select chip groups. */
 enum class LibraryFacet(val title: String) {
     GENRE("Genres"),
-    LANGUAGE("Languages")
+    LANGUAGE("Languages"),
+    NETWORK("Networks"),
+    YEAR("Years"),
+    PROVIDER("Providers")
 }
 
 /** Pure filtering / sorting / grouping over the library, so it can be unit-tested. */
@@ -69,7 +161,10 @@ object LibraryQuery {
                 matchesState(item, filters.state) &&
                 (filters.badges.isEmpty() || badgeLabels[item.id] in filters.badges) &&
                 (filters.genres.isEmpty() || filters.genres.any { csvContains(item.genres, it) }) &&
-                (filters.languages.isEmpty() || filters.languages.any { it.equals(item.language, ignoreCase = true) })
+                (filters.languages.isEmpty() || filters.languages.any { it.equals(item.language, ignoreCase = true) }) &&
+                (filters.networks.isEmpty() || filters.networks.any { it.equals(item.network, ignoreCase = true) }) &&
+                (filters.years.isEmpty() || yearOf(item.releaseDate)?.let { it in filters.years } == true) &&
+                (filters.providers.isEmpty() || filters.providers.any { csvContains(item.providers, it) })
         }
         return sort(filtered, filters.sort)
     }
@@ -90,6 +185,11 @@ object LibraryQuery {
         val grouped = when (groupBy) {
             LibraryFilters.GROUP_GENRE -> items.groupBy { firstCsv(it.genres) ?: "Unknown genre" }
             LibraryFilters.GROUP_DECADE -> items.groupBy { decadeOf(it.releaseDate) }
+            LibraryFilters.GROUP_NETWORK -> items.groupBy { it.network ?: "Unknown network" }
+            LibraryFilters.GROUP_YEAR -> items.groupBy { yearOf(it.releaseDate)?.toString() ?: "Unknown year" }
+            LibraryFilters.GROUP_LANGUAGE -> items.groupBy {
+                it.language?.let { code -> languageLabel(code) } ?: "Unknown language"
+            }
             else -> return listOf("" to items)
         }
         return grouped.entries
@@ -102,6 +202,9 @@ object LibraryQuery {
         val values = when (facet) {
             LibraryFacet.GENRE -> items.flatMap { csv(it.genres) }
             LibraryFacet.LANGUAGE -> items.mapNotNull { it.language?.takeIf { it.isNotBlank() } }
+            LibraryFacet.NETWORK -> items.mapNotNull { it.network?.takeIf { n -> n.isNotBlank() } }
+            LibraryFacet.YEAR -> items.mapNotNull { yearOf(it.releaseDate)?.toString() }
+            LibraryFacet.PROVIDER -> items.flatMap { csv(it.providers) }
         }
         return values.groupingBy { it }.eachCount().entries
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.lowercase(Locale.US) })
@@ -140,8 +243,10 @@ object LibraryQuery {
 
     private fun firstCsv(csv: String?): String? = this.csv(csv).firstOrNull()
 
+    private fun yearOf(releaseDate: String?): Int? = releaseDate?.take(4)?.toIntOrNull()
+
     private fun decadeOf(releaseDate: String?): String {
-        val year = releaseDate?.take(4)?.toIntOrNull() ?: return "Unknown"
+        val year = yearOf(releaseDate) ?: return "Unknown"
         return "${(year / 10) * 10}s"
     }
 }

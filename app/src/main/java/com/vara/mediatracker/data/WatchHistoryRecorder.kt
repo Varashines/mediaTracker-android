@@ -12,18 +12,25 @@ import java.util.UUID
  * rewatch) and one immutable [WatchEventEntity] per watch — voided, never deleted, when
  * un-watched.
  *
- * Deliberately minimal next to the Mac's engine: no per-cycle episode scope, no partial-run
- * pausing, no backfill. It exists so this device produces *real* history — the media/episode
- * state still syncs separately and history never drives it.
+ * The cycle rules themselves live in [WatchLedgerRules] (scope, same-watch dedupe,
+ * settling), mirroring the Mac's decisions. Still not ported from the Mac: paused rewatch
+ * runs and ledger backfill. It exists so this device produces *real* history — the
+ * media/episode state still syncs separately and history never drives it.
  */
 object WatchHistoryRecorder {
 
     const val KIND_TV = "tvShow"
     const val KIND_MOVIE = "movie"
 
+    /** Cycle states that can still accept events (the Mac's `openCycles`). */
+    private val OPEN_STATES = setOf("active", "paused")
+
     /**
      * Marks one episode — or a movie, when [episodeId] is null — watched.
-     * Idempotent: a live event for the same episode is reused rather than duplicated.
+     *
+     * Idempotent: the same viewing of the same episode is reused rather than duplicated.
+     * Returns null when the episode is outside a scoped rewatch's scope (the Mac's
+     * `recordEpisodeMutation` ignores it too).
      */
     suspend fun recordWatch(
         dao: WatchHistoryDao,
@@ -34,19 +41,23 @@ object WatchHistoryRecorder {
         runtimeMinutes: Int?,
         timezone: String? = null,
         source: String = "manual"
-    ): WatchEventEntity {
-        val cycle = ensureOpenCycle(dao, mediaId, kind, watchedAt)
-        // Canonical, not literal. The same episode arrives spelled two ways — the Mac's
-        // `{show}_{season}_{episode}` and this device's `tv_{show}_s{season}_e{episode}` — so a
-        // literal lookup sees two episodes where there is one and records the watch twice. Null
-        // (a movie) compares equal to null, which is what keeps the movie path working.
-        val wanted = MediaIds.canonicalEpisodeIdOrNull(episodeId)
-        // Scoped to *this* cycle. Matching any live event for the episode made a rewatch silent:
-        // in the second run the still-live event from the first was returned, so nothing new was
-        // written and the rewatch never reached the ledger the year review reads.
-        dao.getLiveEvents(mediaId).firstOrNull {
-            it.cycleId == cycle.id && MediaIds.canonicalEpisodeIdOrNull(it.episodeId) == wanted
-        }?.let { return it }
+    ): WatchEventEntity? {
+        val open = ensureOpenCycle(dao, mediaId, kind, watchedAt)
+        // A first-watch cycle adopts what it is handed; a rewatch keeps the scope it was
+        // opened with, so a second pass cannot silently grow to include later episodes.
+        val scope = WatchLedgerRules.scopeAfterWatch(open, episodeId, isWatched = true)
+        val cycle = if (scope == open.scopeEpisodeIds) {
+            open
+        } else {
+            open.copy(scopeEpisodeIds = scope, updatedAt = watchedAt)
+                .also { dao.upsertCycles(listOf(it)) }
+        }
+        if (WatchLedgerRules.isOutsideScope(cycle, episodeId)) return null
+        // Canonical, not literal, and across the title's cycles rather than only this one:
+        // one viewing can be recorded in two cycles (the backfill's and the automatic writer's),
+        // and the Mac's same-watch window is what still lets a rewatch in a later cycle record.
+        WatchLedgerRules.matchingLiveEvent(dao.getLiveEvents(mediaId), episodeId, watchedAt)
+            ?.let { return it }
 
         val event = WatchEventEntity(
             id = UUID.randomUUID().toString(),
@@ -95,13 +106,15 @@ object WatchHistoryRecorder {
         dao: WatchHistoryDao,
         mediaId: String,
         kind: String,
-        at: String
+        at: String,
+        scopeEpisodeIds: List<String> = emptyList()
     ): WatchCycleEntity {
         dao.getOpenCycle(mediaId)?.let { open ->
             dao.upsertCycles(
                 listOf(
                     open.copy(
                         state = "archived",
+                        isComplete = open.isComplete || open.state == "completed",
                         completedAt = open.completedAt ?: at,
                         updatedAt = at
                     )
@@ -114,6 +127,9 @@ object WatchHistoryRecorder {
             kind = kind,
             startedAt = at,
             isRewatch = true,
+            // The show as it is at the start of the pass: a rewatch does not silently
+            // grow to cover episodes that air halfway through it.
+            scopeEpisodeIds = scopeEpisodeIds.mapNotNull { MediaIds.canonicalEpisodeIdOrNull(it) },
             updatedAt = at
         )
         dao.upsertCycles(listOf(cycle))
@@ -128,6 +144,23 @@ object WatchHistoryRecorder {
         val cycle = dao.getOpenCycle(mediaId) ?: return
         dao.upsertCycles(
             listOf(cycle.copy(state = "completed", isComplete = true, completedAt = at, updatedAt = at))
+        )
+
+        // Settle every other open cycle, like the Mac's `settleSupersededCycles`: a rewatch
+        // that covered its scope is a completed rewatch, the rest are partial attempts.
+        // Leaving them open kept "resume rewatch" on offer for a finished title.
+        val superseded = dao.getCyclesFor(mediaId)
+            .filter { it.id != cycle.id && it.state in OPEN_STATES }
+        if (superseded.isEmpty()) return
+        val liveByCycle = dao.getLiveEvents(mediaId).groupBy { it.cycleId }
+        dao.upsertCycles(
+            superseded.map { candidate ->
+                WatchLedgerRules.settled(
+                    cycle = candidate,
+                    liveEpisodeIds = liveByCycle[candidate.id].orEmpty().map { it.episodeId },
+                    now = at
+                )
+            }
         )
     }
 

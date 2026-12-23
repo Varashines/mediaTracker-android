@@ -230,6 +230,11 @@
     <string name="library_search">Search for something</string>
     <string name="library_filter_empty_title">Nothing matches those filters.</string>
     <string name="library_filter_empty_body">Loosen one of them and the shelf fills back up.</string>
+    <string name="library_filters">Filters</string>
+    <string name="library_filters_count">Filters (%1$d)</string>
+    <string name="library_filters_clear">Clear all</string>
+    <string name="library_status">Status</string>
+    <string name="library_group_by">Group by</string>
     <string name="library_finished_empty_title">Nothing finished yet.</string>
     <string name="library_finished_empty_body">The ones you see through will end up here.</string>
     <plurals name="library_titles">

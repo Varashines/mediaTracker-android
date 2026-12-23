@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
@@ -78,6 +79,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -156,7 +158,9 @@ import com.vara.mediatracker.ui.common.LibraryViewModel
 import com.vara.mediatracker.ui.common.ManualSync
 import com.vara.mediatracker.ui.common.UpNextShortcut
 import com.vara.mediatracker.ui.home.HomeEligibility
+import com.vara.mediatracker.ui.library.LibraryFacet
 import com.vara.mediatracker.ui.library.LibraryFilters
+import com.vara.mediatracker.ui.library.LibraryFiltersSaver
 import com.vara.mediatracker.ui.library.LibraryQuery
 import com.vara.mediatracker.ui.common.rememberHaptics
 import java.time.Year
@@ -180,19 +184,17 @@ internal fun LibrarySection(
 
     // Real filtering and sorting: LibraryQuery is the same pure routine the shipping Library uses,
     // including its sort orders, rather than a second set invented for this screen.
-    // Held as the two plain values rather than as a LibraryFilters, so they can be saveable: the
-    // filter set is a data class of sets and has no saver, and these are the only two the screen
-    // offers. Same reason as the Hub's tab — a plain remember is lost the moment the section leaves
-    // the composition, which opening any title does.
-    var filterType by rememberSaveable { mutableStateOf(LibraryFilters.TYPE_ALL) }
-    var filterSort by rememberSaveable { mutableStateOf(LibraryFilters.SORT_RECENT) }
+    // The whole filter set is held (and saved through LibraryFiltersSaver) rather than two plain
+    // values: the facets the sheet offers have to survive opening a title, and the Mac's facets
+    // need somewhere to live. Same reason as the Hub's tab.
+    var filters by rememberSaveable(stateSaver = LibraryFiltersSaver) {
+        mutableStateOf(LibraryFilters())
+    }
+    var filterSheet by rememberSaveable { mutableStateOf(false) }
     // Posters alone fail for titles whose artwork tells you nothing. The list is one column of the
     // same grid rather than a second screen, so the filters, the sort and the scroll position cannot
     // diverge between the two.
     var listView by rememberSaveable { mutableStateOf(false) }
-    val filters = remember(filterType, filterSort) {
-        LibraryFilters(type = filterType, sort = filterSort)
-    }
     val badgeLabels = remember(core) { core.badges.mapValues { it.value.badge.label } }
     val library = remember(core, filters) {
         LibraryQuery.apply(core.items, "", filters, badgeLabels)
@@ -286,15 +288,42 @@ internal fun LibrarySection(
                 Spacer(Modifier.height(M3ESpacing.tightGap))
                 ChipRow(
                     options = listOf(LibraryFilters.TYPE_ALL, "Movies", "TV Shows"),
-                    selected = filterType,
-                    onSelect = { filterType = it }
+                    selected = filters.type,
+                    onSelect = { filters = filters.copy(type = it) }
                 )
                 Spacer(Modifier.height(M3ESpacing.tightGap))
                 ChipRow(
                     options = LibraryFilters.SORTS,
-                    selected = filterSort,
-                    onSelect = { filterSort = it }
+                    selected = filters.sort,
+                    onSelect = { filters = filters.copy(sort = it) }
                 )
+                Spacer(Modifier.height(M3ESpacing.tightGap))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalButton(onClick = { filterSheet = true }) {
+                        Icon(
+                            imageVector = Icons.Default.FilterList,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(M3ESpacing.micro))
+                        Text(
+                            text = if (filters.activeCount == 0) {
+                                stringResource(R.string.library_filters)
+                            } else {
+                                stringResource(R.string.library_filters_count, filters.activeCount)
+                            },
+                            style = M3EType.action()
+                        )
+                    }
+                    if (filters.activeCount > 0) {
+                        TextButton(onClick = { filters = filters.clearedFacets() }) {
+                            Text(stringResource(R.string.library_filters_clear), style = M3EType.action())
+                        }
+                    }
+                }
                 Spacer(Modifier.height(M3ESpacing.cardGap))
             }
         }
@@ -341,6 +370,111 @@ internal fun LibrarySection(
                     )
                 }
             }
+        }
+    }
+
+    if (filterSheet) {
+        LibraryFilterSheet(
+            filters = filters,
+            library = core.items,
+            onChange = { filters = it },
+            onDismiss = { filterSheet = false }
+        )
+    }
+}
+
+/**
+ * The Library's facets, grouped like the Mac's filter bar: status, grouping, then one
+ * multi-select group per facet. Counts are taken from the library before filtering, so a
+ * chip always says how many titles choosing it would reach.
+ */
+@Composable
+private fun LibraryFilterSheet(
+    filters: LibraryFilters,
+    library: List<MediaItemEntity>,
+    onChange: (LibraryFilters) -> Unit,
+    onDismiss: () -> Unit
+) {
+    M3ESheet(onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = M3ESpacing.page),
+            verticalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)
+        ) {
+            Text(
+                text = stringResource(R.string.library_filters),
+                style = M3EType.sectionTitle(),
+                color = M3EColor.text()
+            )
+
+            FilterGroup(stringResource(R.string.library_status)) {
+                ChipRow(
+                    options = LibraryFilters.STATES,
+                    selected = filters.state,
+                    onSelect = { onChange(filters.copy(state = it)) }
+                )
+            }
+
+            FilterGroup(stringResource(R.string.library_group_by)) {
+                ChipRow(
+                    options = LibraryFilters.GROUPS,
+                    selected = filters.groupBy,
+                    onSelect = { onChange(filters.copy(groupBy = it)) }
+                )
+            }
+
+            LibraryFacet.entries.forEach { facet ->
+                val counts = LibraryQuery.facetCounts(library, facet)
+                if (counts.isNotEmpty()) {
+                    FilterGroup(facet.title) {
+                        FacetChips(
+                            counts = counts,
+                            selected = filters.selection(facet),
+                            onToggle = { onChange(filters.toggle(facet, it)) }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(M3ESpacing.tightGap))
+        }
+    }
+}
+
+@Composable
+private fun FilterGroup(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)) {
+        Text(text = title, style = M3EType.groupLabel(), color = M3EColor.textMuted())
+        content()
+    }
+}
+
+@Composable
+private fun FacetChips(
+    counts: List<Pair<String, Int>>,
+    selected: Set<String>,
+    onToggle: (String) -> Unit
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap),
+        verticalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
+    ) {
+        // The most common values come first, so a long genre or provider list is
+        // readable before it is exhaustive.
+        counts.take(30).forEach { (value, count) ->
+            FilterChip(
+                selected = value in selected,
+                onClick = { onToggle(value) },
+                label = {
+                    Text(
+                        text = "$value ($count)",
+                        style = M3EType.action(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                shape = M3EShape.chip()
+            )
         }
     }
 }

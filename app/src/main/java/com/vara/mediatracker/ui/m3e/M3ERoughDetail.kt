@@ -280,7 +280,9 @@ fun M3ERoughDetail(
                     dao = historyDao,
                     mediaId = item.id,
                     kind = if (isTv) WatchHistoryRecorder.KIND_TV else WatchHistoryRecorder.KIND_MOVIE,
-                    at = now
+                    at = now,
+                    // The pass covers the show as it is now; later episodes get their own cycle.
+                    scopeEpisodeIds = if (isTv) ordered.map { it.uniqueId } else emptyList()
                 )
             } else if (isCompleted && !wasCompleted) {
                 if (!isTv) {

@@ -99,7 +99,8 @@ internal fun PickerPill(
                 text = label,
                 style = M3EType.rowSupporting(),
                 color = M3EColor.textMuted(),
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -440,7 +441,7 @@ internal fun CompactTitleRow(
                         },
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(M3ESpacing.micro))
                     Text(
                         text = stringResource(R.string.detail_episode_code, episode.seasonNumber, episode.episodeNumber),
                         style = M3EType.action()

@@ -1,0 +1,29 @@
+{
+  "contractVersion": 1,
+  "mediaStates": ["Wishlist", "Active", "On Hold", "Dropped", "Re-watching", "Completed"],
+  "taste": {
+    "canonical": ["None", "Like", "Love", "Dislike"],
+    "legacy": ["Liked", "Loved", "Disliked"]
+  },
+  "mediaTypes": {
+    "movie": "Movie",
+    "tvWire": "TV Show",
+    "tvAliases": ["TV", "TV Show", "TVShow", "Series"]
+  },
+  "mediaIds": {
+    "movie": "movie_550",
+    "tv": "tv_1399",
+    "androidEpisode": "tv_1399_s2_e5",
+    "wireEpisode": "1399_2_5"
+  },
+  "smartBadges": ["PREMIERE", "FINALE", "BINGE DROP", "NEW", "SOON", "HOOKED", "BEHIND", "BINGE"],
+  "radarBadges": ["NEW", "BINGE DROP", "PREMIERE", "FINALE", "HOOKED"],
+  "themePresets": [
+    { "name": "Mac", "accent": "#0A84FF" },
+    { "name": "Trippy", "accent": "#3E9DB0" },
+    { "name": "Chill", "accent": "#67A06B" },
+    { "name": "Epic", "accent": "#8C66A8" },
+    { "name": "Emotional", "accent": "#D06A93" },
+    { "name": "Sunset", "accent": "#E07A48" }
+  ]
+}

@@ -580,8 +580,13 @@ interface WatchHistoryDao {
     @Query("SELECT * FROM watch_cycles WHERE mediaId = :mediaId ORDER BY startedAt DESC")
     suspend fun getCyclesFor(mediaId: String): List<WatchCycleEntity>
 
-    /** The cycle a new watch belongs to: the newest one that hasn't been closed out. */
-    @Query("SELECT * FROM watch_cycles WHERE mediaId = :mediaId AND state != 'completed' ORDER BY startedAt DESC LIMIT 1")
+    /**
+     * The cycle a new watch belongs to: the newest active or paused one.
+     *
+     * Archived cycles must not be returned: they are settled history, and handing one back
+     * made a new watch append to a closed pass instead of opening the next one.
+     */
+    @Query("SELECT * FROM watch_cycles WHERE mediaId = :mediaId AND state IN ('active', 'paused') ORDER BY startedAt DESC LIMIT 1")
     suspend fun getOpenCycle(mediaId: String): WatchCycleEntity?
 
     /**

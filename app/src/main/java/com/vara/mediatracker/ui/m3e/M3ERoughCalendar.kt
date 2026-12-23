@@ -77,12 +77,14 @@ import com.vara.mediatracker.ui.common.LocalNowMillis
 import com.vara.mediatracker.ui.common.OverlayAwareBackHandler
 import com.vara.mediatracker.ui.common.rememberHaptics
 import com.vara.mediatracker.ui.home.HomeEligibility
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.ln
 import kotlinx.coroutines.Dispatchers
@@ -737,10 +739,15 @@ private data class CalendarEvent(
     val episodes: List<EpisodeEntity>
 )
 
-/** The month's days, Monday first, padded with blanks to whole weeks. */
-private fun monthCells(month: YearMonth): List<LocalDate?> {
+/**
+ * The month's days, padded with blanks to whole weeks.
+ *
+ * Sunday first, the Mac's convention: the two apps show the same month the same
+ * way, and [WeekdayHeader] is built from the same first day.
+ */
+internal fun monthCells(month: YearMonth, firstDay: DayOfWeek = DayOfWeek.SUNDAY): List<LocalDate?> {
     val cells = mutableListOf<LocalDate?>()
-    val leading = month.atDay(1).dayOfWeek.value - 1
+    val leading = (month.atDay(1).dayOfWeek.value - firstDay.value + 7) % 7
     repeat(leading) { cells.add(null) }
     for (day in 1..month.lengthOfMonth()) cells.add(month.atDay(day))
     while (cells.size % 7 != 0) cells.add(null)
@@ -750,8 +757,9 @@ private fun monthCells(month: YearMonth): List<LocalDate?> {
 @Composable
 private fun WeekdayHeader() {
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    val labels = java.time.DayOfWeek.entries.map {
-        it.getDisplayName(java.time.format.TextStyle.NARROW, locale)
+    // Sunday first, like the Mac and like [monthCells].
+    val labels = (0..6).map {
+        DayOfWeek.SUNDAY.plus(it.toLong()).getDisplayName(TextStyle.NARROW, locale)
     }
     Row(
         modifier = Modifier.fillMaxWidth(),

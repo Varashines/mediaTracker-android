@@ -58,6 +58,9 @@ import com.vara.mediatracker.ui.theme.LocalSemanticColors
  * row with generous air around it.
  */
 object M3ESpacing {
+    /** The smallest step: a gap inside a line of text or between an icon and its edge. */
+    val micro = 4.dp
+
     /** Horizontal margin from the screen edge. */
     val page = 24.dp
 

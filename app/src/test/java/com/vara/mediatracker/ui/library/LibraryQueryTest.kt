@@ -1,5 +1,6 @@
 package com.vara.mediatracker.ui.library
 
+import androidx.compose.runtime.saveable.SaverScope
 import com.vara.mediatracker.data.model.MediaItemEntity
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -14,6 +15,8 @@ class LibraryQueryTest {
         taste: String = "None",
         genres: String? = null,
         language: String? = null,
+        network: String? = null,
+        providers: String? = null,
         releaseDate: String? = null,
         lastInteractionDate: String? = null
     ) = MediaItemEntity(
@@ -24,6 +27,8 @@ class LibraryQueryTest {
         taste = taste,
         genres = genres,
         language = language,
+        network = network,
+        providers = providers,
         releaseDate = releaseDate,
         lastInteractionDate = lastInteractionDate
     )
@@ -31,15 +36,17 @@ class LibraryQueryTest {
     private val library = listOf(
         item("movie_1", "Alpha", type = "Movie", state = "Completed", taste = "Loved",
             genres = "Action, Science Fiction", language = "en",
+            providers = "Netflix, Prime Video",
             releaseDate = "2019-05-01", lastInteractionDate = "2026-01-03"),
         item("movie_2", "Beta", type = "Movie", state = "Wishlist", taste = "None",
             genres = "Science Fiction", language = "en",
+            providers = "Netflix",
             releaseDate = "1983-05-01", lastInteractionDate = "2026-01-02"),
         item("tv_3", "Gamma", type = "TV Show", state = "Watching", taste = "Like",
-            genres = "Animation", language = "en",
+            genres = "Animation", language = "en", network = "AMC",
             releaseDate = "2021-01-01", lastInteractionDate = "2026-01-01"),
         item("tv_4", "Delta", type = "TV Show", state = "Watching", taste = "Dislike",
-            genres = "Drama", language = "hi",
+            genres = "Drama", language = "hi", network = "HBO",
             releaseDate = "1995-01-01", lastInteractionDate = "2026-01-04")
     )
 
@@ -82,6 +89,61 @@ class LibraryQueryTest {
     fun `language filter is exact and case-insensitive`() {
         val hindi = LibraryQuery.apply(library, "", LibraryFilters(languages = setOf("HI")))
         assertEquals(listOf("tv_4"), hindi.map { it.id })
+    }
+
+    @Test
+    fun `network filter is exact and case-insensitive`() {
+        val amc = LibraryQuery.apply(library, "", LibraryFilters(networks = setOf("amc")))
+        assertEquals(listOf("tv_3"), amc.map { it.id })
+    }
+
+    @Test
+    fun `year filter matches the release year`() {
+        val y2019 = LibraryQuery.apply(library, "", LibraryFilters(years = setOf(2019)))
+        assertEquals(listOf("movie_1"), y2019.map { it.id })
+    }
+
+    @Test
+    fun `provider filter matches comma-joined values`() {
+        val netflix = LibraryQuery.apply(library, "", LibraryFilters(providers = setOf("Netflix")))
+        assertEquals(listOf("movie_1", "movie_2"), netflix.map { it.id }.sorted())
+
+        val prime = LibraryQuery.apply(library, "", LibraryFilters(providers = setOf("Prime Video")))
+        assertEquals(listOf("movie_1"), prime.map { it.id })
+    }
+
+    @Test
+    fun `group by network and year`() {
+        val byNetwork = LibraryQuery.group(library, LibraryFilters.GROUP_NETWORK).toMap()
+        assertEquals(listOf("tv_3"), byNetwork.getValue("AMC").map { it.id })
+
+        val byYear = LibraryQuery.group(library, LibraryFilters.GROUP_YEAR).toMap()
+        assertEquals(listOf("movie_1"), byYear.getValue("2019").map { it.id })
+    }
+
+    @Test
+    fun `facet values include networks years and providers`() {
+        assertEquals(listOf("AMC", "HBO"), LibraryQuery.facetValues(library, LibraryFacet.NETWORK).sorted())
+        assertEquals(listOf("1983", "1995", "2019", "2021"), LibraryQuery.facetValues(library, LibraryFacet.YEAR).sorted())
+        assertEquals("Netflix", LibraryQuery.facetValues(library, LibraryFacet.PROVIDER).first())
+    }
+
+    @Test
+    fun `the filter set round-trips through its saver`() {
+        val original = LibraryFilters(
+            type = "Movies",
+            state = "Loved",
+            badges = setOf("NEW"),
+            genres = setOf("Drama", "Action"),
+            languages = setOf("en"),
+            networks = setOf("AMC"),
+            years = setOf(2019, 2021),
+            providers = setOf("Netflix"),
+            sort = LibraryFilters.SORT_TITLE,
+            groupBy = LibraryFilters.GROUP_YEAR
+        )
+        val saved = with(LibraryFiltersSaver) { SaverScope { true }.save(original) }
+        assertEquals(original, LibraryFiltersSaver.restore(checkNotNull(saved)))
     }
 
     @Test
