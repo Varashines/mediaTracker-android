@@ -28,11 +28,19 @@
     <string name="hub_title">Hub</string>
     <string name="hub_empty_title">Nothing here to explore yet.</string>
     <string name="hub_empty_body">Add a few titles and this fills itself in.</string>
-    <string name="hub_shelf">Your shelf</string>
+    <string name="hub_shelf">Your shelves</string>
     <string name="hub_networks">Networks</string>
     <string name="hub_genres">Genres</string>
     <string name="hub_languages">Languages</string>
     <string name="hub_lists_eyebrow">Your lists</string>
+    <string name="hub_tab_explore">Explore</string>
+    <string name="hub_tab_collections">Collections</string>
+    <string name="hub_see_all">See all %1$d</string>
+    <string name="hub_show_less">Show less</string>
+    <plurals name="hub_show_count">
+        <item quantity="one">%1$d show</item>
+        <item quantity="other">%1$d shows</item>
+    </plurals>
     <string name="facet_continue_watching">Continue watching</string>
     <string name="facet_loved">Loved</string>
     <string name="facet_wishlist">Wishlist</string>
@@ -108,7 +116,12 @@
     <string name="collections_smart_badge">SMART</string>
     <string name="collections_pinned_header">Pinned</string>
     <string name="collections_pin">Pin to top</string>
+    <string name="collections_unpin">Unpin from top</string>
     <string name="collections_pin_hint">Keep it in the Pinned shelf above your collections.</string>
+    <string name="collections_manual">Manual</string>
+    <string name="collections_breakdown">%1$d smart · %2$d manual</string>
+    <string name="collections_smart_title">Smart playlists</string>
+    <string name="collections_your_title">Your collections</string>
     <plurals name="collections_count">
         <item quantity="one">%1$d collection</item>
         <item quantity="other">%1$d collections</item>

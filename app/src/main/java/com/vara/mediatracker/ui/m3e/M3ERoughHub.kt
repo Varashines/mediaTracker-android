@@ -1,87 +1,97 @@
 package com.vara.mediatracker.ui.m3e
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
-import androidx.compose.material3.carousel.rememberCarouselState
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.vara.mediatracker.R
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.vara.mediatracker.R
 import com.vara.mediatracker.data.api.TMDBClient
+import com.vara.mediatracker.data.model.CollectionEntity
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.common.LibraryCore
 import com.vara.mediatracker.ui.common.rememberHaptics
+import com.vara.mediatracker.ui.theme.AppTextStyles
 import java.util.Locale
 
 /**
- * The Hub: Smart and Collections in one place, in the [M3E] vocabulary.
+ * The Hub: Explore and Collections in one place, in the [M3E] vocabulary.
  *
- * Smart is a set of browse carousels: each facet carries the poster of its first title,
- * which is what makes a horizontal carousel legible rather than a row of cropped
- * statistics. Everything is computed from the library the shell already loaded, so
- * the tab needs no query beyond the collections it embeds.
- *
- * Collections is a responsive vertical grid because it is a list of containers, not a
- * browse rail. Smart is the Carousel tab; Collections is the grid tab.
+ * The hub used to be a set of horizontal carousels inside a vertical scroll, with its
+ * Explore/Lists switch hidden as two icon toggles in the floating navigation bar. Android
+ * users expect destinations to be visible and scrolls to run one way, so Explore is now a
+ * single vertical page: shelves as a tile grid, networks as logo cards, genres as a card
+ * grid and languages as one grouped list. Collections is the second tab in the screen's own
+ * segmented control, with back living in the header instead of the floating nav.
  */
 @Composable
 internal fun M3ERoughHub(
     container: AppContainer,
     core: LibraryCore,
     snackbar: SnackbarHostState,
-    /** Held by the shell, because the control that changes it is in the nav bar. */
     tab: Int = 0,
+    onTabChange: (Int) -> Unit = {},
+    onBack: () -> Unit = {},
     onOpenList: (String, List<MediaItemEntity>, ListSubtitle, ListLayout) -> Unit = { _, _, _, _ -> }
 ) {
     // A cold start renders the empty state before Room answers — "0 titles", "Your library is up
@@ -92,45 +102,86 @@ internal fun M3ERoughHub(
     }
 
     val library = core.items
-    val selectedTab = tab.coerceIn(0, HubTabs.lastIndex)
+    val selectedTab = tab.coerceIn(HubTab.EXPLORE, HubTab.COLLECTIONS)
+    val collections by remember(container) {
+        container.database.collectionDao().observeCollections()
+    }.collectAsStateWithLifecycle(initialValue = emptyList<CollectionEntity>())
+    val liveCollections = remember(collections) { collections.filter { !it.isDeleted } }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(M3EColor.page())
+            .statusBarsPadding()
     ) {
-        Column(
+        Spacer(Modifier.height(M3ESpacing.pageVertical))
+
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = M3ESpacing.page)
+                .padding(horizontal = M3ESpacing.page),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Spacer(Modifier.height(M3ESpacing.pageVertical))
-            val onCollections = selectedTab == 1
-            M3EScreenHeader(
-                eyebrow = stringResource(
-                    if (onCollections) R.string.hub_lists_eyebrow else R.string.hub_eyebrow
-                ),
-                title = stringResource(
-                    if (onCollections) R.string.collections_title else R.string.hub_title
-                ),
-                trailing = {
-                    M3EStatusPill(
-                        text = pluralStringResource(R.plurals.library_titles, library.size, library.size)
+            Surface(
+                onClick = onBack,
+                shape = CircleShape,
+                color = M3EColor.card(),
+                contentColor = M3EColor.text(),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(42.dp)
+            ) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.nav_back),
+                        modifier = Modifier.size(19.dp)
                     )
                 }
+            }
+            Spacer(Modifier.width(M3ESpacing.tightGap))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.hub_eyebrow).uppercase(),
+                    style = AppTextStyles.MonoLabel,
+                    color = M3EColor.accentText()
+                )
+                Text(
+                    text = stringResource(R.string.hub_title),
+                    style = M3EType.screenTitle(),
+                    color = M3EColor.text(),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() }
+                )
+            }
+            Spacer(Modifier.width(M3ESpacing.tightGap))
+            val onCollections = selectedTab == HubTab.COLLECTIONS
+            M3EStatusPill(
+                text = if (onCollections) {
+                    pluralStringResource(
+                        R.plurals.collections_count,
+                        liveCollections.size,
+                        liveCollections.size
+                    )
+                } else {
+                    pluralStringResource(R.plurals.library_titles, library.size, library.size)
+                },
+                icon = if (onCollections) Icons.Default.Bookmarks else Icons.Default.LiveTv
             )
-            Spacer(Modifier.height(M3ESpacing.cardGap))
         }
 
-        // Two vertical screens, not a deck. A horizontal pager here had no user swipe
-        // (it only existed to animate a tab change), while its page hosted the real
-        // vertical scroller — one container too many, and one that could take a drag
-        // meant for the grid. The weight is what gives the grid the room under the
-        // header; fillMaxSize alone would ask for the whole parent and clip its foot.
+        Spacer(Modifier.height(M3ESpacing.cardGap))
+        HubTabs(selected = selectedTab, onSelect = onTabChange)
+        Spacer(Modifier.height(M3ESpacing.tightGap))
+
         Box(modifier = Modifier.weight(1f)) {
             when (selectedTab) {
-                0 -> SmartTab(library, core.networkLogos, onOpenList)
+                HubTab.EXPLORE -> ExploreTab(
+                    library = library,
+                    networkLogos = core.networkLogos,
+                    onOpenList = onOpenList
+                )
                 else -> M3ERoughCollections(
                     container = container,
                     core = core,
@@ -143,34 +194,98 @@ internal fun M3ERoughHub(
     }
 }
 
+private object HubTab {
+    const val EXPLORE = 0
+    const val COLLECTIONS = 1
+}
+
+@Composable
+private fun HubTabs(selected: Int, onSelect: (Int) -> Unit) {
+    val haptics = rememberHaptics()
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = M3ESpacing.page),
+        shape = M3EShape.chip(),
+        color = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(M3ESpacing.micro),
+            horizontalArrangement = Arrangement.spacedBy(M3ESpacing.micro)
+        ) {
+            HubTabButton(
+                label = R.string.hub_tab_explore,
+                selected = selected == HubTab.EXPLORE,
+                onClick = {
+                    if (selected != HubTab.EXPLORE) {
+                        haptics.tap()
+                        onSelect(HubTab.EXPLORE)
+                    }
+                }
+            )
+            HubTabButton(
+                label = R.string.hub_tab_collections,
+                selected = selected == HubTab.COLLECTIONS,
+                onClick = {
+                    if (selected != HubTab.COLLECTIONS) {
+                        haptics.tap()
+                        onSelect(HubTab.COLLECTIONS)
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun RowScope.HubTabButton(label: Int, selected: Boolean, onClick: () -> Unit) {
+    val shape = M3EShape.chip()
+    val background = if (selected) M3EColor.accent().copy(alpha = 0.16f) else Color.Transparent
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .heightIn(min = 42.dp)
+            .clip(shape)
+            .background(background, shape)
+            .then(
+                if (selected) {
+                    Modifier.border(
+                        BorderStroke(1.dp, M3EColor.accent().copy(alpha = 0.48f)),
+                        shape
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(vertical = M3ESpacing.tightGap),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = stringResource(label),
+            style = M3EType.action(),
+            color = if (selected) M3EColor.accentText() else M3EColor.textMuted(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 /** A name and the titles behind it — a network, a genre, a language, a shelf. */
 private data class Facet(
     val name: String,
-    val items: List<MediaItemEntity>
+    val items: List<MediaItemEntity>,
+    val code: String? = null
 ) {
     val count: Int get() = items.size
 }
 
-private data class HubTab(val label: String, val icon: ImageVector)
+// MARK: - Explore
 
-private val HubTabs = listOf(
-    HubTab("Smart", Icons.Default.AutoAwesome),
-    HubTab("Collections", Icons.Default.Bookmarks)
-)
-
-// MARK: - Smart
-
-/**
- * The Smart tab: facet carousels that size themselves from the window.
- *
- * The browse carousel is the right M3E shape here — it is made for artwork and keeps
- * the neighbouring facets visible, which is how a hub is explored. The old one was
- * not responsive: a 140dp item and 210dp height on every screen. Now the window
- * chooses both, so a phone gets a compact peeking card and a tablet gets a larger
- * one without turning the rail into a stretched strip.
- */
 @Composable
-private fun SmartTab(
+private fun ExploreTab(
     library: List<MediaItemEntity>,
     networkLogos: Map<String, String>,
     onOpenList: (String, List<MediaItemEntity>, ListSubtitle, ListLayout) -> Unit
@@ -190,17 +305,25 @@ private fun SmartTab(
         ).filter { it.items.isNotEmpty() }
     }
     val brands = remember(library) {
-        facets(library.filter { it.type.contains("TV", ignoreCase = true) }) { it.network }.take(12)
+        facets(library.filter { it.type.contains("TV", ignoreCase = true) }) { it.network }
     }
-    val genres = remember(library) { facets(library) { it.genres }.take(12) }
+    val genres = remember(library) { facets(library) { it.genres } }
     val languages = remember(library) {
-        facets(library) { it.language }.take(12).map { facet -> Facet(languageName(facet.name), facet.items) }
+        facets(library) { it.language }.map { facet ->
+            val code = facet.name.substringBefore('-').take(2).uppercase(Locale.US)
+            Facet(languageName(facet.name), facet.items, code = code)
+        }
     }
+
+    var networksExpanded by rememberSaveable { mutableStateOf(false) }
+    var genresExpanded by rememberSaveable { mutableStateOf(false) }
+    var languagesExpanded by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = M3ESpacing.page),
+        contentPadding = PaddingValues(top = M3ESpacing.tightGap, bottom = M3ESpacing.pageVertical),
         verticalArrangement = Arrangement.spacedBy(M3ESpacing.sectionGap)
     ) {
         if (groups.isEmpty() && brands.isEmpty() && genres.isEmpty() && languages.isEmpty()) {
@@ -211,229 +334,376 @@ private fun SmartTab(
                 )
             }
         }
+
         if (groups.isNotEmpty()) {
             item {
-                FacetCarousel(
-                    title = stringResource(R.string.hub_shelf),
-                    facets = groups,
-                    icon = Icons.Default.AutoAwesome,
-                    tint = M3EColor.accent(),
-                    onOpenList = onOpenList
-                )
-            }
-        }
-        if (brands.isNotEmpty()) {
-            item {
-                FacetCarousel(
-                    title = stringResource(R.string.hub_networks),
-                    facets = brands,
-                    icon = Icons.Default.LiveTv,
-                    tint = M3EColor.positive(),
-                    onOpenList = onOpenList,
-                    logoFor = { name ->
-                        networkLogos[name.lowercase(Locale.US)]?.let(TMDBClient::buildLogoUrl)
+                Column {
+                    M3ESectionHeader(
+                        title = stringResource(R.string.hub_shelf),
+                        icon = Icons.Default.AutoAwesome,
+                        tint = M3EColor.accent(),
+                        trailing = { M3ECountBadge(groups.size) }
+                    )
+                    Spacer(Modifier.height(M3ESpacing.tightGap))
+                    FacetGrid(facets = groups, columns = 3) { facet, modifier ->
+                        ShelfTile(
+                            facet = facet,
+                            modifier = modifier,
+                            onClick = {
+                                onOpenList(facet.name, facet.items, ListSubtitle.Episode, ListLayout.Grid)
+                            }
+                        )
                     }
-                )
+                }
             }
         }
+
+        if (brands.isNotEmpty()) {
+            val visible = if (networksExpanded) brands else brands.take(6)
+            item {
+                Column {
+                    ExpandableSectionHeader(
+                        title = stringResource(R.string.hub_networks),
+                        icon = Icons.Default.LiveTv,
+                        tint = M3EColor.positive(),
+                        expanded = networksExpanded,
+                        total = brands.size,
+                        collapsedCount = 6,
+                        onToggle = { networksExpanded = !networksExpanded }
+                    )
+                    Spacer(Modifier.height(M3ESpacing.tightGap))
+                    FacetGrid(facets = visible, columns = 3) { facet, modifier ->
+                        NetworkCard(
+                            facet = facet,
+                            logoUrl = networkLogos[facet.name.lowercase(Locale.US)]?.let(TMDBClient::buildLogoUrl),
+                            modifier = modifier,
+                            onClick = {
+                                onOpenList(facet.name, facet.items, ListSubtitle.Episode, ListLayout.Grid)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
         if (genres.isNotEmpty()) {
+            val visible = if (genresExpanded) genres else genres.take(4)
             item {
-                FacetCarousel(
-                    title = stringResource(R.string.hub_genres),
-                    facets = genres,
-                    icon = Icons.Default.Category,
-                    tint = M3EColor.warning(),
-                    onOpenList = onOpenList
-                )
+                Column {
+                    ExpandableSectionHeader(
+                        title = stringResource(R.string.hub_genres),
+                        icon = Icons.Default.Category,
+                        tint = M3EColor.warning(),
+                        expanded = genresExpanded,
+                        total = genres.size,
+                        collapsedCount = 4,
+                        onToggle = { genresExpanded = !genresExpanded }
+                    )
+                    Spacer(Modifier.height(M3ESpacing.tightGap))
+                    FacetGrid(facets = visible, columns = 2) { facet, modifier ->
+                        GenreCard(
+                            facet = facet,
+                            modifier = modifier,
+                            onClick = {
+                                onOpenList(facet.name, facet.items, ListSubtitle.Episode, ListLayout.Grid)
+                            }
+                        )
+                    }
+                }
             }
         }
+
         if (languages.isNotEmpty()) {
+            val visible = if (languagesExpanded) languages else languages.take(4)
             item {
-                FacetCarousel(
-                    title = stringResource(R.string.hub_languages),
-                    facets = languages,
-                    icon = Icons.Default.Language,
-                    tint = M3EColor.accent(),
-                    onOpenList = onOpenList
-                )
+                Column {
+                    ExpandableSectionHeader(
+                        title = stringResource(R.string.hub_languages),
+                        icon = Icons.Default.Language,
+                        tint = M3EColor.accent(),
+                        expanded = languagesExpanded,
+                        total = languages.size,
+                        collapsedCount = 4,
+                        onToggle = { languagesExpanded = !languagesExpanded }
+                    )
+                    Spacer(Modifier.height(M3ESpacing.tightGap))
+                    LanguagePanel(
+                        facets = visible,
+                        onClick = { facet ->
+                            onOpenList(facet.name, facet.items, ListSubtitle.Episode, ListLayout.Grid)
+                        }
+                    )
+                }
             }
         }
-        item { Spacer(Modifier.height(LocalNavClearance.current)) }
     }
 }
 
-/**
- * A Material 3 browse carousel whose geometry comes from the window.
- *
- * `preferredItemWidth` is what the carousel needs; the height has to agree with it
- * or the poster is cropped by a number somebody guessed once. The bounds keep the
- * card readable on a phone and stop it becoming a billboard on a tablet.
- */
+/** A two- or three-column grid inside one lazy item, with matched card heights per row. */
 @Composable
-private fun FacetCarousel(
-    title: String,
+private fun FacetGrid(
     facets: List<Facet>,
-    onOpenList: (String, List<MediaItemEntity>, ListSubtitle, ListLayout) -> Unit,
-    icon: ImageVector? = null,
-    tint: Color = M3EColor.accent(),
-    logoFor: (String) -> String? = { null }
+    columns: Int,
+    modifier: Modifier = Modifier,
+    card: @Composable (Facet, Modifier) -> Unit
 ) {
-    // The header and carousel are siblings inside one lazy item, so they need a
-    // Column: a lazy item is not a layout container, and without one the heading is
-    // drawn at the same offset as the carousel.
-    Column {
-        M3ESectionHeader(
-            title,
-            icon = icon,
-            tint = tint,
-            trailing = { M3ECountBadge(facets.size) }
-        )
-        Spacer(Modifier.height(M3ESpacing.tightGap))
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            // The width that is actually available, not the window's: an expanded
-            // navigation rail has already taken its gutter from the content.
-            //
-            // Geometry follows the Cards app's card rows: default small-item sizing and a
-            // snap that lands on a whole card. Portrait posters are much taller than a bank
-            // card, so the lead card takes 42% of the width — a normal poster card size —
-            // rather than the oversized 60% first pass.
-            val itemWidth = (maxWidth * 0.42f).coerceIn(132.dp, 176.dp)
-            val itemHeight = itemWidth * 1.5f
-            val state = rememberCarouselState { facets.size }
-            HorizontalMultiBrowseCarousel(
-                state = state,
-                preferredItemWidth = itemWidth,
-                itemSpacing = 14.dp,
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        facets.chunked(columns).forEach { row ->
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(itemHeight)
-            ) { index ->
-                val facet = facets[index]
-                PosterFacetCard(
-                    facet = facet,
-                    modifier = Modifier.maskClip(M3EShape.hero()),
-                    logoUrl = logoFor(facet.name),
-                    onClick = {
-                        onOpenList(facet.name, facet.items, ListSubtitle.Episode, ListLayout.Grid)
-                    }
-                )
+                    .height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                row.forEach { facet ->
+                    card(facet, Modifier.weight(1f).fillMaxHeight())
+                }
+                repeat(columns - row.size) {
+                    Spacer(Modifier.weight(1f))
+                }
             }
         }
     }
 }
 
-/**
- * A facet as the poster of its first title.
- *
- * The name and the count used to be the whole tile, which made every facet look like a statistic.
- * The poster says what the facet *is* at a glance and the label says what it is called; the count
- * stays because it is the reason to open one over another.
- */
 @Composable
-private fun PosterFacetCard(
+private fun ExpandableSectionHeader(
+    title: String,
+    icon: ImageVector,
+    tint: Color,
+    expanded: Boolean,
+    total: Int,
+    collapsedCount: Int,
+    onToggle: () -> Unit
+) {
+    M3ESectionHeader(
+        title = title,
+        icon = icon,
+        tint = tint,
+        trailing = {
+            if (total > collapsedCount) {
+                TextButton(onClick = onToggle) {
+                    Text(
+                        text = if (expanded) {
+                            stringResource(R.string.hub_show_less)
+                        } else {
+                            stringResource(R.string.hub_see_all, total)
+                        },
+                        style = M3EType.action()
+                    )
+                }
+            } else {
+                M3ECountBadge(total)
+            }
+        }
+    )
+}
+
+@Composable
+private fun ShelfTile(facet: Facet, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    M3ETonalCard(modifier = modifier, onClick = onClick) {
+        Column(modifier = Modifier.padding(M3ESpacing.tightGap)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .clip(M3EShape.chip())
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                facet.items.take(3).forEach { item ->
+                    AsyncImage(
+                        model = item.posterUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                }
+            }
+            Spacer(Modifier.height(M3ESpacing.tightGap))
+            Text(
+                text = facet.name,
+                style = MaterialTheme.typography.titleSmall,
+                color = M3EColor.text(),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = pluralStringResource(R.plurals.library_titles, facet.count, facet.count),
+                style = MaterialTheme.typography.bodySmall,
+                color = M3EColor.textMuted(),
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun NetworkCard(
     facet: Facet,
+    logoUrl: String?,
     modifier: Modifier = Modifier,
-    logoUrl: String? = null,
     onClick: () -> Unit
 ) {
-    val poster = facet.items.firstOrNull()?.posterUrl
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.97f else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "facetPress"
-    )
-    val haptics = rememberHaptics()
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = {
-                    haptics.tap()
-                    onClick()
-                }
-            )
-    ) {
-        if (poster != null) {
-            AsyncImage(
-                model = poster,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Box(Modifier.fillMaxSize().background(M3EColor.card()))
-        }
-        // The scrim is what makes white text readable on an arbitrary poster. It covers the bottom
-        // third rather than the whole card, so the artwork stays artwork.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.55f to Color.Transparent,
-                        1f to M3EColor.artworkScrim.copy(alpha = 0.86f)
-                    )
-                )
-        )
+    M3ETonalCard(modifier = modifier, onClick = onClick) {
         Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(M3ESpacing.inlineGap),
+            modifier = Modifier.fillMaxWidth().padding(M3ESpacing.tightGap),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (logoUrl != null) {
-                // The mark instead of the word: on a poster, a network's logo is what you
-                // recognise, and a name under it was the same information at a lower signal.
-                //
-                // On a white plate, because most marks are transparent PNGs of white or black type
-                // and a poster is neither. Without it an Apple TV+ logo on a dark poster is a
-                // smudge, and a Netflix one on a bright poster is nothing at all. The mark is
-                // tinted to a fixed dark ink and given a definite box: white/transparent marks
-                // were invisible on the white plate, and an unconstrained width could measure to
-                // nothing before the image settled.
-                Box(
-                    modifier = Modifier
-                        .background(M3EColor.onArtwork.copy(alpha = 0.94f), M3EShape.chip())
-                        .padding(horizontal = 6.dp, vertical = 3.dp)
-                ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(38.dp)
+                    .background(M3EColor.onArtwork.copy(alpha = 0.93f), M3EShape.chip()),
+                contentAlignment = Alignment.Center
+            ) {
+                if (logoUrl != null) {
                     AsyncImage(
                         model = logoUrl,
                         contentDescription = facet.name,
                         contentScale = ContentScale.Fit,
                         colorFilter = ColorFilter.tint(M3EColor.logoInk),
-                        modifier = Modifier.size(width = 76.dp, height = 20.dp)
+                        modifier = Modifier.size(width = 72.dp, height = 18.dp)
+                    )
+                } else {
+                    Text(
+                        text = facet.name,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = M3EColor.logoInk,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = M3ESpacing.micro)
                     )
                 }
-            } else {
-                Text(
-                    text = facet.name,
-                    style = M3EType.rowTitleStrong(),
-                    color = M3EColor.onArtwork,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.widthIn(max = 100.dp)
-                )
             }
+            Spacer(Modifier.height(M3ESpacing.micro))
             Text(
-                text = "${facet.count}",
-                style = M3EType.rowSupporting(),
-                color = M3EColor.onArtwork.copy(alpha = 0.8f),
-                textAlign = TextAlign.Center
+                text = pluralStringResource(R.plurals.hub_show_count, facet.count, facet.count),
+                style = MaterialTheme.typography.bodySmall,
+                color = M3EColor.textMuted(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
 
+@Composable
+private fun GenreCard(facet: Facet, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val fallback = M3EColor.accent()
+    val base = remember(facet.items) {
+        facet.items.firstNotNullOfOrNull { it.themeColorHex }?.let { hex ->
+            runCatching {
+                Color(
+                    android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex")
+                )
+            }.getOrNull()
+        }
+    } ?: fallback
+    val tileShape = M3EShape.chip()
+    M3ETonalCard(modifier = modifier, onClick = onClick) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(M3ESpacing.tightGap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                lerp(base, Color.White, 0.12f),
+                                lerp(base, Color.Black, 0.38f)
+                            )
+                        ),
+                        tileShape
+                    )
+            )
+            Spacer(Modifier.width(M3ESpacing.tightGap))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = facet.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = M3EColor.text(),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = pluralStringResource(R.plurals.library_titles, facet.count, facet.count),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = M3EColor.textMuted(),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanguagePanel(facets: List<Facet>, onClick: (Facet) -> Unit) {
+    M3ETonalCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(M3ESpacing.micro),
+            verticalArrangement = Arrangement.spacedBy(M3ESpacing.micro)
+        ) {
+            facets.chunked(2).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(M3ESpacing.micro)
+                ) {
+                    row.forEach { facet ->
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clip(M3EShape.chip())
+                                .clickable { onClick(facet) }
+                                .padding(horizontal = M3ESpacing.tightGap),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .background(
+                                        M3EColor.accent().copy(alpha = 0.14f),
+                                        CircleShape
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = facet.code ?: facet.name.take(2).uppercase(Locale.US),
+                                    style = AppTextStyles.MonoLabel,
+                                    color = M3EColor.accentText(),
+                                    maxLines = 1
+                                )
+                            }
+                            Spacer(Modifier.width(M3ESpacing.tightGap))
+                            Text(
+                                text = facet.name,
+                                style = M3EType.action(),
+                                color = M3EColor.text(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(M3ESpacing.micro))
+                            Text(
+                                text = facet.count.toString(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = M3EColor.textMuted(),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    repeat(2 - row.size) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** Comma-separated facet counts, most common first. */
 private fun facets(

@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -24,15 +23,21 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -41,30 +46,28 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.vara.mediatracker.R
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.vara.mediatracker.R
 import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.model.CollectionEntity
-import com.vara.mediatracker.data.model.CollectionItemEntity
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.SmartRules
 import com.vara.mediatracker.di.AppContainer
@@ -78,10 +81,10 @@ import kotlinx.coroutines.withContext
 /**
  * Collections, in the [M3E] vocabulary.
  *
- * A two-column grid of tonal cards, each showing a cover strip from the titles it holds, its name
- * and how many it contains. Smart collections are marked, because Material's colour tactic is
- * about telling you something the label does not — and "this one keeps itself up to date" is
- * exactly that.
+ * A single list of tonal rows, each showing a cover strip from the titles it holds, its name,
+ * type/count/rule summary and a standard overflow menu. Pinned collections are a section at the
+ * top rather than a duplicated shelf; Smart and Manual collections follow, with empty groups
+ * omitted. On a tablet the rows flow into two columns.
  *
  * Tapping a card opens what it holds. A manual collection lists its members; a smart one is
  * evaluated against its rules, which is also what its count has to be: counting stored member rows
@@ -116,9 +119,11 @@ internal fun M3ERoughCollections(
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
     val live = remember(collections) { collections.filter { !it.isDeleted } }
-    val pinned = remember(live) { live.filter { it.isPinned } }
     val smart = remember(live) { live.filter { it.isSmart } }
     val mine = remember(live) { live.filterNot { it.isSmart } }
+    val pinned = remember(live) { live.filter { it.isPinned } }
+    val smartSection = remember(live) { live.filter { it.isSmart && !it.isPinned } }
+    val mineSection = remember(live) { live.filter { !it.isSmart && !it.isPinned } }
 
     val badgeLabels = remember(core) { core.badges.mapValues { it.value.badge.label } }
     val itemsById = remember(library) { library.associateBy { it.id } }
@@ -150,12 +155,107 @@ internal fun M3ERoughCollections(
 
     val resources = LocalResources.current
 
-    GridScaffold(
-        title = stringResource(R.string.collections_title),
-        eyebrow = pluralStringResource(R.plurals.collections_count, live.size, live.size),
-        columns = 2,
-        header = showHeader
+    fun deleteCollection(collection: CollectionEntity) {
+        val now = TrackingLogic.isoNow()
+        val collectionDao = container.database.collectionDao()
+        container.appScope.launch {
+            collectionDao.softDelete(collection.id, now)
+            // Push the tombstone immediately; the next sync would do it too, but the
+            // collection should disappear from the other device now.
+            runCatching {
+                container.syncManager().pushCollections(
+                    listOf(collection.copy(isDeleted = true, updatedAt = now))
+                )
+            }
+            withContext(Dispatchers.Main) {
+                creating = false
+                editing = null
+            }
+            // SnackbarHostState is Main-only. Waiting for Undo still belongs to this
+            // app-scoped sequence so navigation cannot strand a confirmed deletion.
+            val result = withContext(Dispatchers.Main) {
+                snackbar.showSnackbar(
+                    message = resources.getString(R.string.collections_deleted, collection.name),
+                    actionLabel = resources.getString(R.string.action_undo),
+                    duration = SnackbarDuration.Long
+                )
+            }
+            if (result == SnackbarResult.ActionPerformed) {
+                val restoredAt = TrackingLogic.isoNow()
+                collectionDao.restore(collection.id, restoredAt)
+                runCatching {
+                    container.syncManager().pushCollections(
+                        listOf(collection.copy(isDeleted = false, updatedAt = restoredAt))
+                    )
+                }
+                withContext(Dispatchers.Main) {
+                    AppToast.show(resources.getString(R.string.collections_restored, collection.name))
+                }
+            }
+        }
+    }
+
+    fun setPinned(collection: CollectionEntity, pinnedValue: Boolean) {
+        val now = TrackingLogic.isoNow()
+        val collectionDao = container.database.collectionDao()
+        container.appScope.launch {
+            // Re-read before writing: a cloud pull may have changed the same row while the menu
+            // was open, and only the pin flag should change here.
+            val latest = collectionDao.getCollection(collection.id) ?: collection
+            val updated = latest.copy(isPinned = pinnedValue, updatedAt = now)
+            collectionDao.upsertCollection(updated)
+            runCatching { container.syncManager().pushCollections(listOf(updated)) }
+        }
+    }
+
+    val renderRow: @Composable (CollectionEntity, Boolean) -> Unit = { collection, pinnedRow ->
+        val titles = membersOf(collection)
+        CollectionRow(
+            name = collection.name,
+            count = titles.size,
+            covers = titles.take(3).mapNotNull { it.posterUrl },
+            icon = collectionEmoji(collection.systemImage),
+            tint = collectionTint(titles),
+            isSmart = collection.isSmart,
+            isPinned = pinnedRow,
+            smartRules = collection.smartRules,
+            onTogglePin = { setPinned(collection, !collection.isPinned) },
+            onEdit = { editing = collection },
+            onDelete = { deleteCollection(collection) },
+            onClick = { onOpenList(collection.name, titles, ListSubtitle.None, ListLayout.Grid) }
+        )
+    }
+
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 260.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(M3EColor.page())
+            .then(if (showHeader) Modifier.statusBarsPadding() else Modifier)
+            .padding(horizontal = M3ESpacing.page),
+        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap),
+        verticalArrangement = Arrangement.spacedBy(M3ESpacing.rowGap)
     ) {
+        if (showHeader) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    Spacer(Modifier.height(M3ESpacing.pageVertical))
+                    M3EScreenHeader(
+                        title = stringResource(R.string.collections_title),
+                        eyebrow = pluralStringResource(
+                            R.plurals.collections_count,
+                            live.size,
+                            live.size
+                        )
+                    )
+                    Spacer(Modifier.height(M3ESpacing.cardGap))
+                }
+            }
+        } else {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Spacer(Modifier.height(M3ESpacing.tightGap))
+            }
+        }
 
         if (live.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -163,125 +263,90 @@ internal fun M3ERoughCollections(
                     title = stringResource(R.string.collections_empty_title),
                     body = stringResource(R.string.collections_empty_body),
                     action = {
-                        Button(onClick = { creating = true }) { Text(stringResource(R.string.collections_new)) }
+                        FilledTonalButton(onClick = { creating = true }) {
+                            Text(stringResource(R.string.collections_new), style = M3EType.action())
+                        }
                     }
                 )
             }
-        }
-
-        if (live.isNotEmpty()) {
-        if (pinned.isNotEmpty()) {
+        } else {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Column {
-                    M3ESectionHeader(
-                        stringResource(R.string.collections_pinned_header),
-                        icon = Icons.Default.PushPin,
-                        tint = M3EColor.accent()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.collections_breakdown,
+                            smart.size,
+                            mine.size
+                        ),
+                        style = M3EType.rowSupporting(),
+                        color = M3EColor.textMuted(),
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(Modifier.height(M3ESpacing.tightGap))
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)
-                    ) {
-                        pinned.forEach { collection ->
-                            val titles = membersOf(collection)
-                            item(key = "pinned_${collection.id}") {
-                                CollectionCard(
-                                    name = collection.name,
-                                    count = titles.size,
-                                    covers = titles.take(3).map { it.posterUrl },
-                                    icon = collectionEmoji(collection.systemImage),
-                                    tint = collectionTint(titles),
-                                    isSmart = collection.isSmart,
-                                    isPinned = true,
-                                    onMore = { editing = collection },
-                                    modifier = Modifier.width(236.dp),
-                                    onClick = {
-                                        onOpenList(collection.name, titles, ListSubtitle.None, ListLayout.Grid)
-                                    }
-                                )
-                            }
-                        }
+                    Spacer(Modifier.width(M3ESpacing.tightGap))
+                    FilledTonalButton(onClick = { creating = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(M3ESpacing.micro))
+                        Text(stringResource(R.string.collections_new), style = M3EType.action())
                     }
                 }
             }
-        }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
-                M3ESectionHeader(
-                    stringResource(R.string.collections_smart_header, smart.size),
-                    icon = Icons.Default.AutoAwesome,
-                    tint = M3EColor.accent()
-                )
+
+            if (pinned.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    M3ESectionHeader(
+                        title = stringResource(R.string.collections_pinned_header),
+                        icon = Icons.Default.PushPin,
+                        tint = M3EColor.accent(),
+                        trailing = { M3ECountBadge(pinned.size) }
+                    )
+                }
+                items(pinned, key = { "pinned_${it.id}" }) { collection ->
+                    renderRow(collection, true)
+                }
             }
-        }
-        if (smart.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    text = stringResource(R.string.collections_none_yet),
-                    style = M3EType.rowSupporting(),
-                    color = M3EColor.textMuted()
-                )
+
+            if (smartSection.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    M3ESectionHeader(
+                        title = stringResource(R.string.collections_smart_title),
+                        icon = Icons.Default.AutoAwesome,
+                        tint = M3EColor.positive(),
+                        trailing = { M3ECountBadge(smartSection.size) }
+                    )
+                }
+                items(smartSection, key = { "smart_${it.id}" }) { collection ->
+                    renderRow(collection, false)
+                }
             }
-        } else {
-            items(smart, key = { "smart_${it.id}" }) { collection ->
-                val titles = membersOf(collection)
-                CollectionCard(
-                    name = collection.name,
-                    count = titles.size,
-                    covers = titles.take(3).map { it.posterUrl },
-                    icon = collectionEmoji(collection.systemImage),
-                    tint = collectionTint(titles),
-                    isSmart = true,
-                    isPinned = collection.isPinned,
-                    onMore = { editing = collection },
-                    onClick = { onOpenList(collection.name, titles, ListSubtitle.None, ListLayout.Grid) }
-                )
+
+            if (mineSection.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    M3ESectionHeader(
+                        title = stringResource(R.string.collections_your_title),
+                        icon = Icons.Default.Bookmark,
+                        tint = M3EColor.warning(),
+                        trailing = { M3ECountBadge(mineSection.size) }
+                    )
+                }
+                items(mineSection, key = { "mine_${it.id}" }) { collection ->
+                    renderRow(collection, false)
+                }
             }
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
-                Spacer(Modifier.height(M3ESpacing.tightGap))
-                M3ESectionHeader(
-                    stringResource(R.string.collections_your_header, mine.size),
-                    icon = Icons.Default.Bookmark,
-                    tint = M3EColor.positive(),
-                    trailing = {
-                        TextButton(onClick = { creating = true }) {
-                            Text(stringResource(R.string.collections_new_short), style = M3EType.action())
-                        }
-                    }
+            Spacer(
+                Modifier.height(
+                    if (showHeader) LocalNavClearance.current else M3ESpacing.pageVertical
                 )
-            }
-        }
-        if (mine.isEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    text = stringResource(R.string.collections_none_yet),
-                    style = M3EType.rowSupporting(),
-                    color = M3EColor.textMuted()
-                )
-            }
-        } else {
-            items(mine, key = { "mine_${it.id}" }) { collection ->
-                val titles = membersOf(collection)
-                CollectionCard(
-                    name = collection.name,
-                    count = titles.size,
-                    covers = titles.take(3).map { it.posterUrl },
-                    icon = collectionEmoji(collection.systemImage),
-                    tint = collectionTint(titles),
-                    isSmart = false,
-                    isPinned = collection.isPinned,
-                    onMore = { editing = collection },
-                    onClick = { onOpenList(collection.name, titles, ListSubtitle.None, ListLayout.Grid) }
-                )
-            }
-        }
-        }
-
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Spacer(Modifier.height(LocalNavClearance.current))
+            )
         }
     }
 
@@ -323,46 +388,199 @@ internal fun M3ERoughCollections(
                     }
                 }
             },
-            onDelete = { collection ->
-                val now = TrackingLogic.isoNow()
-                val dao = container.database.collectionDao()
-                container.appScope.launch {
-                    dao.softDelete(collection.id, now)
-                    // Push the tombstone immediately; the next sync would do it too, but the
-                    // collection should disappear from the other device now.
-                    runCatching {
-                        container.syncManager().pushCollections(
-                            listOf(collection.copy(isDeleted = true, updatedAt = now))
+            onDelete = { collection -> deleteCollection(collection) }
+        )
+    }
+}
+
+/**
+ * A collection row: a three-poster cover strip on the left, name/type/count/rule summary in the
+ * middle, and the standard overflow menu on the right.
+ *
+ * Text sits beside the artwork instead of on top of it, so long names, contrast and large font
+ * scales do not depend on what poster happens to be behind a label.
+ */
+@Composable
+private fun CollectionRow(
+    name: String,
+    count: Int,
+    covers: List<String>,
+    icon: String,
+    tint: Color,
+    isSmart: Boolean,
+    isPinned: Boolean,
+    smartRules: String?,
+    onTogglePin: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onClick: () -> Unit
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val titlesLabel = pluralStringResource(R.plurals.collections_titles, count, count)
+    val ruleSummary = remember(smartRules) { SmartRules.decode(smartRules).summary }
+    val manualLabel = stringResource(R.string.collections_manual)
+    val meta = if (isSmart) "$titlesLabel · $ruleSummary" else "$titlesLabel · $manualLabel"
+    val coverShape = M3EShape.chip()
+
+    M3ETonalCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(M3ESpacing.tightGap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier
+                    .width(98.dp)
+                    .height(72.dp)
+                    .clip(coverShape)
+                    .background(tint.copy(alpha = 0.22f)),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (covers.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(text = icon, fontSize = 22.sp)
+                    }
+                } else {
+                    covers.forEach { poster ->
+                        AsyncImage(
+                            model = poster,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.weight(1f).fillMaxHeight()
                         )
-                    }
-                    withContext(Dispatchers.Main) {
-                        creating = false
-                        editing = null
-                    }
-                    // SnackbarHostState is Main-only. Waiting for Undo still belongs to this
-                    // app-scoped sequence so navigation cannot strand a confirmed deletion.
-                    val result = withContext(Dispatchers.Main) {
-                        snackbar.showSnackbar(
-                            message = resources.getString(R.string.collections_deleted, collection.name),
-                            actionLabel = resources.getString(R.string.action_undo),
-                            duration = SnackbarDuration.Long
-                        )
-                    }
-                    if (result == SnackbarResult.ActionPerformed) {
-                        val restoredAt = TrackingLogic.isoNow()
-                        dao.restore(collection.id, restoredAt)
-                        runCatching {
-                            container.syncManager().pushCollections(
-                                listOf(collection.copy(isDeleted = false, updatedAt = restoredAt))
-                            )
-                        }
-                        withContext(Dispatchers.Main) {
-                            AppToast.show(resources.getString(R.string.collections_restored, collection.name))
-                        }
                     }
                 }
             }
-        )
+            Spacer(Modifier.width(M3ESpacing.tightGap))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(M3ESpacing.micro)
+                ) {
+                    if (isPinned) {
+                        Icon(
+                            imageVector = Icons.Default.PushPin,
+                            contentDescription = stringResource(R.string.collections_pinned_header),
+                            tint = M3EColor.accent(),
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = M3EColor.text(),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (isSmart) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = M3EColor.emphasis(),
+                            contentColor = M3EColor.onEmphasis()
+                        ) {
+                            Text(
+                                text = stringResource(R.string.collections_smart_badge),
+                                style = AppTextStyles.MonoLabel,
+                                modifier = Modifier.padding(
+                                    horizontal = M3ESpacing.tightGap,
+                                    vertical = 3.dp
+                                )
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = M3EColor.textMuted(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(M3ESpacing.micro))
+            Box {
+                IconButton(
+                    onClick = { menuOpen = true },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = stringResource(R.string.collections_actions),
+                        tint = M3EColor.textMuted(),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false }
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (isPinned) {
+                                    stringResource(R.string.collections_unpin)
+                                } else {
+                                    stringResource(R.string.collections_pin)
+                                }
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.PushPin,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onTogglePin()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.collections_edit)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onEdit()
+                        }
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.action_delete),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onDelete()
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -528,163 +746,10 @@ internal fun collectionEmoji(raw: String?): String =
 private fun collectionTint(titles: List<MediaItemEntity>): Color {
     val hex = titles.firstOrNull()?.themeColorHex
     return hex?.let {
-        runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull()
-    } ?: M3EColor.accent()
-}
-
-/**
- * A collection card: a cover face with the name, count and state laid over the artwork.
- *
- * The strip is the sanctioned composition here — three posters in a row read as one object,
- * which no single Material component expresses. The name and count sit on a bottom scrim the way
- * the Cards app's card faces do, so the card reads as one surface instead of a picture with a
- * caption block under it.
- */
-@Composable
-private fun CollectionCard(
-    name: String,
-    count: Int,
-    covers: List<String?>,
-    icon: String,
-    tint: Color,
-    isSmart: Boolean,
-    isPinned: Boolean = false,
-    onMore: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    M3ETonalCard(modifier = modifier, onClick = onClick) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(3f / 2f)
-                .background(tint.copy(alpha = 0.20f))
-        ) {
-            if (covers.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    covers.forEach { poster ->
-                        AsyncImage(
-                            model = poster,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.weight(1f).fillMaxSize()
-                        )
-                    }
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.35f to Color.Transparent,
-                            1f to M3EColor.artworkScrim.copy(alpha = 0.92f)
-                        )
-                    )
+        runCatching {
+            Color(
+                android.graphics.Color.parseColor(if (it.startsWith("#")) it else "#$it")
             )
-
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(M3ESpacing.tightGap),
-                horizontalArrangement = Arrangement.spacedBy(M3ESpacing.micro),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (isSmart) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = M3EColor.emphasis(),
-                        contentColor = M3EColor.onEmphasis()
-                    ) {
-                        Text(
-                            text = stringResource(R.string.collections_smart_badge),
-                            style = AppTextStyles.MonoLabel,
-                            modifier = Modifier.padding(horizontal = M3ESpacing.tightGap, vertical = 3.dp)
-                        )
-                    }
-                }
-                if (isPinned) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = M3EColor.artworkScrim.copy(alpha = 0.55f),
-                        contentColor = M3EColor.onArtwork
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.PushPin,
-                            contentDescription = stringResource(R.string.collections_pinned_header),
-                            modifier = Modifier
-                                .padding(horizontal = M3ESpacing.tightGap, vertical = M3ESpacing.micro)
-                                .size(12.dp)
-                        )
-                    }
-                }
-            }
-
-            if (onMore != null) {
-                IconButton(
-                    onClick = onMore,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(M3ESpacing.micro)
-                        .minimumInteractiveComponentSize()
-                        .size(32.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(M3EColor.artworkScrim.copy(alpha = 0.45f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = stringResource(R.string.collections_actions),
-                            tint = M3EColor.onArtwork,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .padding(M3ESpacing.tightGap)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = CircleShape,
-                        color = M3EColor.artworkScrim.copy(alpha = 0.35f)
-                    ) {
-                        Text(
-                            text = icon,
-                            fontSize = 14.sp,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(M3ESpacing.tightGap))
-                    Text(
-                        text = name,
-                        style = M3EType.rowTitleStrong(),
-                        color = M3EColor.onArtwork,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Text(
-                    text = pluralStringResource(R.plurals.collections_titles, count, count),
-                    style = M3EType.rowSupporting(),
-                    color = M3EColor.onArtwork.copy(alpha = 0.82f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
+        }.getOrNull()
+    } ?: M3EColor.accent()
 }

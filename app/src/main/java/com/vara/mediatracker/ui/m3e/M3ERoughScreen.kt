@@ -377,6 +377,8 @@ fun M3ERoughScreen(
                     core = core,
                     snackbar = snackbar,
                     tab = hubTab,
+                    onTabChange = { hubTab = it },
+                    onBack = { stack = stack.dropLast(1) },
                     onOpenList = { title, items, kind, layout ->
                         stack = stack + Overlay.Titles(title, items, kind, layout)
                     }
@@ -500,14 +502,14 @@ fun M3ERoughScreen(
         // Search carries its own visible Close above the keyboard now, so the bar does not
         // need to sit under the IME offering a second, hidden one. It comes back when the
         // keyboard is dismissed.
-        if (!expanded && !(overlay is Overlay.Search && imeVisible)) {
+        // The Hub owns both its tabs and its back arrow, so the floating bar hides there rather
+        // than repeating the way back. The expanded rail stays for the wider window.
+        if (!expanded && !(overlay is Overlay.Search && imeVisible) && overlay !is Overlay.Hub) {
             FloatingNav(
                 selected = if (overlay == null) section else -1,
                 onSelect = navOnSelect,
                 onSearch = navOnSearch,
                 searching = overlay is Overlay.Search,
-                hubTab = if (overlay is Overlay.Hub) hubTab else null,
-                onHubTab = { hubTab = it },
                 parentLabel = navParentLabel,
                 parentIcon = navParentIcon,
                 onBackToParent = { stack = stack.dropLast(1) },
@@ -529,8 +531,6 @@ fun M3ERoughScreen(
                 onSelect = navOnSelect,
                 onSearch = navOnSearch,
                 searching = overlay is Overlay.Search,
-                hubTab = if (overlay is Overlay.Hub) hubTab else null,
-                onHubTab = { hubTab = it },
                 parentLabel = navParentLabel,
                 parentIcon = navParentIcon,
                 onBackToParent = { stack = stack.dropLast(1) },

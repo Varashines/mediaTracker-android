@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Home
@@ -51,8 +49,6 @@ internal fun ExpandedNavRail(
     parentLabel: String? = null,
     parentIcon: ImageVector = Icons.AutoMirrored.Filled.ArrowBack,
     onBackToParent: () -> Unit = {},
-    hubTab: Int? = null,
-    onHubTab: (Int) -> Unit = {},
     onDelete: (() -> Unit)? = null,
     calendarBadge: Int? = null,
     settingsStale: Boolean = false,
@@ -90,20 +86,6 @@ internal fun ExpandedNavRail(
                         )
                     }
                 )
-                if (hubTab != null) {
-                    NavigationRailItem(
-                        selected = hubTab == 0,
-                        onClick = { onHubTab(0) },
-                        icon = { Icon(Icons.Default.AutoAwesome, contentDescription = null) },
-                        label = { Text(stringResource(R.string.hub_tab_smart), style = M3EType.action()) }
-                    )
-                    NavigationRailItem(
-                        selected = hubTab == 1,
-                        onClick = { onHubTab(1) },
-                        icon = { Icon(Icons.Default.Bookmarks, contentDescription = null) },
-                        label = { Text(stringResource(R.string.hub_tab_lists), style = M3EType.action()) }
-                    )
-                }
             } else {
                 NavigationRailItem(
                     selected = selected == HOME,
@@ -185,9 +167,6 @@ internal fun FloatingNav(
     parentLabel: String? = null,
     parentIcon: ImageVector = Icons.AutoMirrored.Filled.ArrowBack,
     onBackToParent: () -> Unit = {},
-    /** Set when the Hub is the screen: its two tabs, as icons beside the way back. */
-    hubTab: Int? = null,
-    onHubTab: (Int) -> Unit = {},
     /** Removes the title on screen. Null when there is nothing to remove. */
     onDelete: (() -> Unit)? = null,
     /** Upcoming releases, for the Calendar pill. */
@@ -228,17 +207,6 @@ internal fun FloatingNav(
                         active = true,
                         onClick = onBackToParent
                     )
-                    if (hubTab != null) {
-                        // The Hub's two are peers of each other and of where you came from, so they
-                        // sit in the bar beside the way out rather than floating under the title.
-                        VerticalDivider(
-                            modifier = Modifier
-                                .height(24.dp)
-                                .padding(horizontal = 2.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant
-                        )
-                        HubTabIcons(selected = hubTab, onSelect = onHubTab)
-                    }
                 } else {
                 NavPill(
                     Icons.Default.Home,
@@ -316,36 +284,6 @@ internal fun FloatingNav(
                 }
             }
         }
-    }
-}
-
-/** One section in the bar: icon always, name only when it is the current one. */
-@Composable
-internal fun HubTabIcons(selected: Int, onSelect: (Int) -> Unit) {
-    HubTabIconsRow(selected = selected, onSelect = onSelect)
-}
-
-@Composable
-internal fun HubTabIconsRow(selected: Int, onSelect: (Int) -> Unit) {
-    IconToggleButton(
-        checked = selected == 0,
-        onCheckedChange = { onSelect(0) }
-    ) {
-        Icon(
-            imageVector = Icons.Default.AutoAwesome,
-            contentDescription = stringResource(R.string.hub_tab_smart),
-            tint = if (selected == 0) M3EColor.accent() else M3EColor.textMuted()
-        )
-    }
-    IconToggleButton(
-        checked = selected == 1,
-        onCheckedChange = { onSelect(1) }
-    ) {
-        Icon(
-            imageVector = Icons.Default.Bookmarks,
-            contentDescription = stringResource(R.string.collections_title),
-            tint = if (selected == 1) M3EColor.accent() else M3EColor.textMuted()
-        )
     }
 }
 
