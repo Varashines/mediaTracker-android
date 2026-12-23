@@ -11,6 +11,9 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import com.vara.mediatracker.data.model.MediaItemEntity
@@ -80,15 +83,42 @@ internal fun GridList(list: SectionList, onOpen: (MediaItemEntity) -> Unit, onBa
         }
         items(list.items, key = { it.id }) { item ->
             val hero = rememberTileOrigin(item.id)
+            val year = item.releaseDate?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
+            val type = if (item.type.contains("TV", ignoreCase = true)) "TV" else "Movie"
+            val meta = if (year != null) "$type · $year" else type
             M3EArtworkCard(title = item.title, onClick = { hero.record(); onOpen(item) }) {
-                PosterTile(
-                    posterUrl = item.posterUrl,
-                    title = item.title,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(2f / 3f)
-                        .then(hero.modifier)
-                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(2f / 3f)
+                            .shadow(5.dp, M3EShape.chip())
+                            .then(hero.modifier)
+                    ) {
+                        PosterTile(
+                            posterUrl = item.posterUrl,
+                            title = item.title,
+                            decorative = true,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = M3EColor.text(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = M3EColor.textMuted(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {

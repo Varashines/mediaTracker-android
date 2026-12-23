@@ -105,7 +105,6 @@ fun M3ERoughSettings(
     // ── Appearance ───────────────────────────────────────────────────────────────────────────
     var themeMode by rememberSaveable { mutableIntStateOf(prefs.themeMode) }
     var preset by rememberSaveable { mutableIntStateOf(prefs.themePreset) }
-    var backupShown by rememberSaveable { mutableStateOf(false) }
 
     // ── Notifications ────────────────────────────────────────────────────────────────────────
     var notificationsEnabled by rememberSaveable { mutableStateOf(prefs.notificationsEnabled) }
@@ -148,10 +147,18 @@ fun M3ERoughSettings(
     var supabaseAnonKey by rememberSaveable { mutableStateOf(prefs.supabaseAnonKey) }
     var syncKey by rememberSaveable { mutableStateOf(prefs.syncKey) }
     var tmdbKey by rememberSaveable { mutableStateOf(prefs.tmdbApiKey) }
+    var keysEdited by remember { mutableStateOf(false) }
+    var keysSaved by remember { mutableStateOf(false) }
     LaunchedEffect(supabaseUrl, supabaseAnonKey, syncKey, tmdbKey) {
-        delay(400)
-        prefs.saveCredentials(supabaseUrl, supabaseAnonKey, syncKey, tmdbKey)
+        if (keysEdited) {
+            delay(400)
+            prefs.saveCredentials(supabaseUrl, supabaseAnonKey, syncKey, tmdbKey)
+            keysSaved = true
+            keysEdited = false
+        }
     }
+    var refreshingEpisodes by remember { mutableStateOf(false) }
+    var resyncing by remember { mutableStateOf(false) }
 
     val closeSettings: () -> Unit = {
         prefs.saveCredentials(supabaseUrl, supabaseAnonKey, syncKey, tmdbKey)
@@ -308,9 +315,12 @@ fun M3ERoughSettings(
 
     /** Pulls everything again. The only sync Settings offers now; the everyday one is on Home. */
     fun resync() {
+        if (resyncing) return
+        resyncing = true
         scope.launch {
             val summary = ManualSync.run(container, context, resetWatermark = true)
             withContext(Dispatchers.Main) {
+                resyncing = false
                 if (summary != null) {
                     lastSyncedAt = SyncScheduler.lastSyncTimestamp(context)
                     lastSummary = summary
@@ -497,10 +507,10 @@ fun M3ERoughSettings(
                             supabaseAnonKey = supabaseAnonKey,
                             syncKey = syncKey,
                             tmdbKey = tmdbKey,
-                            onSupabaseUrl = { supabaseUrl = it },
-                            onSupabaseAnonKey = { supabaseAnonKey = it },
-                            onSyncKey = { syncKey = it },
-                            onTmdbKey = { tmdbKey = it },
+                            onSupabaseUrl = { if (supabaseUrl != it) { supabaseUrl = it; keysEdited = true; keysSaved = false } },
+                            onSupabaseAnonKey = { if (supabaseAnonKey != it) { supabaseAnonKey = it; keysEdited = true; keysSaved = false } },
+                            onSyncKey = { if (syncKey != it) { syncKey = it; keysEdited = true; keysSaved = false } },
+                            onTmdbKey = { if (tmdbKey != it) { tmdbKey = it; keysEdited = true; keysSaved = false } },
                             keysExpanded = keysExpanded,
                             onToggleKeys = {
                                 haptics.tap()
@@ -520,15 +530,27 @@ fun M3ERoughSettings(
                                 regionExpanded = false
                             },
                             onRefreshEpisodes = {
-                                haptics.tap()
-                                SyncScheduler.enrichEpisodesNow(context, forceAll = true)
-                                AppToast.show(resources.getString(R.string.settings_refreshing_episodes))
+                                if (!refreshingEpisodes) {
+                                    haptics.tap()
+                                    refreshingEpisodes = true
+                                    SyncScheduler.enrichEpisodesNow(context, forceAll = true)
+                                    AppToast.show(resources.getString(R.string.settings_refreshing_episodes))
+                                    scope.launch {
+                                        delay(1500)
+                                        refreshingEpisodes = false
+                                    }
+                                }
                             },
                             onResync = {
-                                haptics.tap()
-                                AppToast.show(resources.getString(R.string.settings_pulling_cloud))
-                                resync()
-                            }
+                                if (!resyncing) {
+                                    haptics.tap()
+                                    AppToast.show(resources.getString(R.string.settings_pulling_cloud))
+                                    resync()
+                                }
+                            },
+                            refreshingEpisodes = refreshingEpisodes,
+                            resyncing = resyncing,
+                            keysSaved = keysSaved
                         )
                     }
                 }
@@ -543,7 +565,14 @@ fun M3ERoughSettings(
                     }
                     item {
                         DataSection(
-                            onOpenBackup = { haptics.tap(); backupShown = true },
+                            onExportBackup = {
+                                haptics.tap()
+                                exportBackup()
+                            },
+                            onImportBackup = {
+                                haptics.tap()
+                                backupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                            },
                             onExportCsv = {
                                 haptics.tap()
                                 csvLauncher.launch("mediatracker-watch-history-${LocalDate.now()}.csv")
@@ -558,22 +587,6 @@ fun M3ERoughSettings(
             }
             item { Spacer(Modifier.height(LocalNavClearance.current)) }
         }
-    }
-
-    if (backupShown) {
-        BackupSheet(
-            onDismiss = { backupShown = false },
-            onExport = {
-                haptics.tap()
-                backupShown = false
-                exportBackup()
-            },
-            onImport = {
-                haptics.tap()
-                backupShown = false
-                backupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-            }
-        )
     }
 
     pendingImport?.let { parsed ->

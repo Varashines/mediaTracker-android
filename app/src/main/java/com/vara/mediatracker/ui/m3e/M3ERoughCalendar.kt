@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -497,7 +498,8 @@ fun M3ERoughCalendar(
                             DateHeader(
                                 day = day,
                                 count = dayEvents.size,
-                                label = fullLabel
+                                label = fullLabel,
+                                today = today
                             )
                         }
                         items(dayEvents, key = { "event_${day}_${it.item.id}" }) { event ->
@@ -595,12 +597,13 @@ fun M3ERoughCalendar(
     }
 }
 
-/** A day's heading in the agenda: its date and how many releases land on it. */
+/** A day's heading in the agenda: date, optional Today eyebrow, and a count pill. */
 @Composable
 private fun DateHeader(
     day: LocalDate,
     count: Int,
-    label: DateTimeFormatter
+    label: DateTimeFormatter,
+    today: LocalDate
 ) {
     Row(
         modifier = Modifier
@@ -609,19 +612,37 @@ private fun DateHeader(
             .padding(vertical = M3ESpacing.tightGap),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = label.format(day),
-            style = MaterialTheme.typography.titleSmall,
-            color = M3EColor.text(),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = pluralStringResource(R.plurals.calendar_releases, count, count),
-            style = MaterialTheme.typography.bodySmall,
-            color = M3EColor.textMuted()
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            if (day == today) {
+                Text(
+                    text = stringResource(R.string.calendar_today).uppercase(),
+                    style = com.vara.mediatracker.ui.theme.AppTextStyles.MonoLabel,
+                    color = M3EColor.accentText()
+                )
+            }
+            Text(
+                text = label.format(day),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = M3EColor.text(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Surface(
+            shape = M3EShape.chip(),
+            color = M3EColor.card()
+        ) {
+            Text(
+                text = pluralStringResource(R.plurals.calendar_releases, count, count),
+                style = MaterialTheme.typography.bodySmall,
+                color = M3EColor.textMuted(),
+                modifier = Modifier.padding(
+                    horizontal = M3ESpacing.tightGap,
+                    vertical = M3ESpacing.micro
+                )
+            )
+        }
     }
 }
 
@@ -867,20 +888,28 @@ private fun ReleaseRow(
     time: LocalTime?,
     onClick: (() -> Unit)? = null
 ) {
+    val clock = releaseTimeLabel(time)
     M3ETonalCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(M3ESpacing.inlineGap),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            PosterTile(
-                posterUrl = item.posterUrl,
-                title = item.title,
-                decorative = true,
+            Box(
                 modifier = Modifier
-                    .width(44.dp)
-                    .height(66.dp)
-            )
-            Spacer(Modifier.width(M3ESpacing.inlineGap))
+                    .width(48.dp)
+                    .height(72.dp)
+                    .shadow(3.dp, M3EShape.chip())
+            ) {
+                PosterTile(
+                    posterUrl = item.posterUrl,
+                    title = item.title,
+                    decorative = true,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title,
@@ -889,13 +918,31 @@ private fun ReleaseRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = releaseSupport(item.type, episodes, time),
+                    text = releaseSupport(item.type, episodes),
                     style = M3EType.rowSupporting(),
                     color = M3EColor.textMuted(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+            if (clock != null) {
+                Spacer(Modifier.width(M3ESpacing.tightGap))
+                Surface(
+                    shape = M3EShape.chip(),
+                    color = M3EColor.accent().copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, M3EColor.accent().copy(alpha = 0.28f))
+                ) {
+                    Text(
+                        text = clock,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = M3EColor.accentText(),
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                    )
+                }
             }
         }
     }
@@ -908,29 +955,26 @@ private fun ReleaseRow(
  * whose episode row has not been enriched yet, falls back to saying what it is rather than
  * inventing a time.
  */
+private fun releaseTimeLabel(time: LocalTime?): String? = time?.let {
+    DateTimeFormatter.ofPattern(
+        android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "hm"),
+        Locale.getDefault()
+    ).format(it)
+}
+
 private fun releaseSupport(
     type: String,
-    episodes: List<EpisodeEntity>,
-    time: LocalTime?
+    episodes: List<EpisodeEntity>
 ): String {
-    // The resolved local time, not the raw airTime field: the field is the broadcaster's clock,
-    // and a title airing at 21:00 in New York is not 21:00 here.
-    val clock = time?.let {
-        DateTimeFormatter.ofPattern(
-            android.text.format.DateFormat.getBestDateTimePattern(Locale.getDefault(), "hm"),
-            Locale.getDefault()
-        ).format(it)
-    }
-    if (episodes.isEmpty()) return listOfNotNull(type, clock).joinToString(" · ")
+    if (episodes.isEmpty()) return type
 
     // Named individually up to three, then by season: "S2 E1, E2, E3" is a schedule, "Season 2" is
     // what you want to know once the list would stop being one — the Mac's wording.
     val season = episodes.first().seasonNumber
-    val codes = if (episodes.size > 3) {
+    return if (episodes.size > 3) {
         "Season $season"
     } else {
         val numbers = episodes.sortedBy { it.episodeNumber }.joinToString(", ") { "E${it.episodeNumber}" }
         "S$season $numbers"
     }
-    return if (clock == null) codes else "$codes · $clock"
 }

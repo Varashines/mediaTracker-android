@@ -318,7 +318,11 @@ fun M3ERoughScreen(
                             title,
                             items,
                             kind,
-                            if (kind == ListSubtitle.Arrival) ListLayout.ComingSoon else ListLayout.Rows
+                            when (kind) {
+                                ListSubtitle.Arrival -> ListLayout.ComingSoon
+                                ListSubtitle.None -> ListLayout.Grid
+                                ListSubtitle.Episode -> ListLayout.Rows
+                            }
                         )
                     },
                     onSearch = { stack = stack + Overlay.Search }

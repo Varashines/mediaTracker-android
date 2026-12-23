@@ -249,6 +249,9 @@
     <string name="settings_region_auto_short">Auto</string>
     <string name="settings_keys_inline_note">Stored on this device only. Changes save automatically.</string>
     <string name="settings_preview_active_tag">ACTIVE</string>
+    <string name="settings_refreshing_action">Refreshing…</string>
+    <string name="settings_resyncing_action">Resyncing…</string>
+    <string name="settings_keys_saved">Saved</string>
     <!-- Settings dialogs. -->
     <string name="settings_keys_note">The four this app syncs with. Stored on this device only.</string>
     <string name="field_supabase_url">Supabase URL</string>

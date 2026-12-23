@@ -147,6 +147,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -649,7 +650,11 @@ private fun LibraryGridCard(
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = null,
-                            tint = Color(0xFF06251D),
+                            tint = if (M3EColor.positive().luminance() > 0.5f) {
+                                M3EColor.logoInk
+                            } else {
+                                Color.White
+                            },
                             modifier = Modifier.size(12.dp)
                         )
                     }

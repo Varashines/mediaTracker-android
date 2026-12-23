@@ -381,6 +381,7 @@ private fun SettingsIconBlob(
 
 @Composable
 private fun SettingsMiniTag(text: String, color: Color) {
+    val textColor = readableTextColor(color, M3EColor.card())
     Surface(
         shape = M3EShape.chip(),
         color = color.copy(alpha = 0.13f),
@@ -390,7 +391,7 @@ private fun SettingsMiniTag(text: String, color: Color) {
             text = text,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = color,
+            color = textColor,
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
@@ -416,20 +417,37 @@ private fun SettingsValuePill(text: String) {
 }
 
 @Composable
-private fun SettingsActionPill(text: String, tint: Color) {
+private fun SettingsActionPill(
+    text: String,
+    tint: Color,
+    running: Boolean = false,
+    runningText: String = text
+) {
+    val textColor = readableTextColor(tint, M3EColor.card())
     Surface(
         shape = M3EShape.chip(),
-        color = tint.copy(alpha = 0.13f),
-        border = BorderStroke(1.dp, tint.copy(alpha = 0.26f))
+        color = tint.copy(alpha = if (running) 0.08f else 0.13f),
+        border = BorderStroke(1.dp, tint.copy(alpha = if (running) 0.18f else 0.26f))
     ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = tint,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (running) {
+                LoadingIndicator(
+                    modifier = Modifier.size(13.dp),
+                    color = tint
+                )
+            }
+            Text(
+                text = if (running) runningText else text,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = textColor,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -809,7 +827,10 @@ internal fun CloudSyncSection(
     onToggleRegion: () -> Unit,
     onSelectRegion: (String) -> Unit,
     onRefreshEpisodes: () -> Unit,
-    onResync: () -> Unit
+    onResync: () -> Unit,
+    refreshingEpisodes: Boolean = false,
+    resyncing: Boolean = false,
+    keysSaved: Boolean = false
 ) {
     val keysSummary = when {
         isCloudConnected && isTmdbConnected -> stringResource(R.string.settings_keys_cloud_tmdb)
@@ -936,7 +957,9 @@ internal fun CloudSyncSection(
                 trailing = {
                     SettingsActionPill(
                         text = stringResource(R.string.settings_action_refresh),
-                        tint = M3EColor.accent()
+                        tint = M3EColor.accent(),
+                        running = refreshingEpisodes,
+                        runningText = stringResource(R.string.settings_refreshing_action)
                     )
                 }
             )
@@ -950,7 +973,9 @@ internal fun CloudSyncSection(
                 trailing = {
                     SettingsActionPill(
                         text = stringResource(R.string.settings_action_resync),
-                        tint = M3EColor.warning()
+                        tint = M3EColor.warning(),
+                        running = resyncing,
+                        runningText = stringResource(R.string.settings_resyncing_action)
                     )
                 }
             )
@@ -1016,14 +1041,34 @@ internal fun CloudSyncSection(
                 iconTint = M3EColor.accent(),
                 onClick = onToggleKeys,
                 trailing = {
-                    Icon(
-                        imageVector = Icons.Default.ExpandMore,
-                        contentDescription = null,
-                        tint = M3EColor.textMuted(),
-                        modifier = Modifier
-                            .size(20.dp)
-                            .rotate(if (keysExpanded) 180f else 0f)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (keysSaved) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = M3EColor.positive(),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_keys_saved),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = M3EColor.positive(),
+                                maxLines = 1
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.ExpandMore,
+                            contentDescription = null,
+                            tint = M3EColor.textMuted(),
+                            modifier = Modifier
+                                .size(20.dp)
+                                .rotate(if (keysExpanded) 180f else 0f)
+                        )
+                    }
                 }
             )
             AnimatedVisibility(
@@ -1081,6 +1126,7 @@ private fun RegionChip(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val selectedInk = readableTextColor(M3EColor.warning(), M3EColor.card())
     Surface(
         onClick = onClick,
         shape = M3EShape.chip(),
@@ -1096,7 +1142,7 @@ private fun RegionChip(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = if (selected) M3EColor.warning() else M3EColor.textMuted(),
+            color = if (selected) selectedInk else M3EColor.textMuted(),
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         )
@@ -1105,7 +1151,8 @@ private fun RegionChip(
 
 @Composable
 internal fun DataSection(
-    onOpenBackup: () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
     onExportCsv: () -> Unit,
     onOpenHistory: () -> Unit
 ) {
@@ -1116,17 +1163,25 @@ internal fun DataSection(
         SettingsSection(label = stringResource(R.string.settings_backup_restore)) {
             SettingsRow(
                 icon = Icons.Outlined.Save,
-                title = stringResource(R.string.settings_backup),
-                subtitle = stringResource(R.string.settings_backup_sub),
+                title = stringResource(R.string.settings_export_library),
+                subtitle = stringResource(R.string.settings_export_library_sub),
                 iconTint = M3EColor.accent(),
-                onClick = onOpenBackup
+                onClick = onExportBackup
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Outlined.UploadFile,
+                title = stringResource(R.string.settings_import_backup),
+                subtitle = stringResource(R.string.settings_import_backup_sub),
+                iconTint = M3EColor.warning(),
+                onClick = onImportBackup
             )
             SettingsDivider()
             SettingsRow(
                 icon = Icons.Outlined.TableChart,
                 title = stringResource(R.string.settings_csv),
                 subtitle = stringResource(R.string.settings_csv_sub),
-                iconTint = M3EColor.warning(),
+                iconTint = M3EColor.positive(),
                 onClick = onExportCsv
             )
         }

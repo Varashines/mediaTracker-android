@@ -4,6 +4,7 @@ import android.content.Intent
 import android.provider.CalendarContract
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
@@ -23,6 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -88,36 +92,40 @@ internal fun LazyListScope.detailSeasons(
                 // heading: no caret, and nothing to tap. Offering a picker for a list of
                 // one is a control that can only disappoint.
                 val canPickSeason = seasons.size > 1
-                Row(
-                    modifier = Modifier
-                        .clip(M3EShape.chip())
-                        .then(
-                            if (canPickSeason) {
-                                Modifier.clickable {
-                                    onPickSeason()
-                                }
-                            } else {
-                                Modifier
-                            }
-                        )
-                        .minimumInteractiveComponentSize()
-                        .padding(horizontal = M3ESpacing.tightGap, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    onClick = onPickSeason,
+                    enabled = canPickSeason,
+                    shape = M3EShape.chip(),
+                    color = if (canPickSeason) M3EColor.card() else Color.Transparent,
+                    border = if (canPickSeason) {
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
-                    Text(
-                        text = stringResource(R.string.detail_season_number, currentSeason),
-                        style = M3EType.sectionTitle(),
-                        color = M3EColor.text(),
-                        modifier = Modifier.semantics { heading() }
-                    )
-                    if (canPickSeason) {
-                        Spacer(Modifier.width(M3ESpacing.micro))
-                        Icon(
-                            imageVector = Icons.Default.ExpandMore,
-                            contentDescription = stringResource(R.string.detail_change_season),
-                            tint = M3EColor.accent(),
-                            modifier = Modifier.size(20.dp)
+                    Row(
+                        modifier = Modifier.padding(
+                            horizontal = if (canPickSeason) 12.dp else 4.dp,
+                            vertical = 6.dp
+                        ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.detail_season_number, currentSeason),
+                            style = M3EType.sectionTitle(),
+                            color = M3EColor.text(),
+                            modifier = Modifier.semantics { heading() }
                         )
+                        if (canPickSeason) {
+                            Spacer(Modifier.width(M3ESpacing.micro))
+                            Icon(
+                                imageVector = Icons.Default.ExpandMore,
+                                contentDescription = stringResource(R.string.detail_change_season),
+                                tint = M3EColor.accent(),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -363,13 +371,24 @@ internal fun EpisodeRow(episode: EpisodeEntity, watched: Boolean, onToggle: (Boo
             modifier = Modifier.fillMaxWidth().padding(M3ESpacing.inlineGap),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = stringResource(R.string.detail_episode_short, episode.episodeNumber),
-                style = M3EType.metric(),
-                color = numberColor,
-                maxLines = 1,
-                modifier = Modifier.width(56.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(
+                        if (watched) M3EColor.positive().copy(alpha = 0.14f)
+                        else M3EColor.accent().copy(alpha = 0.13f),
+                        RoundedCornerShape(14.dp, 7.dp, 14.dp, 7.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stringResource(R.string.detail_episode_short, episode.episodeNumber),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = numberColor,
+                    maxLines = 1
+                )
+            }
             Spacer(Modifier.width(M3ESpacing.inlineGap))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -416,21 +435,50 @@ internal fun EpisodeRow(episode: EpisodeEntity, watched: Boolean, onToggle: (Boo
     }
 }
 
-/** One suggestion, as the Library shows a title: poster over name. */
+/** One suggestion, as the refined Library grid shows a title: poster, name and type/year. */
 @Composable
 internal fun RelatedCard(result: TMDBSearchItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val title = result.title ?: result.name ?: stringResource(R.string.search_untitled)
+    val isTv = result.media_type == "tv"
+    val year = (result.release_date ?: result.first_air_date)?.take(4)
+        ?.takeIf { it.length == 4 && it.all(Char::isDigit) }
+    val type = if (isTv) stringResource(R.string.search_type_tv) else stringResource(R.string.search_type_movie)
+    val meta = if (year != null) "$type · $year" else type
     M3EArtworkCard(title = title, modifier = modifier, onClick = onClick) {
-        AsyncImage(
-            model = TMDBClient.buildPosterUrl(result.poster_path),
-            contentDescription = title,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(2f / 3f)
-                .clip(M3EShape.chip())
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-        )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+                    .shadow(4.dp, M3EShape.chip())
+            ) {
+                AsyncImage(
+                    model = TMDBClient.buildPosterUrl(result.poster_path),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(M3EShape.chip())
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = M3EColor.text(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = M3EColor.textMuted(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
