@@ -620,12 +620,13 @@ internal fun CredentialField(
     masked: Boolean = false
 ) {
     var revealed by rememberSaveable { mutableStateOf(false) }
-    OutlinedTextField(
+    TextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
         singleLine = true,
-        shape = M3EShape.chip(),
+        shape = TextFieldDefaults.roundedShape,
+        colors = TextFieldDefaults.tonalColors(),
         visualTransformation = if (masked && !revealed) {
             PasswordVisualTransformation()
         } else {
@@ -682,7 +683,7 @@ internal fun TimePickerPopup(
     // them lives in the dialog's own header, next to the title.
     var displayMode by remember { mutableStateOf(TimePickerDisplayMode.Picker) }
 
-    TimePickerDialog(
+    VibrantTimePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(
@@ -696,14 +697,6 @@ internal fun TimePickerPopup(
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.action_cancel), style = M3EType.action())
             }
-        },
-        title = {
-            Text(
-                text = title,
-                style = M3EType.rowTitle(),
-                fontWeight = FontWeight.SemiBold,
-                color = M3EColor.text()
-            )
         },
         modeToggleButton = {
             TimePickerDialogDefaults.DisplayModeToggle(
@@ -720,6 +713,13 @@ internal fun TimePickerPopup(
             )
         }
     ) {
+        Text(
+            text = title,
+            style = M3EType.rowTitle(),
+            fontWeight = FontWeight.SemiBold,
+            color = M3EColor.text(),
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
         when (displayMode) {
             TimePickerDisplayMode.Input -> TimeInput(state = state)
             else -> TimePicker(state = state)

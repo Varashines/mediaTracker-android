@@ -85,7 +85,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -498,24 +500,14 @@ private fun LibraryMenuSegment(
             onDismissRequest = { expanded = false }
         ) {
             options.forEach { (value, display) ->
-                DropdownMenuItem(
-                    text = { Text(display, style = M3EType.action()) },
-                    trailingIcon = if (value == selected) {
-                        {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = M3EColor.accent(),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    } else {
-                        null
-                    },
+                SelectableDropdownMenuItem(
+                    selected = value == selected,
                     onClick = {
                         expanded = false
                         onSelect(value)
-                    }
+                    },
+                    text = { Text(display, style = M3EType.action()) },
+                    shapes = MenuDefaults.itemShapes()
                 )
             }
         }

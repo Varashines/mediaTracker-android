@@ -37,7 +37,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Surface
@@ -335,29 +337,19 @@ fun M3ERoughCalendar(
                             ) {
                                 CalendarMediaFilter.entries.forEach { option ->
                                     val isSelected = filter == option
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(stringResource(option.label), style = M3EType.action())
-                                        },
-                                        trailingIcon = if (isSelected) {
-                                            {
-                                                Icon(
-                                                    imageVector = Icons.Default.Check,
-                                                    contentDescription = null,
-                                                    tint = M3EColor.accent(),
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        } else {
-                                            null
-                                        },
+                                    SelectableDropdownMenuItem(
+                                        selected = isSelected,
                                         onClick = {
                                             filterMenuOpen = false
                                             if (!isSelected) {
                                                 haptics.tap()
                                                 filterName = option.name
                                             }
-                                        }
+                                        },
+                                        text = {
+                                            Text(stringResource(option.label), style = M3EType.action())
+                                        },
+                                        shapes = MenuDefaults.itemShapes()
                                     )
                                 }
                             }

@@ -435,9 +435,10 @@ private fun SettingsActionPill(
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             if (running) {
-                LoadingIndicator(
-                    modifier = Modifier.size(13.dp),
-                    color = tint
+                ContainedLoadingIndicator(
+                    modifier = Modifier.size(15.dp),
+                    containerColor = tint.copy(alpha = 0.16f),
+                    indicatorColor = tint
                 )
             }
             Text(
@@ -863,7 +864,7 @@ internal fun CloudSyncSection(
             shadowElevation = 3.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
@@ -875,6 +876,10 @@ internal fun CloudSyncSection(
                             )
                         )
                     )
+            ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -929,6 +934,17 @@ internal fun CloudSyncSection(
                         color = M3EColor.positive()
                     )
                 }
+            }
+            if (refreshingEpisodes || resyncing) {
+                LinearWavyProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                        .padding(bottom = 10.dp),
+                    color = M3EColor.accent(),
+                    trackColor = M3EColor.accent().copy(alpha = 0.18f)
+                )
+            }
             }
         }
 

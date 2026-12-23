@@ -61,9 +61,10 @@ internal fun SyncButton(syncing: Boolean, onSync: () -> Unit) {
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 if (syncing) {
-                    LoadingIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = M3EColor.accent()
+                    ContainedLoadingIndicator(
+                        modifier = Modifier.size(22.dp),
+                        containerColor = M3EColor.accent().copy(alpha = 0.16f),
+                        indicatorColor = M3EColor.accent()
                     )
                 } else {
                     Icon(
