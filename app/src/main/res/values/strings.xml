@@ -64,10 +64,21 @@
     <string name="search_try_again">Try again</string>
     <string name="search_no_matches">Nothing for “%1$s”.</string>
     <string name="search_no_matches_body">Try a different spelling — or the original title.</string>
+    <string name="search_filter_empty_title">No %1$s for “%2$s”</string>
+    <string name="search_filter_empty_body">Try another filter or a different spelling.</string>
     <string name="search_searching">Searching…</string>
     <string name="search_looking_for">Looking for “%1$s”.</string>
     <string name="search_in_library">In your library</string>
     <string name="search_on_tmdb">On TMDB</string>
+    <string name="search_filter_all">All</string>
+    <string name="search_filter_movies">Movies</string>
+    <string name="search_filter_tv">TV Shows</string>
+    <string name="search_summary_in_library">%1$d in your library</string>
+    <string name="search_summary_on_tmdb">%1$d on TMDB</string>
+    <string name="search_idle_hint_count">Search your %1$d titles, or add from TMDB</string>
+    <string name="search_type_movie">Movie</string>
+    <string name="search_type_tv">TV</string>
+    <string name="search_open_title">Open %1$s</string>
     <string name="search_badge_in_library">In library</string>
     <string name="search_badge_adding">Adding…</string>
     <string name="search_badge_add">Add</string>
@@ -173,7 +184,18 @@
     <!-- Settings screen. -->
     <string name="action_back">Back</string>
     <string name="settings_title">Settings</string>
+    <string name="settings_eyebrow">Preferences</string>
     <string name="settings_appearance">Appearance</string>
+    <string name="settings_mode_palette">Theme mode &amp; palette</string>
+    <string name="settings_notifications_summary_on">Release reminders on</string>
+    <string name="settings_notifications_summary_digest">Release reminders on · Digest %1$s %2$s</string>
+    <string name="settings_notifications_summary_off">Release reminders off</string>
+    <string name="settings_notify_about">Notify me about</string>
+    <string name="settings_sync_status_synced">Synced</string>
+    <string name="settings_sync_connected_summary">Connected · %1$s</string>
+    <string name="settings_data_backup">Data &amp; backup</string>
+    <string name="settings_data_summary">Backup, restore &amp; watch-history CSV</string>
+    <string name="settings_history_sub">Every watch, grouped by day</string>
     <string name="settings_notifications">Notifications</string>
     <string name="settings_release_reminders">Release reminders</string>
     <string name="settings_release_reminders_sub">Something on your list is out today</string>
@@ -205,6 +227,8 @@
     <string name="settings_csv">Watch history CSV</string>
     <string name="settings_csv_sub">One row per watch, for spreadsheets</string>
     <string name="settings_footer">MediaTracker · %1$s</string>
+    <string name="settings_footer_version">MediaTracker %1$s · %2$s palette</string>
+    <string name="settings_overview_library">Library</string>
     <!-- Settings dialogs. -->
     <string name="settings_keys_note">The four this app syncs with. Stored on this device only.</string>
     <string name="field_supabase_url">Supabase URL</string>
@@ -252,6 +276,17 @@
     <string name="library_search">Search for something</string>
     <string name="library_filter_empty_title">Nothing matches those filters.</string>
     <string name="library_filter_empty_body">Loosen one of them and the shelf fills back up.</string>
+    <string name="library_hub_kicker">Browse</string>
+    <string name="library_hub_title">Explore the Hub</string>
+    <string name="library_hub_meta">Shelves · Networks · Genres · Collections</string>
+    <string name="library_type_all">All types</string>
+    <string name="library_type_movies">Movies</string>
+    <string name="library_type_tv">TV Shows</string>
+    <string name="library_sort_recent">Recent</string>
+    <string name="library_sort_title">Title</string>
+    <string name="library_sort_release">Release</string>
+    <string name="library_sort_watched">Watched</string>
+    <string name="library_remove_filter">Remove %1$s</string>
     <string name="library_filters">Filters</string>
     <string name="library_filters_count">Filters (%1$d)</string>
     <string name="library_filters_clear">Clear all</string>
@@ -297,6 +332,12 @@
     <string name="rail_coming_soon">Coming soon</string>
     <string name="rail_recently_added">Recently added</string>
     <string name="see_all">See all %1$s</string>
+    <plurals name="home_watching_count">
+        <item quantity="one">%1$d watching</item>
+        <item quantity="other">%1$d watching</item>
+    </plurals>
+    <string name="home_resume_watched">%1$d of %2$d watched</string>
+    <string name="home_see_all">See all</string>
     <!-- Detail header. -->
     <string name="detail_reminders_on">Reminders on</string>
     <string name="detail_reminders_paused">Reminders paused or snoozed</string>

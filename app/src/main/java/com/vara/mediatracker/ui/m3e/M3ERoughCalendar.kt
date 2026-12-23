@@ -3,14 +3,12 @@ package com.vara.mediatracker.ui.m3e
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +16,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,22 +26,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.SplitButtonDefaults
-import androidx.compose.material3.SplitButtonLayout
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -277,25 +274,9 @@ fun M3ERoughCalendar(
         selected = next.atDay(selectedDay.dayOfMonth.coerceAtMost(next.lengthOfMonth())).toString()
     }
 
-    // The month folds for a long day, and the trigger is the day rather than the scroll.
-    //
-    // It was the scroll, and that could not work: the gesture that triggered the change was also the
-    // gesture the change disturbed. The date header scrolled away before the fold landed, and on a
-    // day short enough to fit there was nothing to scroll at all, so it never fired. Neither is a
-    // threshold problem — the trigger simply cannot be the thing the trigger moves.
-    //
-    // The escape is the strip itself: tapping it opens the month again, and the reset is keyed on
-    // the day, so picking a different day folds it back.
-    var monthOpened by remember(selectedDay) { mutableStateOf(false) }
-    val isCompactWeek = releases.size >= 3 && !monthOpened
-
-    // One row or five, and that is the whole of the week/month difference. A row count cannot be
-    // wrong; a height or a travel distance can, and mine was, repeatedly.
-    val weeks = remember(cells, isCompactWeek, selectedDay) {
-        val all = cells.chunked(7)
-        if (!isCompactWeek) all
-        else listOf(all.firstOrNull { it.contains(selectedDay) } ?: all.first())
-    }
+    val weeks = remember(cells) { cells.chunked(7) }
+    val isCurrentMonth = YearMonth.from(today) == monthValue
+    var filterMenuOpen by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -305,175 +286,169 @@ fun M3ERoughCalendar(
     ) {
         Column(modifier = Modifier.padding(horizontal = M3ESpacing.page)) {
             Spacer(Modifier.height(M3ESpacing.pageVertical))
+            val viewToggleLabel = if (listMode) {
+                stringResource(R.string.calendar_view_month)
+            } else {
+                stringResource(R.string.calendar_view_list)
+            }
             M3EScreenHeader(
                 title = stringResource(R.string.calendar_title),
                 eyebrow = stringResource(R.string.calendar_eyebrow),
                 dense = true,
                 trailing = {
-                    M3EStatusPill(
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box {
+                            Surface(
+                                onClick = { filterMenuOpen = true },
+                                shape = M3EShape.chip(),
+                                color = M3EColor.card(),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .heightIn(min = 38.dp)
+                                        .padding(horizontal = M3ESpacing.tightGap),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(M3ESpacing.micro)
+                                ) {
+                                    Text(
+                                        text = stringResource(filter.label),
+                                        style = M3EType.action(),
+                                        color = M3EColor.text(),
+                                        maxLines = 1
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.ExpandMore,
+                                        contentDescription = null,
+                                        tint = M3EColor.textMuted(),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = filterMenuOpen,
+                                onDismissRequest = { filterMenuOpen = false }
+                            ) {
+                                CalendarMediaFilter.entries.forEach { option ->
+                                    val isSelected = filter == option
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(stringResource(option.label), style = M3EType.action())
+                                        },
+                                        trailingIcon = if (isSelected) {
+                                            {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = M3EColor.accent(),
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onClick = {
+                                            filterMenuOpen = false
+                                            if (!isSelected) {
+                                                haptics.tap()
+                                                filterName = option.name
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        M3ETooltip(text = viewToggleLabel) {
+                            FilledTonalIconButton(
+                                onClick = {
+                                    haptics.tap()
+                                    listMode = !listMode
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize()
+                            ) {
+                                Icon(
+                                    imageVector = if (listMode) {
+                                        Icons.Outlined.CalendarMonth
+                                    } else {
+                                        Icons.Default.ViewList
+                                    },
+                                    contentDescription = viewToggleLabel,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            )
+            Spacer(Modifier.height(M3ESpacing.tightGap))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                M3ETooltip(text = stringResource(R.string.calendar_previous_month)) {
+                    IconButton(
+                        onClick = { stepMonth(-1) },
+                        modifier = Modifier.minimumInteractiveComponentSize().size(38.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.ChevronLeft,
+                            contentDescription = stringResource(R.string.calendar_previous_month),
+                            tint = M3EColor.text(),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = M3ESpacing.tightGap)
+                ) {
+                    Text(
+                        text = monthLabel.format(monthValue),
+                        style = M3EType.sectionTitle(),
+                        color = M3EColor.text(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
                         text = pluralStringResource(
                             R.plurals.calendar_releases,
                             monthReleases,
                             monthReleases
                         ),
-                        icon = Icons.Outlined.CalendarMonth
+                        style = MaterialTheme.typography.bodySmall,
+                        color = M3EColor.textMuted()
                     )
                 }
-            )
-            Spacer(Modifier.height(M3ESpacing.tightGap))
-            // The month gets its own row rather than the header's trailing slot: the split
-            // button plus two arrows left the title column too narrow to lay out even an
-            // eyebrow, so "RELEASE RADAR" stacked one letter per line.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                        M3ETooltip(text = stringResource(R.string.calendar_previous_month)) {
-                        IconButton(
-                            onClick = { stepMonth(-1) },
-                            modifier = Modifier.minimumInteractiveComponentSize().size(32.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.ChevronLeft,
-                                contentDescription = stringResource(R.string.calendar_previous_month),
-                                tint = M3EColor.text(),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        }
-                        var monthMenuOpen by remember { mutableStateOf(false) }
-                        val monthOptionsLabel = stringResource(R.string.calendar_month_options)
-                        val expandedLabel = stringResource(R.string.calendar_expanded)
-                        val collapsedLabel = stringResource(R.string.calendar_collapsed)
-                        Box(modifier = Modifier.weight(1f)) {
-                            SplitButtonLayout(
-                                modifier = Modifier.fillMaxWidth(),
-                                leadingButton = {
-                                    SplitButtonDefaults.TonalLeadingButton(
-                                        onClick = {
-                                            haptics.tap()
-                                            listMode = !listMode
-                                        },
-                                    ) {
-                                        Text(
-                                            text = monthLabel.format(monthValue),
-                                            style = M3EType.rowTitleStrong(),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                },
-                                trailingButton = {
-                                    SplitButtonDefaults.TonalTrailingButton(
-                                        checked = monthMenuOpen,
-                                        onCheckedChange = { monthMenuOpen = it },
-                                        modifier = Modifier.semantics {
-                                            contentDescription = monthOptionsLabel
-                                            stateDescription = if (monthMenuOpen) {
-                                                expandedLabel
-                                            } else {
-                                                collapsedLabel
-                                            }
-                                        },
-                                    ) {
-                                        val rotation by animateFloatAsState(
-                                            targetValue = if (monthMenuOpen) 180f else 0f,
-                                            label = "monthMenuRotation",
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Default.ExpandMore,
-                                            contentDescription = null,
-                                            modifier = Modifier
-                                                .size(SplitButtonDefaults.TrailingIconSize)
-                                                .graphicsLayer { rotationZ = rotation },
-                                        )
-                                    }
-                                },
-                            )
-                            DropdownMenu(
-                                expanded = monthMenuOpen,
-                                onDismissRequest = { monthMenuOpen = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.calendar_today)) },
-                                    onClick = {
-                                        monthMenuOpen = false
-                                        month = YearMonth.from(today).toString()
-                                        selected = today.toString()
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            if (listMode) {
-                                                stringResource(R.string.calendar_view_month)
-                                            } else {
-                                                stringResource(R.string.calendar_view_list)
-                                            }
-                                        )
-                                    },
-                                    onClick = {
-                                        monthMenuOpen = false
-                                        listMode = !listMode
-                                    },
-                                )
-                            }
-                        }
-                        M3ETooltip(text = stringResource(R.string.calendar_next_month)) {
-                        IconButton(
-                            onClick = { stepMonth(1) },
-                            modifier = Modifier.minimumInteractiveComponentSize().size(32.dp)
-                        ) {
-                            Icon(
-                                Icons.Default.ChevronRight,
-                                contentDescription = stringResource(R.string.calendar_next_month),
-                                tint = M3EColor.text(),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        }
-                    }
-
-            Spacer(Modifier.height(M3ESpacing.tightGap))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap),
-                verticalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
-            ) {
-                CalendarMediaFilter.entries.forEach { option ->
-                    val selected = filter == option
-                    FilterChip(
-                        selected = selected,
+                if (!isCurrentMonth) {
+                    TextButton(
                         onClick = {
-                            if (!selected) {
-                                haptics.tap()
-                                filterName = option.name
-                            }
-                        },
-                        label = {
-                            Text(
-                                text = stringResource(option.label),
-                                style = M3EType.action(),
-                                maxLines = 1
-                            )
-                        },
-                        shape = M3EShape.chip(),
-                        border = if (selected) {
-                            FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = true,
-                                borderColor = Color.Transparent,
-                                selectedBorderColor = M3EColor.accent(),
-                                selectedBorderWidth = 1.5.dp
-                            )
-                        } else {
-                            null
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = M3EColor.accent().copy(alpha = 0.22f),
-                            selectedLabelColor = M3EColor.accentText()
+                            haptics.tap()
+                            month = YearMonth.from(today).toString()
+                            selected = today.toString()
+                        }
+                    ) {
+                        Text(stringResource(R.string.calendar_today), style = M3EType.action())
+                    }
+                }
+                M3ETooltip(text = stringResource(R.string.calendar_next_month)) {
+                    IconButton(
+                        onClick = { stepMonth(1) },
+                        modifier = Modifier.minimumInteractiveComponentSize().size(38.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.ChevronRight,
+                            contentDescription = stringResource(R.string.calendar_next_month),
+                            tint = M3EColor.text(),
+                            modifier = Modifier.size(20.dp)
                         )
-                    )
+                    }
                 }
             }
-            Spacer(Modifier.height(M3ESpacing.cardGap))
-
+            Spacer(Modifier.height(M3ESpacing.tightGap))
             if (!listMode) {
                 MonthGrid(
                     weeks = weeks,
@@ -486,17 +461,6 @@ fun M3ERoughCalendar(
                     onSelect = {
                         haptics.tap()
                         selected = it.toString()
-                    },
-                    // Only when folded. The strip is the month, collapsed, so the thing to tap to
-                    // open it is the strip — no separate control, and no reliance on there being
-                    // something to scroll.
-                    onExpand = if (isCompactWeek) {
-                        {
-                            haptics.tap()
-                            monthOpened = true
-                        }
-                    } else {
-                        null
                     }
                 )
                 Spacer(Modifier.height(M3ESpacing.cardGap))
@@ -533,10 +497,7 @@ fun M3ERoughCalendar(
                             DateHeader(
                                 day = day,
                                 count = dayEvents.size,
-                                intensity = intensityOf(day),
-                                today = today,
-                                label = fullLabel,
-                                number = dayLabel
+                                label = fullLabel
                             )
                         }
                         items(dayEvents, key = { "event_${day}_${it.item.id}" }) { event ->
@@ -554,26 +515,47 @@ fun M3ERoughCalendar(
                 // is exactly what happened when the fold was driven by scrolling. Opaque, because a
                 // sticky header the rows show through is worse than no header.
                 stickyHeader(key = "day") {
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(M3EColor.page())
-                            .padding(vertical = M3ESpacing.tightGap)
+                            .padding(vertical = M3ESpacing.tightGap),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        M3ESectionHeader(
-                            title = fullLabel.format(selectedDay),
-                            trailing = {
+                        Column(modifier = Modifier.weight(1f)) {
+                            if (selectedDay == today) {
                                 Text(
-                                    text = pluralStringResource(
-                                        R.plurals.calendar_releases,
-                                        releases.size,
-                                        releases.size
-                                    ),
-                                    style = M3EType.rowSupporting(),
-                                    color = M3EColor.textMuted()
+                                    text = stringResource(R.string.calendar_today).uppercase(),
+                                    style = com.vara.mediatracker.ui.theme.AppTextStyles.MonoLabel,
+                                    color = M3EColor.accentText()
                                 )
                             }
-                        )
+                            Text(
+                                text = fullLabel.format(selectedDay),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = M3EColor.text(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            shape = M3EShape.chip(),
+                            color = M3EColor.card()
+                        ) {
+                            Text(
+                                text = pluralStringResource(
+                                    R.plurals.calendar_releases,
+                                    releases.size,
+                                    releases.size
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = M3EColor.textMuted(),
+                                modifier = Modifier.padding(
+                                    horizontal = M3ESpacing.tightGap,
+                                    vertical = M3ESpacing.micro
+                                )
+                            )
+                        }
                     }
                 }
                 if (releases.isEmpty()) {
@@ -613,19 +595,12 @@ fun M3ERoughCalendar(
     }
 }
 
-/**
- * A day's heading in the agenda: its chip, its full date, and how much lands on it.
- *
- * Opaque background because it pins — a sticky header the rows show through is worse than no header.
- */
+/** A day's heading in the agenda: its date and how many releases land on it. */
 @Composable
 private fun DateHeader(
     day: LocalDate,
     count: Int,
-    intensity: Float,
-    today: LocalDate,
-    label: DateTimeFormatter,
-    number: DateTimeFormatter
+    label: DateTimeFormatter
 ) {
     Row(
         modifier = Modifier
@@ -634,72 +609,19 @@ private fun DateHeader(
             .padding(vertical = M3ESpacing.tightGap),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        DayChip(day = day, today = today, intensity = intensity, label = number)
-        Spacer(Modifier.width(M3ESpacing.inlineGap))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = label.format(day),
-                style = M3EType.rowTitleStrong(),
-                color = M3EColor.text(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = pluralStringResource(R.plurals.calendar_releases, count, count),
-                style = M3EType.rowSupporting(),
-                color = M3EColor.textMuted()
-            )
-        }
-    }
-}
-
-/**
- * The grid cell, shrunk to a badge.
- *
- * This is how the radar survives without the grid: the same fill from the same weight, so a heavy
- * day still reads as heavy while the rows carry what the grid never could. No selection ring here —
- * nothing is selected in the agenda, and a ring would imply a state that has no meaning in this
- * mode.
- */
-@Composable
-private fun DayChip(
-    day: LocalDate,
-    today: LocalDate,
-    intensity: Float,
-    label: DateTimeFormatter
-) {
-    val fill = dayFill(intensity)
-    val textColor = contentColorForFill(fill, M3EColor.page())
-
-    Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-        Surface(
-            shape = M3EShape.chip(),
-            color = fill,
-            contentColor = textColor,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = label.format(day),
-                    style = M3EType.rowSupporting(),
-                    fontWeight = FontWeight.SemiBold,
-                    color = textColor
-                )
-                if (day == today) {
-                    Spacer(Modifier.height(2.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(4.dp)
-                            .clip(CircleShape)
-                            .background(textColor)
-                    )
-                }
-            }
-        }
+        Text(
+            text = label.format(day),
+            style = MaterialTheme.typography.titleSmall,
+            color = M3EColor.text(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = pluralStringResource(R.plurals.calendar_releases, count, count),
+            style = MaterialTheme.typography.bodySmall,
+            color = M3EColor.textMuted()
+        )
     }
 }
 
@@ -752,8 +674,7 @@ private fun MonthGrid(
     fullLabel: DateTimeFormatter,
     intensityOf: (LocalDate) -> Float,
     releaseCountOf: (LocalDate) -> Int,
-    onSelect: (LocalDate) -> Unit,
-    onExpand: (() -> Unit)? = null
+    onSelect: (LocalDate) -> Unit
 ) {
     M3ETonalCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
         Column(
@@ -782,32 +703,6 @@ private fun MonthGrid(
                     }
                 }
                 if (index < weeks.size - 1) Spacer(Modifier.height(CELL_GAP))
-            }
-            if (onExpand != null) {
-                Spacer(Modifier.height(M3ESpacing.tightGap))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(M3EShape.chip())
-                        .clickable { onExpand() }
-                        .minimumInteractiveComponentSize()
-                        .padding(vertical = M3ESpacing.tightGap),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ExpandMore,
-                        contentDescription = null,
-                        tint = M3EColor.accent(),
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = stringResource(R.string.calendar_show_month),
-                        style = M3EType.action(),
-                        color = M3EColor.accentText()
-                    )
-                }
             }
         }
     }

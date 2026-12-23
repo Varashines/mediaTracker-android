@@ -1,32 +1,37 @@
 package com.vara.mediatracker.ui.m3e
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
@@ -35,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,21 +51,24 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.vara.mediatracker.R
 import coil3.compose.AsyncImage
+import com.vara.mediatracker.R
 import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.api.TMDBClient
 import com.vara.mediatracker.data.api.TMDBSearchItem
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.di.AppContainer
+import com.vara.mediatracker.ui.common.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -74,14 +83,8 @@ import kotlinx.coroutines.withContext
  * straight away while one that is not is added the way the real screen adds it: a wishlist row,
  * then the push that tells the other devices about it.
  *
- * The tile says which of the two it is. A result you own is a title; one you do not is an offer.
- */
-/**
- * Why the results area is empty.
- *
- * The three ways a search can come back with nothing used to be one value — an empty list — so the
- * screen could only ever say "Nothing found". A missing key and a failed request both looked like
- * "your title does not exist", which is the worst possible answer: it is confidently wrong.
+ * Idle is a ranked Trending list; results are tonal rows grouped by source and type, each with an
+ * explicit action (open, Add, Adding…, In library).
  */
 private sealed interface SearchOutcome {
     data object Idle : SearchOutcome
@@ -91,6 +94,18 @@ private sealed interface SearchOutcome {
     data object NeedsKey : SearchOutcome
     data object Failed : SearchOutcome
     data class NoMatches(val query: String) : SearchOutcome
+}
+
+internal enum class SearchMediaFilter(val label: Int) {
+    All(R.string.search_filter_all),
+    Movies(R.string.search_filter_movies),
+    Shows(R.string.search_filter_tv);
+
+    fun accepts(isTv: Boolean): Boolean = when (this) {
+        All -> true
+        Movies -> !isTv
+        Shows -> isTv
+    }
 }
 
 @Composable
@@ -103,18 +118,21 @@ internal fun M3ERoughSearch(
     onOpenSettings: () -> Unit = {}
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    var filterName by rememberSaveable { mutableStateOf(SearchMediaFilter.All.name) }
+    val mediaFilter = remember(filterName) {
+        runCatching { SearchMediaFilter.valueOf(filterName) }.getOrDefault(SearchMediaFilter.All)
+    }
     var remote by remember { mutableStateOf(emptyList<TMDBSearchItem>()) }
     var searching by remember { mutableStateOf(false) }
     var outcome by remember { mutableStateOf<SearchOutcome>(SearchOutcome.Idle) }
     // Bumped by "Try again"; it is a key of the search effect, so the request re-runs.
     var retryToken by remember { mutableIntStateOf(0) }
     var adding by remember { mutableStateOf<String?>(null) }
-    // Before a query there was nothing to look at but a prompt card, which is the dullest state a
-    // search screen has. Trending gives it something worth tapping on the way to typing.
     var trending by remember { mutableStateOf(emptyList<TMDBSearchItem>()) }
+    var fieldFocused by remember { mutableStateOf(false) }
+    val haptics = rememberHaptics()
 
-    // Focus on open, so the keyboard is up and the first thing you do is type. A search screen that
-    // makes you tap the field first has added a step to the one action it exists for.
+    // Focus on open, so the keyboard is up and the first thing you do is type.
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
@@ -129,10 +147,6 @@ internal fun M3ERoughSearch(
     }
 
     val owned = remember(library) { library.associateBy { it.id } }
-    val searchColumns = adaptivePosterColumns(
-        LocalConfiguration.current.screenWidthDp.dp,
-        requested = 3
-    )
     val local = remember(library, query) {
         if (query.isBlank()) {
             emptyList()
@@ -140,21 +154,23 @@ internal fun M3ERoughSearch(
             library.filter { it.title.contains(query, ignoreCase = true) }.take(24)
         }
     }
+    val visibleLocal = remember(local, mediaFilter) {
+        local.filter { mediaFilter.accepts(it.type.contains("TV", ignoreCase = true)) }
+    }
+    val visibleRemote = remember(remote, mediaFilter) {
+        remote.filter { mediaFilter.accepts(it.media_type == "tv") }
+    }
+    val visibleTrending = remember(trending, mediaFilter) {
+        trending.filter { mediaFilter.accepts(it.media_type == "tv") }
+    }
 
     // Debounced: a search request per keystroke is a request per keystroke, and TMDB is rate
     // limited. Two characters is the floor — one letter matches almost everything.
-    //
-    // The three ways a search can come back empty are kept apart. They used to collapse into one
-    // `.getOrNull().orEmpty()`, so a missing API key and a failed request both rendered as
-    // "Nothing found" — the app told the user their title did not exist when in fact it had never
-    // asked. `outcome` is what the empty branch reads.
     LaunchedEffect(query, retryToken) {
         val term = query.trim()
         if (term.length < 2) {
             remote = emptyList()
             searching = false
-            // A search that never ran is not an empty result. One character used to
-            // render "Nothing for Z" before TMDB had been asked anything.
             outcome = if (term.isEmpty()) SearchOutcome.Idle else SearchOutcome.TooShort
             return@LaunchedEffect
         }
@@ -174,7 +190,6 @@ internal fun M3ERoughSearch(
             .take(24)
         remote = items
         outcome = when {
-            // A failure first: an empty list from a failed call is not an empty result.
             result.isFailure -> SearchOutcome.Failed
             items.isEmpty() -> SearchOutcome.NoMatches(term)
             else -> SearchOutcome.Results
@@ -223,6 +238,19 @@ internal fun M3ERoughSearch(
         }
     }
 
+    fun remoteMediaId(result: TMDBSearchItem): String =
+        (if (result.media_type == "movie") "movie_" else "tv_") + result.id
+
+    val movieTypeLabel = stringResource(R.string.search_type_movie)
+    val tvTypeLabel = stringResource(R.string.search_type_tv)
+
+    fun remoteMeta(result: TMDBSearchItem): String {
+        val year = (result.release_date ?: result.first_air_date)?.take(4)
+            ?.takeIf { y -> y.length == 4 && y.all(Char::isDigit) }
+        val typeLabel = if (result.media_type == "movie") movieTypeLabel else tvTypeLabel
+        return if (year != null) "$typeLabel · $year" else typeLabel
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -232,106 +260,193 @@ internal fun M3ERoughSearch(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = M3ESpacing.tightGap, vertical = M3ESpacing.tightGap),
+                .padding(horizontal = M3ESpacing.page, vertical = M3ESpacing.tightGap),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // The keyboard is open from the first frame, and it covers the nav's Close
-            // pill. Without this the screen's only visible exit is the X that clears
-            // the query, which leaves the user on a search they cannot see a way out of.
-            M3ETooltip(text = stringResource(R.string.search_close)) {
-                IconButton(onClick = onBack) {
+            Surface(
+                onClick = onBack,
+                shape = CircleShape,
+                color = M3EColor.card(),
+                contentColor = M3EColor.text(),
+                modifier = Modifier.minimumInteractiveComponentSize().size(42.dp)
+            ) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = stringResource(R.string.search_close),
-                        tint = M3EColor.text()
+                        modifier = Modifier.size(19.dp)
                     )
                 }
             }
+            Spacer(Modifier.width(M3ESpacing.tightGap))
+            val fieldShape = M3EShape.chip()
             TextField(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier
                     .weight(1f)
                     .focusRequester(focusRequester)
-                    // A hairline, so the bar reads as a field rather than as a gap in the page. The
-                    // fill alone was invisible against a dark background.
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, M3EShape.chip()),
+                    .onFocusChanged { fieldFocused = it.isFocused }
+                    .border(
+                        width = if (fieldFocused) 1.5.dp else 1.dp,
+                        color = if (fieldFocused) {
+                            M3EColor.accent().copy(alpha = 0.7f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
+                        shape = fieldShape
+                    ),
                 placeholder = {
                     Text(stringResource(R.string.search_placeholder), style = M3EType.rowSupporting())
                 },
                 leadingIcon = {
-                    // The accent, because the field is the one thing on this screen worth looking
-                    // at and the icon is what says so.
-                    Icon(Icons.Default.Search, contentDescription = null, tint = M3EColor.accent())
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .background(M3EColor.accent().copy(alpha = 0.14f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = M3EColor.accent(),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         M3ETooltip(text = stringResource(R.string.search_clear)) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = stringResource(R.string.search_clear),
-                                tint = M3EColor.textMuted()
-                            )
-                        }
+                            IconButton(onClick = { query = "" }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.search_clear),
+                                    tint = M3EColor.textMuted()
+                                )
+                            }
                         }
                     }
                 },
                 singleLine = true,
-                shape = M3EShape.chip(),
+                shape = fieldShape,
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = M3EColor.card(),
-                    unfocusedContainerColor = M3EColor.card()
+                    unfocusedContainerColor = M3EColor.card(),
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent
                 )
             )
         }
-        Spacer(Modifier.height(M3ESpacing.tightGap))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = M3ESpacing.page),
+            horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
+        ) {
+            SearchMediaFilter.entries.forEach { option ->
+                val selected = mediaFilter == option
+                FilterChip(
+                    selected = selected,
+                    onClick = {
+                        if (!selected) {
+                            haptics.tap()
+                            filterName = option.name
+                        }
+                    },
+                    label = {
+                        Text(stringResource(option.label), style = M3EType.action(), maxLines = 1)
+                    },
+                    shape = M3EShape.chip(),
+                    border = if (selected) {
+                        FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = true,
+                            borderColor = Color.Transparent,
+                            selectedBorderColor = M3EColor.accent(),
+                            selectedBorderWidth = 1.5.dp
+                        )
+                    } else {
+                        null
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = M3EColor.accent().copy(alpha = 0.16f),
+                        selectedLabelColor = M3EColor.accentText()
+                    )
+                )
+            }
+        }
+
+        val anyVisible = visibleLocal.isNotEmpty() || visibleRemote.isNotEmpty()
 
         when {
-            query.isBlank() -> LazyVerticalGrid(
-                columns = GridCells.Fixed(searchColumns),
+            query.isBlank() -> LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = M3ESpacing.page),
-                horizontalArrangement = Arrangement.spacedBy(M3ESpacing.inlineGap),
-                verticalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)
+                verticalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    top = M3ESpacing.tightGap,
+                    bottom = M3ESpacing.pageVertical
+                )
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column {
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Bookmark,
+                            contentDescription = null,
+                            tint = M3EColor.textMuted(),
+                            modifier = Modifier.size(14.dp)
+                        )
                         Text(
-                            text = stringResource(R.string.search_owned_hint),
-                            style = M3EType.rowSupporting(),
+                            text = stringResource(R.string.search_idle_hint_count, library.size),
+                            style = MaterialTheme.typography.bodySmall,
                             color = M3EColor.textMuted()
                         )
-                        if (trending.isNotEmpty()) {
-                            Spacer(Modifier.height(M3ESpacing.cardGap))
-                            M3ESectionHeader(
-                                stringResource(R.string.search_trending),
-                                icon = Icons.Default.TrendingUp,
-                                tint = M3EColor.warning()
-                            )
-                        }
                     }
                 }
-                items(trending, key = { "${it.media_type}_${it.id}" }) { result ->
-                    val mediaId = (if (result.media_type == "movie") "movie_" else "tv_") + result.id
-                    SearchTile(
-                        title = result.title ?: result.name ?: stringResource(R.string.search_untitled),
-                        posterUrl = TMDBClient.buildPosterUrl(result.poster_path),
-                        owned = false,
-                        busy = adding == mediaId,
-                        onClick = { openOrAdd(result) }
-                    )
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Spacer(Modifier.height(LocalNavClearance.current))
+                if (visibleTrending.isNotEmpty()) {
+                    item {
+                        Spacer(Modifier.height(M3ESpacing.micro))
+                        M3ESectionHeader(
+                            title = stringResource(R.string.search_trending),
+                            icon = Icons.Default.TrendingUp,
+                            tint = M3EColor.warning()
+                        )
+                    }
+                    itemsIndexed(
+                        visibleTrending,
+                        key = { _, result -> "${result.media_type}_${result.id}" }
+                    ) { index, result ->
+                        val mediaId = remoteMediaId(result)
+                        val ownedItem = owned[mediaId]
+                        SearchRow(
+                            title = result.title ?: result.name ?: stringResource(R.string.search_untitled),
+                            posterUrl = TMDBClient.buildPosterUrl(result.poster_path),
+                            meta = remoteMeta(result),
+                            rank = index + 1,
+                            action = when {
+                                adding == mediaId -> SearchRowAction.Adding
+                                ownedItem != null -> SearchRowAction.InLibrary
+                                else -> SearchRowAction.Add
+                            },
+                            enabled = adding != mediaId,
+                            onClick = { openOrAdd(result) },
+                            onAction = { openOrAdd(result) }
+                        )
+                    }
                 }
             }
 
-            local.isEmpty() && remote.isEmpty() -> {
-                // Four different reasons to be here, four different things to say. Reporting all of
-                // them as "nothing found" told the user their title did not exist when the app may
-                // never have asked — see SearchOutcome.
+            !anyVisible -> Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = M3ESpacing.page)
+            ) {
                 when (val state = outcome) {
                     is SearchOutcome.TooShort -> EmptyState(
                         title = stringResource(R.string.search_keep_typing),
@@ -342,7 +457,9 @@ internal fun M3ERoughSearch(
                         title = stringResource(R.string.search_needs_key),
                         body = stringResource(R.string.search_needs_key_body),
                         action = {
-                            Button(onClick = onOpenSettings) { Text(stringResource(R.string.search_open_settings)) }
+                            Button(onClick = onOpenSettings) {
+                                Text(stringResource(R.string.search_open_settings))
+                            }
                         }
                     )
 
@@ -350,7 +467,9 @@ internal fun M3ERoughSearch(
                         title = stringResource(R.string.search_unreachable),
                         body = stringResource(R.string.search_unreachable_body),
                         action = {
-                            Button(onClick = { retryToken++ }) { Text(stringResource(R.string.search_try_again)) }
+                            Button(onClick = { retryToken++ }) {
+                                Text(stringResource(R.string.search_try_again))
+                            }
                         }
                     )
 
@@ -362,11 +481,9 @@ internal fun M3ERoughSearch(
                     is SearchOutcome.Searching -> M3ETonalCard(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = M3ESpacing.page)
+                            .padding(top = M3ESpacing.tightGap)
                     ) {
                         Column(modifier = Modifier.padding(M3ESpacing.cardGap)) {
-                            // Something that moves while the request is out. The words alone look
-                            // like a result that happens to say "Searching…".
                             LoadingIndicator(
                                 modifier = Modifier.size(32.dp),
                                 color = M3EColor.accent()
@@ -385,102 +502,266 @@ internal fun M3ERoughSearch(
                         }
                     }
 
-                    // Idle, or results that the library/local filters already covered.
-                    else -> EmptyState(
+                    is SearchOutcome.Results -> EmptyState(
+                        title = stringResource(
+                            R.string.search_filter_empty_title,
+                            stringResource(mediaFilter.label),
+                            query.trim()
+                        ),
+                        body = stringResource(R.string.search_filter_empty_body)
+                    )
+
+                    is SearchOutcome.Idle -> EmptyState(
                         title = stringResource(R.string.search_no_matches, query),
                         body = stringResource(R.string.search_no_matches_body)
                     )
                 }
             }
 
-            else -> LazyVerticalGrid(
-                columns = GridCells.Fixed(searchColumns),
+            else -> LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = M3ESpacing.page),
-                horizontalArrangement = Arrangement.spacedBy(M3ESpacing.inlineGap),
-                verticalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)
+                verticalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    top = M3ESpacing.tightGap,
+                    bottom = M3ESpacing.pageVertical
+                )
             ) {
-                if (local.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        M3ESectionHeader(stringResource(R.string.search_in_library), icon = Icons.Default.Bookmark, tint = M3EColor.accent())
+                item {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        M3EStatusPill(
+                            text = stringResource(
+                                R.string.search_summary_in_library,
+                                visibleLocal.size
+                            )
+                        )
+                        M3EStatusPill(
+                            text = stringResource(
+                                R.string.search_summary_on_tmdb,
+                                visibleRemote.size
+                            )
+                        )
                     }
-                    // Namespaced: a lazy grid's key space is shared by every `items` block in it,
-                    // and the TMDB block below keys on "<media_type>_<id>" — which for a TV result
-                    // is exactly the library's own "tv_<id>". Searching for a title you already own
-                    // put the same key in the grid twice and crashed the draw.
-                    items(local, key = { "local_${it.id}" }) { item ->
-                        SearchTile(
+                }
+                if (visibleLocal.isNotEmpty()) {
+                    item {
+                        Spacer(Modifier.height(M3ESpacing.micro))
+                        M3ESectionHeader(
+                            title = stringResource(R.string.search_in_library),
+                            icon = Icons.Default.Bookmark,
+                            tint = M3EColor.accent(),
+                            trailing = { M3ECountBadge(visibleLocal.size) }
+                        )
+                    }
+                    items(visibleLocal, key = { "local_${it.id}" }) { item ->
+                        val isTv = item.type.contains("TV", ignoreCase = true)
+                        val year = item.releaseDate?.take(4)?.takeIf { y -> y.length == 4 && y.all(Char::isDigit) }
+                        val typeLabel = if (isTv) {
+                            stringResource(R.string.search_type_tv)
+                        } else {
+                            stringResource(R.string.search_type_movie)
+                        }
+                        SearchRow(
                             title = item.title,
                             posterUrl = item.posterUrl,
-                            owned = true,
-                            onClick = { onOpen(item) }
+                            meta = if (year != null) "$typeLabel · $year" else typeLabel,
+                            action = SearchRowAction.Open,
+                            enabled = true,
+                            onClick = { onOpen(item) },
+                            onAction = { onOpen(item) }
                         )
                     }
                 }
-                if (remote.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        M3ESectionHeader(stringResource(R.string.search_on_tmdb), icon = Icons.Default.Public, tint = M3EColor.positive())
+                if (visibleRemote.isNotEmpty()) {
+                    item {
+                        Spacer(Modifier.height(M3ESpacing.micro))
+                        M3ESectionHeader(
+                            title = stringResource(R.string.search_on_tmdb),
+                            icon = Icons.Default.Public,
+                            tint = M3EColor.positive(),
+                            trailing = { M3ECountBadge(visibleRemote.size) }
+                        )
                     }
-                    items(remote, key = { "remote_${it.media_type}_${it.id}" }) { result ->
-                        val mediaId = (if (result.media_type == "movie") "movie_" else "tv_") + result.id
-                        SearchTile(
+                    items(
+                        visibleRemote,
+                        key = { "remote_${it.media_type}_${it.id}" }
+                    ) { result ->
+                        val mediaId = remoteMediaId(result)
+                        val ownedItem = owned[mediaId]
+                        SearchRow(
                             title = result.title ?: result.name ?: stringResource(R.string.search_untitled),
                             posterUrl = TMDBClient.buildPosterUrl(result.poster_path),
-                            owned = false,
-                            busy = adding == mediaId,
-                            onClick = { openOrAdd(result) }
+                            meta = remoteMeta(result),
+                            action = when {
+                                adding == mediaId -> SearchRowAction.Adding
+                                ownedItem != null -> SearchRowAction.InLibrary
+                                else -> SearchRowAction.Add
+                            },
+                            enabled = adding != mediaId,
+                            onClick = { openOrAdd(result) },
+                            onAction = { openOrAdd(result) }
                         )
                     }
-                }
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Spacer(Modifier.height(M3ESpacing.sectionGap))
                 }
             }
         }
     }
 }
 
-/** One result. The corner tag is what distinguishes something owned from something on offer. */
+private enum class SearchRowAction { Open, Add, Adding, InLibrary }
+
+/**
+ * One tonal result row: optional rank, poster, title + type/year, and a single trailing action.
+ */
 @Composable
-private fun SearchTile(
+private fun SearchRow(
     title: String,
     posterUrl: String?,
-    owned: Boolean,
-    busy: Boolean = false,
-    onClick: () -> Unit
+    meta: String,
+    action: SearchRowAction,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onAction: () -> Unit,
+    rank: Int? = null
 ) {
-    M3EArtworkCard(title = title, onClick = if (busy) null else onClick) {
-        Box {
+    M3ETonalCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = if (enabled) onClick else null
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(M3ESpacing.tightGap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (rank != null) {
+                Text(
+                    text = rank.toString(),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = if (rank == 1) M3EColor.accent() else M3EColor.textMuted(),
+                    maxLines = 1,
+                    modifier = Modifier.width(24.dp)
+                )
+            }
             AsyncImage(
                 model = posterUrl,
-                contentDescription = title,
+                contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(2f / 3f)
+                    .width(44.dp)
+                    .height(66.dp)
                     .clip(M3EShape.chip())
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             )
-            Surface(
-                shape = M3EShape.chip(),
-                color = if (owned) M3EColor.accent() else M3EColor.card(),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(M3ESpacing.tightGap)
-            ) {
+            Spacer(Modifier.width(M3ESpacing.tightGap))
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (owned) {
-                        stringResource(R.string.search_badge_in_library)
-                    } else if (busy) {
-                        stringResource(R.string.search_badge_adding)
-                    } else {
-                        stringResource(R.string.search_badge_add)
-                    },
-                    style = M3EType.action(),
-                    color = if (owned) MaterialTheme.colorScheme.onPrimary else M3EColor.text(),
-                    modifier = Modifier.padding(horizontal = M3ESpacing.tightGap, vertical = 2.dp)
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = M3EColor.text(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = M3EColor.textMuted(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(Modifier.width(M3ESpacing.tightGap))
+            when (action) {
+                SearchRowAction.Open -> Surface(
+                    onClick = onAction,
+                    shape = CircleShape,
+                    color = M3EColor.accent().copy(alpha = 0.14f),
+                    contentColor = M3EColor.accent(),
+                    modifier = Modifier.minimumInteractiveComponentSize().size(38.dp)
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = stringResource(R.string.search_open_title, title),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                SearchRowAction.Add -> Surface(
+                    onClick = onAction,
+                    shape = M3EShape.chip(),
+                    color = M3EColor.accent().copy(alpha = 0.16f),
+                    contentColor = M3EColor.accent(),
+                    border = BorderStroke(1.dp, M3EColor.accent().copy(alpha = 0.36f)),
+                    modifier = Modifier.minimumInteractiveComponentSize()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = M3ESpacing.tightGap, vertical = M3ESpacing.tightGap),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.micro)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.search_badge_add),
+                            style = M3EType.action(),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                SearchRowAction.Adding -> Surface(
+                    shape = M3EShape.chip(),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = M3EColor.textMuted()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = M3ESpacing.tightGap, vertical = M3ESpacing.tightGap),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.micro)
+                    ) {
+                        LoadingIndicator(
+                            modifier = Modifier.size(14.dp),
+                            color = M3EColor.textMuted()
+                        )
+                        Text(
+                            text = stringResource(R.string.search_badge_adding),
+                            style = M3EType.action()
+                        )
+                    }
+                }
+
+                SearchRowAction.InLibrary -> Surface(
+                    shape = M3EShape.chip(),
+                    color = M3EColor.positive().copy(alpha = 0.12f),
+                    contentColor = M3EColor.positive(),
+                    border = BorderStroke(1.dp, M3EColor.positive().copy(alpha = 0.28f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = M3ESpacing.tightGap, vertical = M3ESpacing.tightGap),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.micro)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.search_badge_in_library),
+                            style = M3EType.action()
+                        )
+                    }
+                }
             }
         }
     }

@@ -1,6 +1,10 @@
 package com.vara.mediatracker.ui.m3e
 
 import com.vara.mediatracker.ui.settings.*
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import android.Manifest
 import androidx.activity.compose.BackHandler
 import android.content.Context
@@ -34,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.vara.mediatracker.data.backup.LibraryBackupService
@@ -74,16 +79,22 @@ import java.time.LocalDate
  * impact before it runs, and the four credentials stay behind one key row because they are set once
  * and never read.
  */
+private enum class SettingsPage { Root, Appearance, Notifications, CloudSync, Data }
+
 @Composable
 fun M3ERoughSettings(
     container: AppContainer,
     onBack: () -> Unit,
     onThemePresetChanged: (Int) -> Unit,
     onThemeModeChanged: (Int) -> Unit,
+    onOpenHistory: () -> Unit = {},
     /** Open the credential sheet immediately — used by Search's "needs a key" route. */
     openKeysOnOpen: Boolean = false,
     onOpenKeysHandled: () -> Unit = {}
 ) {
+    var pageName by rememberSaveable { mutableStateOf(SettingsPage.Root.name) }
+    val page = runCatching { SettingsPage.valueOf(pageName) }.getOrDefault(SettingsPage.Root)
+    fun go(target: SettingsPage) { pageName = target.name }
     val prefs = container.preferences
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -113,6 +124,7 @@ fun M3ERoughSettings(
     var keysShown by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openKeysOnOpen) {
         if (openKeysOnOpen) {
+            pageName = SettingsPage.CloudSync.name
             keysShown = true
             onOpenKeysHandled()
         }
@@ -144,7 +156,14 @@ fun M3ERoughSettings(
         prefs.saveCredentials(supabaseUrl, supabaseAnonKey, syncKey, tmdbKey)
         onBack()
     }
-    BackHandler(onBack = closeSettings)
+    BackHandler {
+        if (page != SettingsPage.Root) {
+            haptics.tap()
+            go(SettingsPage.Root)
+        } else {
+            closeSettings()
+        }
+    }
 
     val scope = rememberCoroutineScope()
 
@@ -169,6 +188,20 @@ fun M3ERoughSettings(
     }
     val isCloudConnected = supabaseUrl.isNotBlank() && syncKey.isNotBlank()
     val isTmdbConnected = tmdbKey.isNotBlank()
+    val notificationsSummary = when {
+        !notificationsEnabled -> stringResource(R.string.settings_notifications_summary_off)
+        notificationsEnabled && digestEnabled -> stringResource(
+            R.string.settings_notifications_summary_digest,
+            weekdayLabel(digestWeekday),
+            clockLabel(digestTime)
+        )
+        else -> stringResource(R.string.settings_notifications_summary_on)
+    }
+    val cloudSummary = if (isCloudConnected) {
+        stringResource(R.string.settings_sync_connected_summary, lastSyncedLabel)
+    } else {
+        stringResource(R.string.settings_add_keys)
+    }
 
     val reschedule: () -> Unit = {
         scope.launch {
@@ -286,112 +319,191 @@ fun M3ERoughSettings(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(M3EColor.page())
-            .statusBarsPadding()
-            .padding(horizontal = M3ESpacing.page),
-        verticalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)
-    ) {
-        item { SettingsHeader(isCloudConnected = isCloudConnected, onBack = { haptics.tap(); closeSettings() }) }
-        item {
-            AppearanceSection(
-                themeMode = themeMode,
-                preset = preset,
-                onThemeModeChanged = { mode ->
-                    haptics.tap()
-                    themeMode = mode
-                    prefs.themeMode = mode
-                    onThemeModeChanged(mode)
-                },
-                onPresetChanged = { index ->
-                    haptics.tap()
-                    preset = index
-                    prefs.themePreset = index
-                    onThemePresetChanged(index)
-                }
-            )
-        }
-        item {
-            NotificationsSection(
-                notificationsEnabled = notificationsEnabled,
-                notificationsMovies = notificationsMovies,
-                notificationsTv = notificationsTv,
-                notificationsAllowed = notificationsAllowed,
-                digestEnabled = digestEnabled,
-                digestWeekday = digestWeekday,
-                deliverySeconds = deliverySeconds,
-                digestTime = digestTime,
-                onNotificationsEnabled = { enabled ->
-                    haptics.toggle()
-                    notificationsEnabled = enabled
-                    prefs.notificationsEnabled = enabled
-                    if (enabled) {
-                        if (hasNotificationPermission(context)) {
-                            reschedule()
-                        } else {
-                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    } else {
-                        NotificationScheduler.cancelAll(context.applicationContext)
+    val headerBack: () -> Unit = {
+        haptics.tap()
+        if (page == SettingsPage.Root) closeSettings() else go(SettingsPage.Root)
+    }
+
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        label = "settingsPage"
+    ) { current ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(M3EColor.page())
+                .statusBarsPadding()
+                .padding(horizontal = M3ESpacing.page),
+            verticalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)
+        ) {
+            when (current) {
+                SettingsPage.Root -> {
+                    item {
+                        SettingsHeader(
+                            eyebrow = stringResource(R.string.settings_eyebrow),
+                            title = stringResource(R.string.settings_title),
+                            onBack = headerBack,
+                            trailing = { SettingsVersionPill() }
+                        )
                     }
-                },
-                onAllowNotifications = {
-                    haptics.tap()
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                },
-                onMovies = { on ->
-                    haptics.toggle()
-                    notificationsMovies = on
-                    prefs.notificationsMovies = on
-                    reschedule()
-                },
-                onTv = { on ->
-                    haptics.toggle()
-                    notificationsTv = on
-                    prefs.notificationsTv = on
-                    reschedule()
-                },
-                onDigestEnabled = { on ->
-                    haptics.toggle()
-                    digestEnabled = on
-                    prefs.digestEnabled = on
-                    applyDigest(on, digestWeekday, digestTime)
-                },
-                onPickWeekday = { haptics.tap(); pickingWeekday = true },
-                onPickDeliveryTime = { haptics.tap(); timePicker = 0 },
-                onPickDigestTime = { haptics.tap(); timePicker = 1 }
-            )
-        }
-        item {
-            CloudSyncSection(
-                isCloudConnected = isCloudConnected,
-                isTmdbConnected = isTmdbConnected,
-                lastSummary = lastSummary,
-                lastSyncedLabel = lastSyncedLabel,
-                backgroundSync = backgroundSync,
-                onBackgroundSync = { enabled ->
-                    haptics.toggle()
-                    backgroundSync = enabled
-                    SyncScheduler.setEnabled(context, enabled)
-                    if (enabled) SyncScheduler.syncNow(context)
-                },
-                onOpenKeys = { haptics.tap(); keysShown = true },
-                onOpenMaintenance = { haptics.tap(); maintenanceShown = true }
-            )
-        }
-        item {
-            DataSection(
-                onOpenBackup = { haptics.tap(); backupShown = true },
-                onExportCsv = {
-                    haptics.tap()
-                    csvLauncher.launch("mediatracker-watch-history-${LocalDate.now()}.csv")
+                    item {
+                        SettingsOverview(
+                            themeMode = themeMode,
+                            preset = preset,
+                            notificationsSummary = notificationsSummary,
+                            cloudSummary = cloudSummary,
+                            cloudConnected = isCloudConnected,
+                            onOpenAppearance = { haptics.tap(); go(SettingsPage.Appearance) },
+                            onOpenNotifications = { haptics.tap(); go(SettingsPage.Notifications) },
+                            onOpenCloudSync = { haptics.tap(); go(SettingsPage.CloudSync) },
+                            onOpenData = { haptics.tap(); go(SettingsPage.Data) }
+                        )
+                    }
+                    item { SettingsFooter(presetName = ThemePresets.getPreset(preset).name) }
                 }
-            )
+
+                SettingsPage.Appearance -> {
+                    item {
+                        SettingsHeader(
+                            eyebrow = stringResource(R.string.settings_title),
+                            title = stringResource(R.string.settings_appearance),
+                            onBack = headerBack
+                        )
+                    }
+                    item {
+                        AppearanceSection(
+                            themeMode = themeMode,
+                            preset = preset,
+                            onThemeModeChanged = { mode ->
+                                haptics.tap()
+                                themeMode = mode
+                                prefs.themeMode = mode
+                                onThemeModeChanged(mode)
+                            },
+                            onPresetChanged = { index ->
+                                haptics.tap()
+                                preset = index
+                                prefs.themePreset = index
+                                onThemePresetChanged(index)
+                            }
+                        )
+                    }
+                }
+
+                SettingsPage.Notifications -> {
+                    item {
+                        SettingsHeader(
+                            eyebrow = stringResource(R.string.settings_title),
+                            title = stringResource(R.string.settings_notifications),
+                            onBack = headerBack
+                        )
+                    }
+                    item {
+                        NotificationsSection(
+                            notificationsEnabled = notificationsEnabled,
+                            notificationsMovies = notificationsMovies,
+                            notificationsTv = notificationsTv,
+                            notificationsAllowed = notificationsAllowed,
+                            digestEnabled = digestEnabled,
+                            digestWeekday = digestWeekday,
+                            deliverySeconds = deliverySeconds,
+                            digestTime = digestTime,
+                            onNotificationsEnabled = { enabled ->
+                                haptics.toggle()
+                                notificationsEnabled = enabled
+                                prefs.notificationsEnabled = enabled
+                                if (enabled) {
+                                    if (hasNotificationPermission(context)) {
+                                        reschedule()
+                                    } else {
+                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                } else {
+                                    NotificationScheduler.cancelAll(context.applicationContext)
+                                }
+                            },
+                            onAllowNotifications = {
+                                haptics.tap()
+                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            },
+                            onMovies = { on ->
+                                haptics.toggle()
+                                notificationsMovies = on
+                                prefs.notificationsMovies = on
+                                reschedule()
+                            },
+                            onTv = { on ->
+                                haptics.toggle()
+                                notificationsTv = on
+                                prefs.notificationsTv = on
+                                reschedule()
+                            },
+                            onDigestEnabled = { on ->
+                                haptics.toggle()
+                                digestEnabled = on
+                                prefs.digestEnabled = on
+                                applyDigest(on, digestWeekday, digestTime)
+                            },
+                            onPickWeekday = { haptics.tap(); pickingWeekday = true },
+                            onPickDeliveryTime = { haptics.tap(); timePicker = 0 },
+                            onPickDigestTime = { haptics.tap(); timePicker = 1 }
+                        )
+                    }
+                }
+
+                SettingsPage.CloudSync -> {
+                    item {
+                        SettingsHeader(
+                            eyebrow = stringResource(R.string.settings_title),
+                            title = stringResource(R.string.settings_cloud_sync),
+                            onBack = headerBack
+                        )
+                    }
+                    item {
+                        CloudSyncSection(
+                            isCloudConnected = isCloudConnected,
+                            isTmdbConnected = isTmdbConnected,
+                            lastSummary = lastSummary,
+                            lastSyncedLabel = lastSyncedLabel,
+                            backgroundSync = backgroundSync,
+                            onBackgroundSync = { enabled ->
+                                haptics.toggle()
+                                backgroundSync = enabled
+                                SyncScheduler.setEnabled(context, enabled)
+                                if (enabled) SyncScheduler.syncNow(context)
+                            },
+                            onOpenKeys = { haptics.tap(); keysShown = true },
+                            onOpenMaintenance = { haptics.tap(); maintenanceShown = true }
+                        )
+                    }
+                }
+
+                SettingsPage.Data -> {
+                    item {
+                        SettingsHeader(
+                            eyebrow = stringResource(R.string.settings_title),
+                            title = stringResource(R.string.settings_data_backup),
+                            onBack = headerBack
+                        )
+                    }
+                    item {
+                        DataSection(
+                            onOpenBackup = { haptics.tap(); backupShown = true },
+                            onExportCsv = {
+                                haptics.tap()
+                                csvLauncher.launch("mediatracker-watch-history-${LocalDate.now()}.csv")
+                            },
+                            onOpenHistory = {
+                                haptics.tap()
+                                onOpenHistory()
+                            }
+                        )
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(LocalNavClearance.current)) }
         }
-        item { SettingsFooter(presetName = ThemePresets.getPreset(preset).name) }
-        item { Spacer(Modifier.height(LocalNavClearance.current)) }
     }
 
     if (keysShown) {

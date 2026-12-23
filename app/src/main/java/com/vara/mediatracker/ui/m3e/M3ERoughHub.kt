@@ -49,7 +49,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -562,7 +561,6 @@ private fun NetworkCard(
                         model = logoUrl,
                         contentDescription = facet.name,
                         contentScale = ContentScale.Fit,
-                        colorFilter = ColorFilter.tint(M3EColor.logoInk),
                         modifier = Modifier.size(width = 72.dp, height = 18.dp)
                     )
                 } else {

@@ -287,6 +287,7 @@ fun M3ERoughScreen(
                 Box(if (detail != null) Modifier.clearAndSetSemantics {} else Modifier) {
                 when (section) {
                 0 -> HomeSection(
+                    container = container,
                     core = core,
                     home = home,
                     syncing = syncing,
@@ -323,8 +324,6 @@ fun M3ERoughScreen(
                     core = core,
                     onOpen = { stack = stack + Overlay.Detail(it) },
                     onHub = { stack = stack + Overlay.Hub },
-                    onFinished = { stack = stack + Overlay.Finished },
-                    onHistory = { stack = stack + Overlay.History },
                     onSearch = { stack = stack + Overlay.Search }
                 )
                 else -> M3ERoughSettings(
@@ -334,6 +333,7 @@ fun M3ERoughScreen(
                     onBack = { section = settingsOrigin },
                     onThemePresetChanged = onThemePresetChanged,
                     onThemeModeChanged = onThemeModeChanged,
+                    onOpenHistory = { stack = stack + Overlay.History },
                     openKeysOnOpen = openKeysOnSettings,
                     onOpenKeysHandled = { openKeysOnSettings = false }
                 )
