@@ -314,7 +314,12 @@ fun M3ERoughScreen(
                     },
                     onOpen = { stack = stack + Overlay.Detail(it) },
                     onSeeAll = { title, items, kind ->
-                        stack = stack + Overlay.Titles(title, items, kind, ListLayout.Rows)
+                        stack = stack + Overlay.Titles(
+                            title,
+                            items,
+                            kind,
+                            if (kind == ListSubtitle.Arrival) ListLayout.ComingSoon else ListLayout.Rows
+                        )
                     },
                     onSearch = { stack = stack + Overlay.Search }
                 )
@@ -555,4 +560,4 @@ internal enum class ListSubtitle { Episode, Arrival, None }
  * on, when the next one lands. A facet pushes the Library's grid, because you are browsing rather
  * than resuming, and artwork is what you browse by.
  */
-internal enum class ListLayout { Rows, Grid }
+internal enum class ListLayout { Rows, Grid, ComingSoon }

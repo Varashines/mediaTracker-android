@@ -8,6 +8,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -56,10 +57,9 @@ internal fun SettingsSection(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = label,
+            text = label.uppercase(),
             style = M3EType.groupLabel(),
-            // Group labels are 10–11sp, the smallest text in the app: raw accent fails AA here.
-            color = M3EColor.accentText(),
+            color = M3EColor.textMuted(),
             modifier = Modifier
                 .padding(
                     start = 4.dp,
@@ -69,8 +69,13 @@ internal fun SettingsSection(
                 .semantics { heading() }
         )
         Surface(
-            shape = M3EShape.group(),
+            shape = RoundedCornerShape(24.dp),
             color = M3EColor.card(),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            ),
+            shadowElevation = 2.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(content = rows)
@@ -117,6 +122,7 @@ internal fun SettingsRow(
     title: String,
     subtitle: String? = null,
     emphasise: Boolean = false,
+    iconTint: Color? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
@@ -125,19 +131,27 @@ internal fun SettingsRow(
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .heightIn(min = M3ESpacing.rowMinHeight)
-            .padding(horizontal = M3ESpacing.cardGap, vertical = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            // The glyph carries the row's meaning before the words do, so it takes the text
-            // colour rather than the accent — the accent is reserved for the labels and for rows
-            // that are asking for something.
-            tint = if (emphasise) M3EColor.accent() else M3EColor.text(),
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(Modifier.width(M3ESpacing.cardGap))
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .background(
+                    (iconTint ?: if (emphasise) M3EColor.accent() else M3EColor.textMuted())
+                        .copy(alpha = if (iconTint != null || emphasise) 0.13f else 0.08f),
+                    RoundedCornerShape(12.dp, 6.dp, 12.dp, 6.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint ?: if (emphasise) M3EColor.accent() else M3EColor.text(),
+                modifier = Modifier.size(17.dp)
+            )
+        }
+        Spacer(Modifier.width(11.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -174,6 +188,7 @@ internal fun SettingsSwitchRow(
     subtitle: String? = null,
     checked: Boolean,
     enabled: Boolean = true,
+    iconTint: Color? = null,
     onToggle: (Boolean) -> Unit
 ) {
     Row(
@@ -184,17 +199,27 @@ internal fun SettingsSwitchRow(
             // a needless test.
             .clickable(enabled = enabled) { onToggle(!checked) }
             .heightIn(min = M3ESpacing.rowMinHeight)
-            .padding(horizontal = M3ESpacing.cardGap, vertical = 14.dp)
+            .padding(horizontal = 14.dp, vertical = 13.dp)
             .alpha(if (enabled) 1f else 0.4f),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = M3EColor.text(),
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(Modifier.width(M3ESpacing.cardGap))
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .background(
+                    (iconTint ?: M3EColor.textMuted()).copy(alpha = 0.13f),
+                    RoundedCornerShape(12.dp, 6.dp, 12.dp, 6.dp)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint ?: M3EColor.text(),
+                modifier = Modifier.size(17.dp)
+            )
+        }
+        Spacer(Modifier.width(11.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -505,6 +530,84 @@ internal fun PaletteStrip(selected: Int, onSelect: (Int) -> Unit) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+/** The six palettes as labelled swatches in a 2×3 grid; chosen one ringed and checked. */
+@Composable
+internal fun PaletteGrid(selected: Int, onSelect: (Int) -> Unit) {
+    val presets = ThemePresets.presets
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        presets.chunked(3).forEachIndexed { rowIndex, rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                rowItems.forEachIndexed { colIndex, preset ->
+                    val index = rowIndex * 3 + colIndex
+                    val isSelected = index == selected
+                    val swatchShape = RoundedCornerShape(18.dp, 8.dp, 18.dp, 8.dp)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.RadioButton,
+                                onClick = { onSelect(index) }
+                            )
+                            .semantics { contentDescription = preset.name },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clip(swatchShape)
+                                .background(preset.accentColor)
+                                .border(
+                                    width = if (isSelected) 2.dp else 1.dp,
+                                    color = if (isSelected) {
+                                        M3EColor.text()
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                    shape = swatchShape
+                                ),
+                            contentAlignment = Alignment.TopEnd
+                        ) {
+                            if (isSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(5.dp)
+                                        .size(16.dp)
+                                        .background(M3EColor.text(), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = if (preset.accentColor.luminance() > 0.5f) Color.Black else Color.White,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            text = preset.name,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) M3EColor.text() else M3EColor.textMuted(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
     }
 }
 

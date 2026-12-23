@@ -44,6 +44,7 @@ internal fun M3ERoughList(
     when (list.layout) {
         ListLayout.Grid -> GridList(list, onOpen, onBack)
         ListLayout.Rows -> RowList(list, core, onOpen, onBack)
+        ListLayout.ComingSoon -> ComingSoonList(list, core, onOpen, onBack)
     }
 }
 
@@ -136,6 +137,41 @@ internal fun RowList(
                 onClick = { onOpen(item) },
                 subtitle = subtitle
             )
+        }
+        item { Spacer(Modifier.height(LocalNavClearance.current)) }
+    }
+}
+
+
+/** A Coming soon list that reuses the Home date + poster cards instead of generic rows. */
+@Composable
+internal fun ComingSoonList(
+    list: SectionList,
+    core: LibraryCore,
+    onOpen: (MediaItemEntity) -> Unit,
+    onBack: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(M3EColor.page())
+            .statusBarsPadding()
+            .padding(horizontal = M3ESpacing.page),
+        verticalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
+    ) {
+        item {
+            Column {
+                Spacer(Modifier.height(M3ESpacing.pageVertical))
+                M3EScreenHeader(
+                    eyebrow = "${list.items.size} titles",
+                    title = list.title,
+                    compact = true
+                )
+                Spacer(Modifier.height(M3ESpacing.tightGap))
+            }
+        }
+        items(list.items, key = { it.id }) { item ->
+            ComingSoonCard(item = item, core = core, onOpen = { onOpen(item) })
         }
         item { Spacer(Modifier.height(LocalNavClearance.current)) }
     }

@@ -29,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.vara.mediatracker.R
-import com.vara.mediatracker.data.api.TMDBClient
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.ui.common.HomeData
 import com.vara.mediatracker.ui.common.LibraryCore
@@ -42,7 +41,7 @@ import java.util.Locale
 internal const val RAIL_SIZE = 5
 
 /** Continue Watching stays a short vertical list; the whole list is one tap away. */
-internal const val CONTINUE_RAIL_SIZE = 8
+internal const val CONTINUE_RAIL_SIZE = 5
 
 /**
  * The one manual sync, as a symbol in the Home header.
@@ -307,9 +306,9 @@ private fun ContinueWatchingRow(
     }
 }
 
-/** One coming-soon item: expressive date tile, arrival wording and the real network logo. */
+/** One coming-soon item: roomy date tile, poster thumbnail and relative timing. */
 @Composable
-private fun ComingSoonCard(
+internal fun ComingSoonCard(
     item: MediaItemEntity,
     core: LibraryCore,
     onOpen: () -> Unit
@@ -324,20 +323,18 @@ private fun ComingSoonCard(
     val tint = if (isToday) M3EColor.warning() else M3EColor.accent()
     val dayText = date?.dayOfMonth?.toString() ?: "—"
     val monthText = date?.format(DateTimeFormatter.ofPattern("MMM", Locale.getDefault())).orEmpty().uppercase()
-    val logoUrl = item.network?.let {
-        core.networkLogos[it.lowercase(Locale.US)]?.let(TMDBClient::buildLogoUrl)
-    }
 
     M3ETonalCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(M3ESpacing.tightGap),
+                .heightIn(min = 76.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(
                 modifier = Modifier
-                    .size(width = 52.dp, height = 58.dp)
+                    .size(width = 54.dp, height = 62.dp)
                     .background(tint.copy(alpha = 0.18f), RoundedCornerShape(18.dp, 6.dp, 18.dp, 6.dp)),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
@@ -355,7 +352,7 @@ private fun ComingSoonCard(
                     maxLines = 1
                 )
             }
-            Spacer(Modifier.width(11.dp))
+            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title,
@@ -364,7 +361,7 @@ private fun ComingSoonCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = comingSoonSubtitle(item, core) ?: "${item.type} · ${item.state}",
                     style = MaterialTheme.typography.bodySmall,
@@ -373,33 +370,17 @@ private fun ComingSoonCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (!item.network.isNullOrBlank()) {
-                Spacer(Modifier.width(M3ESpacing.tightGap))
-                Surface(
-                    shape = M3EShape.chip(),
-                    color = M3EColor.onArtwork.copy(alpha = 0.93f),
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                ) {
-                    if (logoUrl != null) {
-                        AsyncImage(
-                            model = logoUrl,
-                            contentDescription = item.network,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .padding(horizontal = 7.dp, vertical = 5.dp)
-                                .size(width = 48.dp, height = 14.dp)
-                        )
-                    } else {
-                        Text(
-                            text = item.network,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = M3EColor.logoInk,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-            }
+            Spacer(Modifier.width(12.dp))
+            AsyncImage(
+                model = item.posterUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .width(48.dp)
+                    .height(68.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            )
         }
     }
 }

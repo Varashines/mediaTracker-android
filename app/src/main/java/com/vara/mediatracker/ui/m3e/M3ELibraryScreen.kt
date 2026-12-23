@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -89,6 +90,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.IconButton
@@ -141,6 +143,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -167,6 +170,8 @@ import com.vara.mediatracker.ui.library.LibraryFacet
 import com.vara.mediatracker.ui.library.LibraryFilters
 import com.vara.mediatracker.ui.library.LibraryFiltersSaver
 import com.vara.mediatracker.ui.library.LibraryQuery
+import com.vara.mediatracker.ui.library.episodeCode
+import com.vara.mediatracker.ui.library.nextEpisodeFor
 import com.vara.mediatracker.ui.common.rememberHaptics
 import java.time.Year
 import com.vara.mediatracker.di.AppContainer
@@ -204,6 +209,15 @@ internal fun LibrarySection(
     val library = remember(core, filters) {
         LibraryQuery.apply(core.items, "", filters, badgeLabels)
     }
+    val progressMap = remember(core) {
+        core.items
+            .filter { it.type.contains("TV", ignoreCase = true) }
+            .associate { item ->
+                val episodes = core.episodesByShow[MediaIds.tvShowKey(item.id)]
+                    ?: core.episodesByShow[item.id].orEmpty()
+                item.id to (episodes.count { it.isWatched } to episodes.size)
+            }
+    }
 
     // The frame is the scaffold's; the block at the top is not a header but a control panel — the
     // view toggle, the way into the other three views, and both filters — so it keeps its own slot
@@ -224,33 +238,37 @@ internal fun LibrarySection(
                     title = stringResource(R.string.library_title),
                     dense = true,
                     trailing = {
-                        val switchLabel = stringResource(
-                            if (listView) R.string.library_switch_to_grid else R.string.library_switch_to_list
-                        )
-                        val haptics = rememberHaptics()
-                        M3ETooltip(text = switchLabel) {
-                            FilledTonalIconButton(
-                                onClick = {
-                                    haptics.tap()
-                                    listView = !listView
-                                },
-                                modifier = Modifier.minimumInteractiveComponentSize()
-                            ) {
-                                Icon(
-                                    imageVector = if (listView) {
-                                        Icons.Default.GridView
-                                    } else {
-                                        Icons.AutoMirrored.Filled.List
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LibraryHubButton(onClick = onHub)
+                            val switchLabel = stringResource(
+                                if (listView) R.string.library_switch_to_grid else R.string.library_switch_to_list
+                            )
+                            val haptics = rememberHaptics()
+                            M3ETooltip(text = switchLabel) {
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        haptics.tap()
+                                        listView = !listView
                                     },
-                                    contentDescription = switchLabel,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(
+                                        imageVector = if (listView) {
+                                            Icons.Default.GridView
+                                        } else {
+                                            Icons.AutoMirrored.Filled.List
+                                        },
+                                        contentDescription = switchLabel,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
                 )
-                Spacer(Modifier.height(M3ESpacing.tightGap))
-                LibraryHubCard(onClick = onHub)
                 Spacer(Modifier.height(M3ESpacing.tightGap))
                 val typeLabel = when (filters.type) {
                     "Movies" -> stringResource(R.string.library_type_movies)
@@ -265,11 +283,8 @@ internal fun LibrarySection(
                 }
                 val hasStateFilter = filters.state != LibraryFilters.STATE_ALL
                 val filterCount = filters.activeCount + if (hasStateFilter) 1 else 0
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
-                ) {
-                    LibraryMenuButton(
+                LibraryFilterToolbar {
+                    LibraryMenuSegment(
                         modifier = Modifier.weight(1f),
                         icon = Icons.Default.Category,
                         label = typeLabel,
@@ -279,9 +294,10 @@ internal fun LibrarySection(
                             "TV Shows" to stringResource(R.string.library_type_tv)
                         ),
                         selected = filters.type,
+                        active = filters.type != LibraryFilters.TYPE_ALL,
                         onSelect = { filters = filters.copy(type = it) }
                     )
-                    LibraryMenuButton(
+                    LibraryMenuSegment(
                         modifier = Modifier.weight(1f),
                         icon = Icons.Default.SwapVert,
                         label = sortLabel,
@@ -292,9 +308,10 @@ internal fun LibrarySection(
                             LibraryFilters.SORT_WATCHED to stringResource(R.string.library_sort_watched)
                         ),
                         selected = filters.sort,
+                        active = filters.sort != LibraryFilters.SORT_RECENT,
                         onSelect = { filters = filters.copy(sort = it) }
                     )
-                    LibraryFilterButton(
+                    LibraryFilterSegment(
                         modifier = Modifier.weight(1f),
                         count = filterCount,
                         onClick = { filterSheet = true }
@@ -334,24 +351,19 @@ internal fun LibrarySection(
 
         items(library, key = { it.id }) { item ->
             if (listView) {
-                TitleRow(
+                LibraryListRow(
                     item = item,
-                    trailing = Icons.Default.ChevronRight,
-                    onClick = { onOpen(item) },
-                    subtitle = "${item.type} · ${item.state}"
+                    core = core,
+                    progress = progressMap[item.id],
+                    onOpen = { onOpen(item) }
                 )
             } else {
-                val hero = rememberTileOrigin(item.id)
-                M3EArtworkCard(title = item.title, onClick = { hero.record(); onOpen(item) }) {
-                    PosterTile(
-                        posterUrl = item.posterUrl,
-                        title = item.title,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(2f / 3f)
-                            .then(hero.modifier)
-                    )
-                }
+                LibraryGridCard(
+                    item = item,
+                    core = core,
+                    progress = progressMap[item.id],
+                    onOpen = { onOpen(item) }
+                )
             }
         }
     }
@@ -366,125 +378,107 @@ internal fun LibrarySection(
     }
 }
 
-/**
- * The Hub entry: one expressive destination card rather than a shortcut pill beside two others.
- */
+/** Compact Hub destination button, beside the list/grid toggle. */
 @Composable
-private fun LibraryHubCard(onClick: () -> Unit) {
-    val shape = ExpressiveShapes.AsymCard
+private fun LibraryHubButton(onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = shape,
-        color = M3EColor.card(),
-        border = BorderStroke(1.dp, M3EColor.accent().copy(alpha = 0.28f)),
-        modifier = Modifier.fillMaxWidth()
+        shape = RoundedCornerShape(50),
+        color = M3EColor.accent().copy(alpha = 0.13f),
+        border = BorderStroke(1.dp, M3EColor.accent().copy(alpha = 0.32f)),
+        modifier = Modifier.minimumInteractiveComponentSize()
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            M3EColor.accent().copy(alpha = 0.18f),
-                            M3EColor.accent().copy(alpha = 0.04f),
-                            M3EColor.card()
-                        )
-                    )
-                )
-                .padding(horizontal = M3ESpacing.cardGap, vertical = M3ESpacing.inlineGap)
-                .heightIn(min = 72.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .heightIn(min = 42.dp)
+                .padding(horizontal = 13.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .background(M3EColor.accent().copy(alpha = 0.20f), ExpressiveShapes.AsymCard),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    tint = M3EColor.accent(),
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-            Spacer(Modifier.width(M3ESpacing.cardGap))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.library_hub_kicker).uppercase(),
-                    style = AppTextStyles.MonoLabel,
-                    color = M3EColor.accentText()
-                )
-                Text(
-                    text = stringResource(R.string.library_hub_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = M3EColor.text(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = stringResource(R.string.library_hub_meta),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = M3EColor.textMuted(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.width(M3ESpacing.tightGap))
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(M3EColor.accent().copy(alpha = 0.18f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ChevronRight,
-                    contentDescription = null,
-                    tint = M3EColor.accent(),
-                    modifier = Modifier.size(18.dp)
-                )
-            }
+            Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = null,
+                tint = M3EColor.accent(),
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = stringResource(R.string.nav_parent_hub),
+                style = M3EType.action(),
+                color = M3EColor.accentText(),
+                maxLines = 1
+            )
         }
     }
 }
 
-/** A tonal pill control that opens a Material dropdown menu. */
+/** One elevated rounded container for Type, Sort and Filters. */
 @Composable
-private fun LibraryMenuButton(
+private fun LibraryFilterToolbar(content: @Composable RowScope.() -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = M3EColor.card(),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        shadowElevation = 4.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content
+        )
+    }
+}
+
+/** A dropdown segment in the Library toolbar. */
+@Composable
+private fun LibraryMenuSegment(
     modifier: Modifier = Modifier,
     icon: ImageVector,
     label: String,
     options: List<Pair<String, String>>,
     selected: String,
+    active: Boolean,
     onSelect: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
         Surface(
             onClick = { expanded = true },
-            shape = M3EShape.chip(),
-            color = M3EColor.card(),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = RoundedCornerShape(23.dp),
+            color = if (active) M3EColor.accent().copy(alpha = 0.15f) else Color.Transparent,
+            border = if (active) BorderStroke(1.dp, M3EColor.accent().copy(alpha = 0.34f)) else null,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
                 modifier = Modifier
-                    .heightIn(min = 42.dp)
-                    .padding(horizontal = M3ESpacing.tightGap),
+                    .heightIn(min = 46.dp)
+                    .padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = M3EColor.textMuted(),
-                    modifier = Modifier.size(15.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .background(
+                            if (active) M3EColor.accent().copy(alpha = 0.18f)
+                            else MaterialTheme.colorScheme.surfaceContainerHighest,
+                            CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (active) M3EColor.accent() else M3EColor.textMuted(),
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
                 Spacer(Modifier.width(5.dp))
                 Text(
                     text = label,
                     style = M3EType.action(),
-                    color = M3EColor.text(),
+                    color = if (active) M3EColor.accentText() else M3EColor.text(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -493,8 +487,8 @@ private fun LibraryMenuButton(
                 Icon(
                     imageVector = Icons.Default.ExpandMore,
                     contentDescription = null,
-                    tint = M3EColor.textMuted(),
-                    modifier = Modifier.size(14.dp)
+                    tint = if (active) M3EColor.accent() else M3EColor.textMuted(),
+                    modifier = Modifier.size(13.dp)
                 )
             }
         }
@@ -527,9 +521,9 @@ private fun LibraryMenuButton(
     }
 }
 
-/** The Filters control: tonal until facets are active, then accent tinted with a count badge. */
+/** The Filters segment: neutral until facets are active, then accented with a count. */
 @Composable
-private fun LibraryFilterButton(
+private fun LibraryFilterSegment(
     modifier: Modifier = Modifier,
     count: Int,
     onClick: () -> Unit
@@ -537,34 +531,43 @@ private fun LibraryFilterButton(
     val active = count > 0
     Surface(
         onClick = onClick,
-        shape = M3EShape.chip(),
-        color = if (active) M3EColor.accent().copy(alpha = 0.14f) else M3EColor.card(),
-        border = BorderStroke(
-            1.dp,
-            if (active) M3EColor.accent().copy(alpha = 0.32f) else MaterialTheme.colorScheme.outlineVariant
-        ),
+        shape = RoundedCornerShape(23.dp),
+        color = if (active) M3EColor.accent().copy(alpha = 0.16f) else Color.Transparent,
+        border = if (active) BorderStroke(1.dp, M3EColor.accent().copy(alpha = 0.36f)) else null,
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
-                .heightIn(min = 42.dp)
-                .padding(horizontal = M3ESpacing.tightGap),
+                .heightIn(min = 46.dp)
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Icon(
-                imageVector = Icons.Default.FilterList,
-                contentDescription = null,
-                tint = if (active) M3EColor.accent() else M3EColor.textMuted(),
-                modifier = Modifier.size(15.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .background(
+                        if (active) M3EColor.accent().copy(alpha = 0.18f)
+                        else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.FilterList,
+                    contentDescription = null,
+                    tint = if (active) M3EColor.accent() else M3EColor.textMuted(),
+                    modifier = Modifier.size(15.dp)
+                )
+            }
             Spacer(Modifier.width(5.dp))
             Text(
                 text = stringResource(R.string.library_filters),
                 style = M3EType.action(),
                 color = if (active) M3EColor.accentText() else M3EColor.text(),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
             if (count > 0) {
                 Spacer(Modifier.width(5.dp))
@@ -583,6 +586,309 @@ private fun LibraryFilterButton(
                 }
             }
         }
+    }
+}
+
+/** A grid tile: poster with state overlays plus title and type/progress caption. */
+@Composable
+private fun LibraryGridCard(
+    item: MediaItemEntity,
+    core: LibraryCore,
+    progress: Pair<Int, Int>?,
+    onOpen: () -> Unit
+) {
+    val hero = rememberTileOrigin(item.id)
+    val watched = progress?.first ?: 0
+    val total = progress?.second ?: 0
+    val fraction = if (total > 0) watched.toFloat() / total.toFloat() else 0f
+    val badge = core.badges[item.id]?.badge
+    val completed = item.state.equals("Completed", ignoreCase = true)
+    val year = item.releaseDate?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
+    val meta = when {
+        total > 0 && watched > 0 -> "${shortType(item)} · ${(fraction * 100).toInt()}%"
+        year != null -> "${shortType(item)} · $year"
+        else -> "${shortType(item)} · ${item.state}"
+    }
+
+    M3EArtworkCard(
+        title = item.title,
+        modifier = Modifier.fillMaxWidth(),
+        onClick = { hero.record(); onOpen() }
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(2f / 3f)
+                    .shadow(5.dp, M3EShape.chip())
+                    .then(hero.modifier)
+            ) {
+                PosterTile(
+                    posterUrl = item.posterUrl,
+                    title = item.title,
+                    decorative = true,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (total > 0 && watched > 0) {
+                    LibraryPosterProgress(
+                        fraction = fraction,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 7.dp, vertical = 8.dp)
+                    )
+                }
+                when {
+                    completed -> Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(7.dp)
+                            .size(20.dp)
+                            .background(M3EColor.positive().copy(alpha = 0.94f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = Color(0xFF06251D),
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                    badge != null -> LibraryPosterBadge(
+                        text = badge.label,
+                        background = badge.backgroundColor,
+                        color = badge.textColor,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(7.dp)
+                    )
+                    item.state.equals("Wishlist", ignoreCase = true) -> LibraryPosterBadge(
+                        text = "WISHLIST",
+                        background = M3EColor.artworkScrim.copy(alpha = 0.66f),
+                        color = M3EColor.onArtwork,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(7.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = M3EColor.text(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = M3EColor.textMuted(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/** A list row with poster, title/status, status tags/progress and chevron. */
+@Composable
+private fun LibraryListRow(
+    item: MediaItemEntity,
+    core: LibraryCore,
+    progress: Pair<Int, Int>?,
+    onOpen: () -> Unit
+) {
+    val hero = rememberTileOrigin(item.id)
+    val watched = progress?.first ?: 0
+    val total = progress?.second ?: 0
+    val fraction = if (total > 0) watched.toFloat() / total.toFloat() else 0f
+    val badge = core.badges[item.id]?.badge
+    val completed = item.state.equals("Completed", ignoreCase = true)
+    val active = item.state.equals("Active", true) ||
+        item.state.equals("Watching", true) ||
+        item.state.equals("Re-watching", true)
+    val nextEpisode = if (item.type.contains("TV", ignoreCase = true) && !completed) {
+        nextEpisodeFor(item, core, futureOnly = false)
+    } else {
+        null
+    }
+
+    M3ETonalCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = { hero.record(); onOpen() }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(48.dp)
+                    .height(72.dp)
+                    .shadow(3.dp, M3EShape.chip())
+                    .then(hero.modifier)
+            ) {
+                PosterTile(
+                    posterUrl = item.posterUrl,
+                    title = item.title,
+                    decorative = true,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (total > 0 && watched > 0) {
+                    LibraryPosterProgress(
+                        fraction = fraction,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 5.dp, vertical = 6.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.title,
+                    style = M3EType.rowTitleStrong(),
+                    color = M3EColor.text(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "${item.type} · ${item.state}",
+                    style = M3EType.rowSupporting(),
+                    color = M3EColor.textMuted(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (completed || badge != null || active || nextEpisode != null ||
+                    item.state.equals("Wishlist", ignoreCase = true)
+                ) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (completed) {
+                            LibraryTagPill(
+                                text = stringResource(R.string.library_state_completed),
+                                color = M3EColor.positive(),
+                                background = M3EColor.positive().copy(alpha = 0.13f)
+                            )
+                        } else {
+                            if (badge != null) {
+                                LibraryTagPill(
+                                    text = badge.label,
+                                    color = M3EColor.accentText(),
+                                    background = M3EColor.accent().copy(alpha = 0.14f)
+                                )
+                            }
+                            if (active) {
+                                LibraryTagPill(
+                                    text = stringResource(R.string.library_tag_active),
+                                    color = M3EColor.accentText(),
+                                    background = M3EColor.accent().copy(alpha = 0.14f)
+                                )
+                            }
+                            if (item.state.equals("Wishlist", ignoreCase = true)) {
+                                LibraryTagPill(
+                                    text = stringResource(R.string.library_tag_wishlist),
+                                    color = M3EColor.textMuted(),
+                                    background = MaterialTheme.colorScheme.surfaceContainerHighest
+                                )
+                            }
+                            if (nextEpisode != null) {
+                                LibraryTagPill(
+                                    text = "${episodeCode(nextEpisode)} next",
+                                    color = M3EColor.textMuted(),
+                                    background = MaterialTheme.colorScheme.surfaceContainerHighest
+                                )
+                            }
+                        }
+                    }
+                }
+                if (total > 0 && watched > 0) {
+                    Spacer(Modifier.height(7.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(M3EColor.accent())
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.width(M3ESpacing.tightGap))
+            Icon(
+                imageVector = Icons.Default.ChevronRight,
+                contentDescription = null,
+                tint = M3EColor.textMuted(),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+private fun shortType(item: MediaItemEntity): String =
+    if (item.type.contains("TV", ignoreCase = true)) "TV" else "Movie"
+
+@Composable
+private fun LibraryPosterProgress(fraction: Float, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(CircleShape)
+            .background(M3EColor.artworkScrim.copy(alpha = 0.48f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .height(4.dp)
+                .clip(CircleShape)
+                .background(M3EColor.accent())
+        )
+    }
+}
+
+@Composable
+private fun LibraryPosterBadge(
+    text: String,
+    background: Color,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = M3EShape.chip(),
+        color = background,
+        contentColor = color,
+        modifier = modifier
+    ) {
+        Text(
+            text = text,
+            style = AppTextStyles.MonoLabel,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+        )
+    }
+}
+
+@Composable
+private fun LibraryTagPill(text: String, color: Color, background: Color) {
+    Surface(shape = M3EShape.chip(), color = background) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+        )
     }
 }
 
@@ -612,14 +918,23 @@ private fun ActiveFilterChips(
                 )
             }
         }
-        TextButton(
+        Surface(
             onClick = {
                 onFiltersChange(
                     filters.copy(state = LibraryFilters.STATE_ALL).clearedFacets()
                 )
-            }
+            },
+            shape = M3EShape.chip(),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier.minimumInteractiveComponentSize()
         ) {
-            Text(stringResource(R.string.library_filters_clear), style = M3EType.action())
+            Text(
+                text = stringResource(R.string.library_filters_clear),
+                style = M3EType.action(),
+                color = M3EColor.textMuted(),
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            )
         }
     }
 }
@@ -629,8 +944,8 @@ private fun ActiveFilterChip(label: String, onRemove: () -> Unit) {
     Surface(
         onClick = onRemove,
         shape = M3EShape.chip(),
-        color = M3EColor.accent().copy(alpha = 0.14f),
-        border = BorderStroke(1.dp, M3EColor.accent().copy(alpha = 0.28f)),
+        color = M3EColor.accent().copy(alpha = 0.16f),
+        border = BorderStroke(1.dp, M3EColor.accent().copy(alpha = 0.32f)),
         modifier = Modifier.minimumInteractiveComponentSize()
     ) {
         Row(
@@ -744,7 +1059,11 @@ private fun FacetChips(
                         overflow = TextOverflow.Ellipsis
                     )
                 },
-                shape = M3EShape.chip()
+                shape = M3EShape.chip(),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = M3EColor.accent().copy(alpha = 0.16f),
+                    selectedLabelColor = M3EColor.accentText()
+                )
             )
         }
     }
@@ -813,7 +1132,11 @@ internal fun ChipRow(options: List<String>, selected: String, onSelect: (String)
                 selected = option == selected,
                 onClick = { onSelect(option) },
                 label = { Text(option, style = M3EType.action()) },
-                shape = M3EShape.chip()
+                shape = M3EShape.chip(),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = M3EColor.accent().copy(alpha = 0.16f),
+                    selectedLabelColor = M3EColor.accentText()
+                )
             )
         }
     }

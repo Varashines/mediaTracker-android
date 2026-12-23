@@ -7,6 +7,8 @@ import com.vara.mediatracker.ui.common.LibraryCore
 import com.vara.mediatracker.ui.home.HomeEligibility
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Date
 import java.util.Locale
 
@@ -41,37 +43,71 @@ internal fun episodeCode(episode: EpisodeEntity): String =
 internal fun nextEpisodeSubtitle(item: MediaItemEntity, core: LibraryCore): String? =
     nextEpisodeFor(item, core, futureOnly = false)?.let { episodeCode(it) }
 
-/** "S2 E5 · Arrives today · 21:00" — the episode, and when it lands. */
+/** "S2 E5 · Tonight · 21:00" — card wording that never repeats the date tile. */
 internal fun comingSoonSubtitle(item: MediaItemEntity, core: LibraryCore): String? {
     val code = nextEpisodeFor(item, core, futureOnly = true)?.let { episodeCode(it) }
-    val when_ = arrivalLabel(item, core)
+    val timing = comingSoonTiming(item, core)
     return when {
-        code != null && when_ != null -> "$code · $when_"
+        code != null && timing != null -> "$code · $timing"
         code != null -> code
-        else -> when_
+        else -> timing
+    }
+}
+
+/**
+ * The relative timing shown beside a Coming soon date tile: "Tonight · 21:00", "In 3 days", etc.
+ * The tile already owns the calendar date, so this deliberately omits it.
+ */
+internal fun comingSoonTiming(item: MediaItemEntity, core: LibraryCore): String? {
+    val key = if (item.type.contains("TV", ignoreCase = true)) MediaIds.tvShowKey(item.id) else null
+    val episodes = key?.let { core.episodesByShow[it] }.orEmpty()
+    val instant = HomeEligibility.nextAiringInstant(item, episodes)
+    if (instant != null) {
+        val zoned = instant.toInstant().atZone(ZoneId.systemDefault())
+        val today = LocalDate.now()
+        val days = ChronoUnit.DAYS.between(today, zoned.toLocalDate())
+        val dayLabel = when {
+            days == 0L -> "Tonight"
+            days == 1L -> "Tomorrow"
+            days > 1L -> "In $days days"
+            else -> return null
+        }
+        val time = zoned.toLocalTime()
+        val known = time.hour != 0 || time.minute != 0
+        val timeLabel = if (known) String.format(Locale.US, "%02d:%02d", time.hour, time.minute) else null
+        return listOfNotNull(dayLabel, timeLabel).joinToString(" · ")
+    }
+    val date = releaseDay(item)?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
+    val days = ChronoUnit.DAYS.between(LocalDate.now(), date)
+    return when {
+        days == 0L -> "Tonight"
+        days == 1L -> "Tomorrow"
+        days > 1L -> "In $days days"
+        else -> null
     }
 }
 
 /**
  * When a Coming soon title lands, from its resolved air instant rather than its date.
  *
- * A date cannot tell a premiere that airs at 21:00 from one that lands at midnight, and it cannot
- * tell whether today has already passed — an instant can. Today and tomorrow are named because
- * that is how a person reads a radar, and the local time is shown whenever the app knows one, so
- * "Arrives today · 21:00" is a fact rather than an approximation.
+ * Used by the generic “See all” rows (Continue watching etc.). Dates are formatted for humans
+ * ("Fri, Dec 27") or described relatively — never raw ISO dates.
  */
 internal fun arrivalLabel(item: MediaItemEntity, core: LibraryCore): String? {
     val key = if (item.type.contains("TV", ignoreCase = true)) MediaIds.tvShowKey(item.id) else null
     val episodes = key?.let { core.episodesByShow[it] }.orEmpty()
     val instant = HomeEligibility.nextAiringInstant(item, episodes)
-        ?: return releaseDay(item)?.let { "Arrives $it" }
+        ?: return releaseDay(item)?.let { raw ->
+            val parsed = runCatching { LocalDate.parse(raw.take(10)) }.getOrNull()
+            if (parsed != null) "Arrives ${parsed.format(HUMAN_DATE)}" else null
+        }
 
     val zoned = instant.toInstant().atZone(ZoneId.systemDefault())
     val today = LocalDate.now()
     val dayLabel = when (zoned.toLocalDate()) {
         today -> "today"
         today.plusDays(1) -> "tomorrow"
-        else -> zoned.toLocalDate().toString()
+        else -> zoned.toLocalDate().format(HUMAN_DATE)
     }
     val time = zoned.toLocalTime()
     val known = time.hour != 0 || time.minute != 0
@@ -81,3 +117,6 @@ internal fun arrivalLabel(item: MediaItemEntity, core: LibraryCore): String? {
         "Arrives $dayLabel"
     }
 }
+
+private val HUMAN_DATE: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())

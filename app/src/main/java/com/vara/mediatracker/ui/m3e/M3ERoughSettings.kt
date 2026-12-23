@@ -4,6 +4,8 @@ import com.vara.mediatracker.ui.settings.*
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import android.Manifest
 import androidx.activity.compose.BackHandler
@@ -103,7 +105,6 @@ fun M3ERoughSettings(
     // ── Appearance ───────────────────────────────────────────────────────────────────────────
     var themeMode by rememberSaveable { mutableIntStateOf(prefs.themeMode) }
     var preset by rememberSaveable { mutableIntStateOf(prefs.themePreset) }
-    var maintenanceShown by rememberSaveable { mutableStateOf(false) }
     var backupShown by rememberSaveable { mutableStateOf(false) }
 
     // ── Notifications ────────────────────────────────────────────────────────────────────────
@@ -121,11 +122,11 @@ fun M3ERoughSettings(
     var notificationsAllowed by remember { mutableStateOf(hasNotificationPermission(context)) }
 
     // ── Sync ─────────────────────────────────────────────────────────────────────────────────
-    var keysShown by rememberSaveable { mutableStateOf(false) }
+    var keysExpanded by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(openKeysOnOpen) {
         if (openKeysOnOpen) {
             pageName = SettingsPage.CloudSync.name
-            keysShown = true
+            keysExpanded = true
             onOpenKeysHandled()
         }
     }
@@ -139,7 +140,7 @@ fun M3ERoughSettings(
 
     // ── Discovery ────────────────────────────────────────────────────────────────────────────
     var providerRegion by rememberSaveable { mutableStateOf(prefs.providerRegion) }
-    var regionPickerShown by rememberSaveable { mutableStateOf(false) }
+    var regionExpanded by rememberSaveable { mutableStateOf(false) }
 
     // Credentials are staged locally and written on a debounce, so a key pasted or retyped commits
     // once instead of on every keystroke. Restarting the effect on each change is the debounce.
@@ -188,10 +189,13 @@ fun M3ERoughSettings(
     }
     val isCloudConnected = supabaseUrl.isNotBlank() && syncKey.isNotBlank()
     val isTmdbConnected = tmdbKey.isNotBlank()
-    val notificationsSummary = when {
+    val notificationsTag = stringResource(
+        if (notificationsEnabled) R.string.settings_tag_on else R.string.settings_tag_off
+    )
+    val notificationsMeta = when {
         !notificationsEnabled -> stringResource(R.string.settings_notifications_summary_off)
-        notificationsEnabled && digestEnabled -> stringResource(
-            R.string.settings_notifications_summary_digest,
+        digestEnabled -> stringResource(
+            R.string.settings_digest_short,
             weekdayLabel(digestWeekday),
             clockLabel(digestTime)
         )
@@ -201,6 +205,11 @@ fun M3ERoughSettings(
         stringResource(R.string.settings_sync_connected_summary, lastSyncedLabel)
     } else {
         stringResource(R.string.settings_add_keys)
+    }
+    val cloudTag = if (isCloudConnected) {
+        stringResource(R.string.settings_sync_status_synced).uppercase()
+    } else {
+        null
     }
 
     val reschedule: () -> Unit = {
@@ -326,7 +335,16 @@ fun M3ERoughSettings(
 
     AnimatedContent(
         targetState = page,
-        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        transitionSpec = {
+            val forward = targetState.ordinal > initialState.ordinal
+            if (forward) {
+                (slideInHorizontally { it / 7 } + fadeIn()) togetherWith
+                    (slideOutHorizontally { -it / 7 } + fadeOut())
+            } else {
+                (slideInHorizontally { -it / 7 } + fadeIn()) togetherWith
+                    (slideOutHorizontally { it / 7 } + fadeOut())
+            }
+        },
         label = "settingsPage"
     ) { current ->
         LazyColumn(
@@ -343,17 +361,19 @@ fun M3ERoughSettings(
                         SettingsHeader(
                             eyebrow = stringResource(R.string.settings_eyebrow),
                             title = stringResource(R.string.settings_title),
-                            onBack = headerBack,
-                            trailing = { SettingsVersionPill() }
+                            onBack = headerBack
                         )
                     }
                     item {
                         SettingsOverview(
                             themeMode = themeMode,
                             preset = preset,
-                            notificationsSummary = notificationsSummary,
-                            cloudSummary = cloudSummary,
+                            notificationsEnabled = notificationsEnabled,
+                            notificationsTag = notificationsTag,
+                            notificationsMeta = notificationsMeta,
                             cloudConnected = isCloudConnected,
+                            cloudTag = cloudTag,
+                            cloudMeta = cloudSummary,
                             onOpenAppearance = { haptics.tap(); go(SettingsPage.Appearance) },
                             onOpenNotifications = { haptics.tap(); go(SettingsPage.Notifications) },
                             onOpenCloudSync = { haptics.tap(); go(SettingsPage.CloudSync) },
@@ -473,8 +493,42 @@ fun M3ERoughSettings(
                                 SyncScheduler.setEnabled(context, enabled)
                                 if (enabled) SyncScheduler.syncNow(context)
                             },
-                            onOpenKeys = { haptics.tap(); keysShown = true },
-                            onOpenMaintenance = { haptics.tap(); maintenanceShown = true }
+                            supabaseUrl = supabaseUrl,
+                            supabaseAnonKey = supabaseAnonKey,
+                            syncKey = syncKey,
+                            tmdbKey = tmdbKey,
+                            onSupabaseUrl = { supabaseUrl = it },
+                            onSupabaseAnonKey = { supabaseAnonKey = it },
+                            onSyncKey = { syncKey = it },
+                            onTmdbKey = { tmdbKey = it },
+                            keysExpanded = keysExpanded,
+                            onToggleKeys = {
+                                haptics.tap()
+                                keysExpanded = !keysExpanded
+                            },
+                            providerRegion = providerRegion,
+                            regionExpanded = regionExpanded,
+                            onToggleRegion = {
+                                haptics.tap()
+                                regionExpanded = !regionExpanded
+                            },
+                            onSelectRegion = { code ->
+                                haptics.tap()
+                                providerRegion = code
+                                prefs.providerRegion = code
+                                SyncScheduler.enrichMetadataNow(context)
+                                regionExpanded = false
+                            },
+                            onRefreshEpisodes = {
+                                haptics.tap()
+                                SyncScheduler.enrichEpisodesNow(context, forceAll = true)
+                                AppToast.show(resources.getString(R.string.settings_refreshing_episodes))
+                            },
+                            onResync = {
+                                haptics.tap()
+                                AppToast.show(resources.getString(R.string.settings_pulling_cloud))
+                                resync()
+                            }
                         )
                     }
                 }
@@ -504,48 +558,6 @@ fun M3ERoughSettings(
             }
             item { Spacer(Modifier.height(LocalNavClearance.current)) }
         }
-    }
-
-    if (keysShown) {
-        KeysDialog(
-            supabaseUrl = supabaseUrl,
-            supabaseAnonKey = supabaseAnonKey,
-            syncKey = syncKey,
-            tmdbKey = tmdbKey,
-            onSupabaseUrl = { supabaseUrl = it },
-            onSupabaseAnonKey = { supabaseAnonKey = it },
-            onSyncKey = { syncKey = it },
-            onTmdbKey = { tmdbKey = it },
-            onDismiss = { keysShown = false },
-            onSave = {
-                prefs.saveCredentials(supabaseUrl, supabaseAnonKey, syncKey, tmdbKey)
-                keysShown = false
-            }
-        )
-    }
-
-    if (maintenanceShown) {
-        MaintenanceSheet(
-            providerRegion = providerRegion,
-            onDismiss = { maintenanceShown = false },
-            onRefreshEpisodes = {
-                haptics.tap()
-                maintenanceShown = false
-                SyncScheduler.enrichEpisodesNow(context, forceAll = true)
-                AppToast.show(resources.getString(R.string.settings_refreshing_episodes))
-            },
-            onResync = {
-                haptics.tap()
-                maintenanceShown = false
-                AppToast.show(resources.getString(R.string.settings_pulling_cloud))
-                resync()
-            },
-            onPickRegion = {
-                haptics.tap()
-                maintenanceShown = false
-                regionPickerShown = true
-            }
-        )
     }
 
     if (backupShown) {
@@ -630,19 +642,6 @@ fun M3ERoughSettings(
         )
     }
 
-    if (regionPickerShown) {
-        RegionPickerDialog(
-            providerRegion = providerRegion,
-            onSelect = { code ->
-                haptics.tap()
-                providerRegion = code
-                prefs.providerRegion = code
-                SyncScheduler.enrichMetadataNow(context)
-                regionPickerShown = false
-            },
-            onDismiss = { regionPickerShown = false }
-        )
-    }
 }
 
 private fun hasNotificationPermission(context: Context): Boolean =
@@ -651,3 +650,4 @@ private fun hasNotificationPermission(context: Context): Boolean =
             context,
             Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
+

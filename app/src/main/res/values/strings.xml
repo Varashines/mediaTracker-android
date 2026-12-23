@@ -229,6 +229,26 @@
     <string name="settings_footer">MediaTracker · %1$s</string>
     <string name="settings_footer_version">MediaTracker %1$s · %2$s palette</string>
     <string name="settings_overview_library">Library</string>
+    <string name="settings_overview_at_a_glance">At a glance</string>
+    <string name="settings_section_release_alerts">Release alerts</string>
+    <string name="settings_theme_mode">Theme mode</string>
+    <string name="settings_palette">Palette</string>
+    <string name="settings_preview_live_sub">Live preview of page, cards and accent</string>
+    <string name="settings_backup_restore">Backup &amp; restore</string>
+    <string name="settings_connection_keys">Connection keys</string>
+    <string name="settings_keys_stored_note">Stored on this device only</string>
+    <string name="settings_keys_auto_note">Saved automatically as you type — no dialog, no save button.</string>
+    <string name="settings_region_where">Where release dates &amp; availability come from</string>
+    <string name="settings_digest_short">Digest %1$s %2$s</string>
+    <string name="settings_tag_on">ON</string>
+    <string name="settings_tag_off">OFF</string>
+    <string name="settings_action_refresh">Refresh</string>
+    <string name="settings_action_resync">Resync</string>
+    <string name="settings_section_sync">Sync</string>
+    <string name="settings_status_connected">Connected</string>
+    <string name="settings_region_auto_short">Auto</string>
+    <string name="settings_keys_inline_note">Stored on this device only. Changes save automatically.</string>
+    <string name="settings_preview_active_tag">ACTIVE</string>
     <!-- Settings dialogs. -->
     <string name="settings_keys_note">The four this app syncs with. Stored on this device only.</string>
     <string name="field_supabase_url">Supabase URL</string>
@@ -276,6 +296,9 @@
     <string name="library_search">Search for something</string>
     <string name="library_filter_empty_title">Nothing matches those filters.</string>
     <string name="library_filter_empty_body">Loosen one of them and the shelf fills back up.</string>
+    <string name="library_state_completed">Completed</string>
+    <string name="library_tag_active">Active</string>
+    <string name="library_tag_wishlist">Wishlist</string>
     <string name="library_hub_kicker">Browse</string>
     <string name="library_hub_title">Explore the Hub</string>
     <string name="library_hub_meta">Shelves · Networks · Genres · Collections</string>
