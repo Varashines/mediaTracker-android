@@ -287,7 +287,6 @@ fun M3ERoughScreen(
                 Box(if (detail != null) Modifier.clearAndSetSemantics {} else Modifier) {
                 when (section) {
                 0 -> HomeSection(
-                    container = container,
                     core = core,
                     home = home,
                     syncing = syncing,

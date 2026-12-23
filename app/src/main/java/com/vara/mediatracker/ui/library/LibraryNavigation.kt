@@ -1,5 +1,6 @@
 package com.vara.mediatracker.ui.library
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -14,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
@@ -184,6 +186,7 @@ internal fun FloatingNav(
             shape = RoundedCornerShape(50),
             color = M3EColor.card(),
             shadowElevation = 12.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
             // Takes only what it needs from the row, but may use the room the search button
             // leaves. A fixed 300dp cap truncated the active label ("Settin…") on ordinary
             // phones once the system font scale went up.
@@ -252,6 +255,7 @@ internal fun FloatingNav(
                     shape = RoundedCornerShape(50),
                     color = M3EColor.card(),
                     shadowElevation = 12.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                     modifier = Modifier.size(56.dp)
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -273,6 +277,11 @@ internal fun FloatingNav(
                 shape = RoundedCornerShape(50),
                 color = if (searching) M3EColor.accent().copy(alpha = 0.16f) else M3EColor.card(),
                 shadowElevation = 12.dp,
+                border = BorderStroke(
+                    1.dp,
+                    if (searching) M3EColor.accent().copy(alpha = 0.35f)
+                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                ),
                 modifier = Modifier.size(56.dp)
             ) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -302,14 +311,23 @@ internal fun NavPill(
         // still short, and this is the control used most often in the app.
         modifier = Modifier.minimumInteractiveComponentSize(),
         shape = RoundedCornerShape(50),
-        color = if (active) M3EColor.accent().copy(alpha = 0.16f) else M3EColor.card()
+        color = if (active) M3EColor.card() else Color.Transparent,
+        border = if (active) {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        } else {
+            null
+        },
+        shadowElevation = if (active) 2.dp else 0.dp
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = if (active) 16.dp else 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(
+                horizontal = if (active) 17.dp else 12.dp,
+                vertical = 10.dp
+            ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
+            horizontalArrangement = Arrangement.spacedBy(if (active) 7.dp else 0.dp)
         ) {
-            val tint = if (active) M3EColor.accent() else M3EColor.textMuted()
+            val tint = if (active) M3EColor.text() else M3EColor.textMuted()
             // A badge says what is waiting in a place you have not opened — a count for a number of
             // things, a dot for "something", because "how many" is not useful for a stale sync.
             if (badgeCount != null || badgeDot) {
@@ -331,8 +349,7 @@ internal fun NavPill(
                 Text(
                     text = label,
                     style = M3EType.action(),
-                    // Text at 12sp on the page: the raw accent is a fill colour and fails AA here.
-                    color = M3EColor.accentText(),
+                    color = M3EColor.text(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

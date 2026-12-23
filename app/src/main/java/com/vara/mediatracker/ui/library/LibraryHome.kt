@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
@@ -20,30 +19,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.vara.mediatracker.R
-import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.api.TMDBClient
 import com.vara.mediatracker.data.model.MediaItemEntity
-import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.common.HomeData
 import com.vara.mediatracker.ui.common.LibraryCore
-import com.vara.mediatracker.ui.common.rememberHaptics
 import com.vara.mediatracker.ui.m3e.*
 import com.vara.mediatracker.ui.theme.AppTextStyles
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlinx.coroutines.launch
 
 internal const val RAIL_SIZE = 5
 
@@ -89,7 +83,6 @@ internal fun SyncButton(syncing: Boolean, onSync: () -> Unit) {
 
 @Composable
 internal fun HomeSection(
-    container: AppContainer,
     core: LibraryCore,
     home: HomeData,
     syncing: Boolean,
@@ -111,14 +104,6 @@ internal fun HomeSection(
     val inProgress = home.resumeItems
     val comingSoon = home.comingSoonItems
     val recentlyAdded = home.recentlyAddedItems
-    val haptics = rememberHaptics()
-
-    fun markWatched(item: MediaItemEntity) {
-        haptics.toggle()
-        container.appScope.launch {
-            TrackingLogic.markWatched(container, item.id)
-        }
-    }
 
     LazyColumn(
         modifier = Modifier
@@ -189,12 +174,9 @@ internal fun HomeSection(
                 )
             }
             items(inProgress.take(CONTINUE_RAIL_SIZE), key = { "continue_${it.id}" }) { item ->
-                ResumeCard(
+                ContinueWatchingRow(
                     item = item,
-                    progress = home.showProgressMap[item.id],
-                    episode = nextEpisodeFor(item, core, futureOnly = false),
-                    onOpen = { onOpen(item) },
-                    onMarkWatched = { markWatched(item) }
+                    onOpen = { onOpen(item) }
                 )
             }
         }
@@ -271,147 +253,56 @@ private fun SectionAll(label: String, onClick: () -> Unit) {
 }
 
 /**
- * One continue-watching item: backdrop, next episode, progress and a direct mark-watched action.
- * Uses the title's backdrop (not an episode still), and tapping the row opens the title.
+ * One continue-watching item, back to the plain tonal row: portrait poster, title, type and
+ * status, and a trailing play mark. The whole row opens the title.
  */
 @Composable
-private fun ResumeCard(
+private fun ContinueWatchingRow(
     item: MediaItemEntity,
-    progress: com.vara.mediatracker.ui.common.TVShowProgress?,
-    episode: com.vara.mediatracker.data.model.EpisodeEntity?,
-    onOpen: () -> Unit,
-    onMarkWatched: () -> Unit
+    onOpen: () -> Unit
 ) {
-    val artwork = item.backdropUrl ?: item.posterUrl
-    val total = progress?.totalEpisodes ?: 0
-    val watched = progress?.watchedEpisodes ?: 0
-    val fraction = if (total > 0) (watched.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-    val episodeCodeText = episode?.let { episodeCode(it) }
-    val detailLine = if (episodeCodeText != null && total > 0) {
-        "$episodeCodeText · " + stringResource(R.string.home_resume_watched, watched, total)
-    } else {
-        "${item.type} · ${item.state}"
-    }
-
     M3ETonalCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(M3ESpacing.tightGap),
+                .padding(M3ESpacing.inlineGap),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
+            AsyncImage(
+                model = item.posterUrl,
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .width(104.dp)
-                    .height(64.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .width(44.dp)
+                    .height(66.dp)
+                    .clip(M3EShape.chip())
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            ) {
-                if (artwork != null) {
-                    AsyncImage(
-                        model = artwork,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0.35f to Color.Transparent,
-                                1f to M3EColor.artworkScrim.copy(alpha = 0.55f)
-                            )
-                        )
-                )
-                if (episodeCodeText != null) {
-                    Surface(
-                        shape = M3EShape.chip(),
-                        color = M3EColor.artworkScrim.copy(alpha = 0.62f),
-                        contentColor = M3EColor.onArtwork,
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(6.dp)
-                    ) {
-                        Text(
-                            text = episodeCodeText,
-                            style = AppTextStyles.MonoLabel,
-                            modifier = Modifier.padding(horizontal = M3ESpacing.micro, vertical = 2.dp)
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.width(11.dp))
+            )
+            Spacer(Modifier.width(M3ESpacing.inlineGap))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = M3EType.rowTitle(),
+                    fontWeight = FontWeight.SemiBold,
                     color = M3EColor.text(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(2.dp))
                 Text(
-                    text = detailLine,
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "${item.type} · ${item.state}",
+                    style = M3EType.rowSupporting(),
                     color = M3EColor.textMuted(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (total > 0) {
-                    Spacer(Modifier.height(7.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(fraction)
-                                    .height(4.dp)
-                                    .clip(CircleShape)
-                                    .background(M3EColor.accent())
-                            )
-                        }
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            text = "${(fraction * 100).toInt()}%",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = M3EColor.textMuted()
-                        )
-                    }
-                }
             }
             Spacer(Modifier.width(M3ESpacing.tightGap))
-            Surface(
-                onClick = onMarkWatched,
-                shape = CircleShape,
-                color = M3EColor.accent().copy(alpha = 0.14f),
-                contentColor = M3EColor.accent(),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .size(40.dp)
-            ) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = if (episode != null) {
-                            stringResource(
-                                R.string.detail_mark_watched_full,
-                                episode.seasonNumber,
-                                episode.episodeNumber
-                            )
-                        } else {
-                            stringResource(R.string.detail_mark_watched)
-                        },
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+            Icon(
+                imageVector = Icons.Default.PlayArrow,
+                contentDescription = null,
+                tint = M3EColor.accent(),
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }
