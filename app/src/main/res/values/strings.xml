@@ -32,6 +32,7 @@
     <string name="hub_networks">Networks</string>
     <string name="hub_genres">Genres</string>
     <string name="hub_languages">Languages</string>
+    <string name="hub_lists_eyebrow">Your lists</string>
     <string name="facet_continue_watching">Continue watching</string>
     <string name="facet_loved">Loved</string>
     <string name="facet_wishlist">Wishlist</string>
@@ -105,6 +106,9 @@
     <string name="collections_smart_note">Smart collection — its rules are edited on the Mac.</string>
     <string name="collections_actions">Collection actions</string>
     <string name="collections_smart_badge">SMART</string>
+    <string name="collections_pinned_header">Pinned</string>
+    <string name="collections_pin">Pin to top</string>
+    <string name="collections_pin_hint">Keep it in the Pinned shelf above your collections.</string>
     <plurals name="collections_count">
         <item quantity="one">%1$d collection</item>
         <item quantity="other">%1$d collections</item>
@@ -131,6 +135,9 @@
     <string name="calendar_quiet_body">Nothing lands here. Try another week.</string>
     <string name="calendar_day_empty_title">Nothing lands on this day.</string>
     <string name="calendar_day_empty_body">Pick another day, or switch to the month.</string>
+    <string name="calendar_filter_all">All</string>
+    <string name="calendar_filter_movies">Movies</string>
+    <string name="calendar_filter_shows">TV Shows</string>
     <plurals name="calendar_releases">
         <item quantity="one">%1$d release</item>
         <item quantity="other">%1$d releases</item>
@@ -224,6 +231,8 @@
     <string name="library_title">Library</string>
     <string name="library_grid">Grid</string>
     <string name="library_list">List</string>
+    <string name="library_switch_to_list">Switch to list view</string>
+    <string name="library_switch_to_grid">Switch to grid view</string>
     <string name="nav_history">History</string>
     <string name="library_empty_title">Your library\'s a blank slate.</string>
     <string name="library_empty_body">Find something you love in Search and it\'ll settle in here — posters, air dates, all of it.</string>
@@ -285,6 +294,7 @@
     <string name="detail_everything_watched">Everything watched</string>
     <string name="detail_watched">Watched</string>
     <string name="detail_mark_watched">Mark watched</string>
+    <string name="detail_up_next_code">Up next · S%1$d E%2$d</string>
     <!-- Detail sections. -->
     <string name="detail_tab_seasons">Seasons</string>
     <string name="detail_tab_info">Info</string>

@@ -416,6 +416,12 @@ class TMDBClient(
             return if (path.startsWith("http")) path else "https://image.tmdb.org/t/p/w1280$path"
         }
 
+        /** Episode stills are 16:9; w300 covers the thumbnail sizes used in episode rows. */
+        fun buildStillUrl(path: String?): String? {
+            if (path.isNullOrBlank()) return null
+            return if (path.startsWith("http")) path else "https://image.tmdb.org/t/p/w300$path"
+        }
+
         fun buildLogoUrl(path: String?): String? {
             if (path.isNullOrBlank()) return null
             return if (path.startsWith("http")) path else "https://image.tmdb.org/t/p/w780$path"

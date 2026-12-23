@@ -186,6 +186,56 @@ fun M3ESectionHeader(
 }
 
 /**
+ * A compact status capsule — a count or state beside a title, the way a header says how much is
+ * behind it without earning a second line of chrome.
+ */
+@Composable
+fun M3EStatusPill(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null
+) {
+    Surface(
+        modifier = modifier,
+        shape = M3EShape.chip(),
+        color = M3EColor.card(),
+        contentColor = M3EColor.textMuted()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = M3ESpacing.tightGap, vertical = M3ESpacing.micro),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(M3ESpacing.micro))
+            }
+            Text(text = text, style = M3EType.rowSupporting(), maxLines = 1)
+        }
+    }
+}
+
+/** A section header's count: how many things sit behind the heading. */
+@Composable
+fun M3ECountBadge(count: Int, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        shape = M3EShape.chip(),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = M3EColor.textMuted()
+    ) {
+        Text(
+            text = count.toString(),
+            style = M3EType.rowSupporting(),
+            modifier = Modifier.padding(horizontal = M3ESpacing.tightGap, vertical = M3ESpacing.micro)
+        )
+    }
+}
+
+/**
  * A card as a tonal plane: no outline, no shadow, shape from the theme scale.
  *
  * Depth comes from the surface tone rather than a stroke, which is how a Material card reads on a

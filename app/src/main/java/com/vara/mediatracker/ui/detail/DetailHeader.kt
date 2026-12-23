@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.outlined.Notifications
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.vara.mediatracker.R
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.vara.mediatracker.data.api.TMDBClient
 import com.vara.mediatracker.data.model.EpisodeEntity
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.ReminderOverrideEntity
@@ -369,6 +371,111 @@ internal fun UpcomingNotice(
 }
 
 /**
+ * The next episode as a compact media card: artwork, code, name and the action.
+ *
+ * The Cards app puts the one thing you came to do on the card face itself; this is the same
+ * move for a show's next episode, sized to sit inside the folding header. An episode that has
+ * not aired yet has no check action — the schedule icon and landing line say when it lands.
+ */
+@Composable
+internal fun UpNextEpisodeCard(
+    item: MediaItemEntity,
+    episode: EpisodeEntity,
+    upcoming: Boolean,
+    upcomingAt: Date?,
+    onMarkWatched: () -> Unit
+) {
+    val stillUrl = remember(episode.stillPath, item.id) {
+        TMDBClient.buildStillUrl(episode.stillPath) ?: item.backdropUrl ?: item.posterUrl
+    }
+    val supporting = if (upcoming) {
+        landingLabel(episode.airDate ?: episode.airstamp, upcomingAt)
+    } else {
+        landingLabel(episode.airDate ?: episode.airstamp, null) ?: indianDate(episode.airDate)
+    }
+    M3ETonalCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = if (upcoming) null else onMarkWatched
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(M3ESpacing.inlineGap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(84.dp)
+                    .aspectRatio(16f / 9f)
+                    .clip(M3EShape.chip())
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            ) {
+                if (stillUrl != null) {
+                    AsyncImage(
+                        model = stillUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+            Spacer(Modifier.width(M3ESpacing.inlineGap))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(
+                        R.string.detail_up_next_code,
+                        episode.seasonNumber,
+                        episode.episodeNumber
+                    ),
+                    style = M3EType.action(),
+                    color = M3EColor.accentText(background = M3EColor.card()),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = episode.name.ifBlank {
+                        stringResource(R.string.detail_episode_number, episode.episodeNumber)
+                    },
+                    style = M3EType.rowTitleStrong(),
+                    color = M3EColor.text(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (supporting != null) {
+                    Text(
+                        text = supporting,
+                        style = M3EType.rowSupporting(),
+                        color = M3EColor.textMuted(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(Modifier.width(M3ESpacing.tightGap))
+            if (upcoming) {
+                Icon(
+                    imageVector = Icons.Default.Schedule,
+                    contentDescription = stringResource(R.string.detail_next_not_aired),
+                    tint = M3EColor.accent(),
+                    modifier = Modifier.size(22.dp)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = stringResource(
+                        R.string.detail_mark_watched_full,
+                        episode.seasonNumber,
+                        episode.episodeNumber
+                    ),
+                    tint = M3EColor.accent(),
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
  * The top section in miniature: the name, and the one thing you might want to do.
  *
  * Marking the next episode is the reason half these visits happen, so it rides in the folded row
@@ -612,14 +719,14 @@ internal fun DetailHeader(
     // section chips.
     Column(modifier = Modifier.graphicsLayer { alpha = revealStage(reveal.value, 0.4f, 0.85f) }) {
     if (upcoming != null) {
-        // One line, and no "Upcoming": the clock says when, which is the whole message. The
-        // word only repeated what the glyph and the position already had.
-        UpcomingNotice(
-            icon = Icons.Default.Schedule,
-            text = listOfNotNull(
-                stringResource(R.string.detail_episode_code, upcoming.seasonNumber, upcoming.episodeNumber),
-                landingLabel(upcoming.airDate ?: upcoming.airstamp, upcomingAt)
-            ).joinToString(" · ")
+        // An unaired episode carries the same card with a schedule mark instead of the
+        // watched action; the landing line in the card already says when it arrives.
+        UpNextEpisodeCard(
+            item = item,
+            episode = upcoming,
+            upcoming = true,
+            upcomingAt = upcomingAt,
+            onMarkWatched = {}
         )
     } else if (showUnreleased) {
         // Same shape for a film, and for a show with no episodes at all — where the first
@@ -629,20 +736,24 @@ internal fun DetailHeader(
             icon = Icons.Default.Schedule,
             text = landingLabel(item.releaseDate, null).orEmpty()
         )
+    } else if (isTv && nextEpisode != null) {
+        UpNextEpisodeCard(
+            item = item,
+            episode = nextEpisode,
+            upcoming = false,
+            upcomingAt = null,
+            onMarkWatched = { onEpisodeWatched(nextEpisode) }
+        )
     } else if (isTv) {
         PrimaryAction(
-            label = nextEpisode
-                ?.let {
-                    stringResource(R.string.detail_mark_watched_dot, it.seasonNumber, it.episodeNumber)
-                }
-                ?: if (nextEpisodeBlocked) {
-                    stringResource(R.string.detail_episodes_syncing)
-                } else {
-                    stringResource(R.string.detail_everything_watched)
-                },
+            label = if (nextEpisodeBlocked) {
+                stringResource(R.string.detail_episodes_syncing)
+            } else {
+                stringResource(R.string.detail_everything_watched)
+            },
             icon = Icons.Default.Check,
-            enabled = nextEpisode != null,
-            onClick = { nextEpisode?.let { onEpisodeWatched(it) } }
+            enabled = false,
+            onClick = {}
         )
     } else {
         val watched = item.state.equals("Completed", ignoreCase = true)

@@ -10,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,6 +32,9 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +45,7 @@ import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -138,6 +143,10 @@ fun M3ERoughCalendar(
     var month by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
     var selected by rememberSaveable { mutableStateOf(today.toString()) }
     var listMode by rememberSaveable { mutableStateOf(false) }
+    var filterName by rememberSaveable { mutableStateOf(CalendarMediaFilter.All.name) }
+    val filter = remember(filterName) {
+        runCatching { CalendarMediaFilter.valueOf(filterName) }.getOrDefault(CalendarMediaFilter.All)
+    }
     val haptics = rememberHaptics()
 
     // Back leaves the list, not the section. Without this the shell's handler would take back to
@@ -205,15 +214,23 @@ fun M3ERoughCalendar(
         }
         }
     }
-    val byDay: Map<LocalDate, List<CalendarEvent>> = remember(events) { events.groupBy { it.day } }
+    val visibleEvents = remember(events, filter) {
+        events.filter { filter.accepts(it.item.type.contains("TV", ignoreCase = true)) }
+    }
+    val byDay: Map<LocalDate, List<CalendarEvent>> = remember(visibleEvents) {
+        visibleEvents.groupBy { it.day }
+    }
 
     val monthValue = remember(month) { YearMonth.parse(month) }
+    val monthReleases = remember(visibleEvents, monthValue) {
+        visibleEvents.count { YearMonth.from(it.day) == monthValue }
+    }
     // Heat: weight is episodes + films, scaled by log1p against the busiest day of the month being
     // shown — the Mac's rule, which keeps a single heavy day from flattening the rest. A grouped
     // release contributes its episode count, so grouping the rows does not change the shading.
-    val weights = remember(events) {
+    val weights = remember(visibleEvents) {
         val byWeight = HashMap<LocalDate, Int>()
-        for (event in events) {
+        for (event in visibleEvents) {
             val weight = event.episodes.size.coerceAtLeast(1)
             byWeight[event.day] = (byWeight[event.day] ?: 0) + weight
         }
@@ -292,6 +309,16 @@ fun M3ERoughCalendar(
                 title = stringResource(R.string.calendar_title),
                 eyebrow = stringResource(R.string.calendar_eyebrow),
                 dense = true,
+                trailing = {
+                    M3EStatusPill(
+                        text = pluralStringResource(
+                            R.plurals.calendar_releases,
+                            monthReleases,
+                            monthReleases
+                        ),
+                        icon = Icons.Outlined.CalendarMonth
+                    )
+                }
             )
             Spacer(Modifier.height(M3ESpacing.tightGap))
             // The month gets its own row rather than the header's trailing slot: the split
@@ -404,6 +431,49 @@ fun M3ERoughCalendar(
                         }
                     }
 
+            Spacer(Modifier.height(M3ESpacing.tightGap))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap),
+                verticalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
+            ) {
+                CalendarMediaFilter.entries.forEach { option ->
+                    val selected = filter == option
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            if (!selected) {
+                                haptics.tap()
+                                filterName = option.name
+                            }
+                        },
+                        label = {
+                            Text(
+                                text = stringResource(option.label),
+                                style = M3EType.action(),
+                                maxLines = 1
+                            )
+                        },
+                        shape = M3EShape.chip(),
+                        border = if (selected) {
+                            FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = true,
+                                borderColor = Color.Transparent,
+                                selectedBorderColor = M3EColor.accent(),
+                                selectedBorderWidth = 1.5.dp
+                            )
+                        } else {
+                            null
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = M3EColor.accent().copy(alpha = 0.22f),
+                            selectedLabelColor = M3EColor.accentText()
+                        )
+                    )
+                }
+            }
+            Spacer(Modifier.height(M3ESpacing.cardGap))
+
             if (!listMode) {
                 MonthGrid(
                     weeks = weeks,
@@ -443,7 +513,18 @@ fun M3ERoughCalendar(
                     item {
                         EmptyState(
                             title = stringResource(R.string.calendar_quiet_title),
-                            body = stringResource(R.string.calendar_quiet_body)
+                            body = stringResource(R.string.calendar_quiet_body),
+                            action = {
+                                TextButton(onClick = {
+                                    haptics.tap()
+                                    listMode = false
+                                }) {
+                                    Text(
+                                        stringResource(R.string.calendar_view_month),
+                                        style = M3EType.action()
+                                    )
+                                }
+                            }
                         )
                     }
                 } else {
@@ -499,7 +580,18 @@ fun M3ERoughCalendar(
                     item {
                         EmptyState(
                             title = stringResource(R.string.calendar_day_empty_title),
-                            body = stringResource(R.string.calendar_day_empty_body)
+                            body = stringResource(R.string.calendar_day_empty_body),
+                            action = {
+                                TextButton(onClick = {
+                                    haptics.tap()
+                                    listMode = true
+                                }) {
+                                    Text(
+                                        stringResource(R.string.calendar_view_list),
+                                        style = M3EType.action()
+                                    )
+                                }
+                            }
                         )
                     }
                 } else {
@@ -726,6 +818,19 @@ private val RING_WIDTH = 2.dp
 
 /** The gap between cells. */
 private val CELL_GAP = 4.dp
+
+/** What the radar is allowed to plot: every title, films only, or shows only. */
+internal enum class CalendarMediaFilter(val label: Int) {
+    All(R.string.calendar_filter_all),
+    Movies(R.string.calendar_filter_movies),
+    Shows(R.string.calendar_filter_shows);
+
+    fun accepts(isTv: Boolean): Boolean = when (this) {
+        All -> true
+        Movies -> !isTv
+        Shows -> isTv
+    }
+}
 
 /**
  * One dated release: the title, the day it lands, its resolved local air time, and the episodes it

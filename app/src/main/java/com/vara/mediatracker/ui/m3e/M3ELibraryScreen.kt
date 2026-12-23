@@ -80,15 +80,12 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -219,51 +216,27 @@ internal fun LibrarySection(
                     title = stringResource(R.string.library_title),
                     dense = true,
                     trailing = {
-                        // Icon as the label, not in the `icon` slot.
-                        //
-                        // `SegmentedButton`'s icon slot is only drawn beside a label — it is meant
-                        // for "a glyph and a word", so an icon with an empty label slot renders
-                        // nothing at all. The label slot takes a composable, so the icon is the label
-                        // here. Tinted explicitly rather than left to LocalContentColor, which was
-                        // how the nav's icons ended up black on dark earlier.
-                        SingleChoiceSegmentedButtonRow {
-                            M3ETooltip(text = stringResource(R.string.library_grid)) {
-                            SegmentedButton(
-                                selected = !listView,
-                                onClick = { listView = false },
-                                modifier = Modifier.minimumInteractiveComponentSize(),
-                                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                        val switchLabel = stringResource(
+                            if (listView) R.string.library_switch_to_grid else R.string.library_switch_to_list
+                        )
+                        val haptics = rememberHaptics()
+                        M3ETooltip(text = switchLabel) {
+                            FilledTonalIconButton(
+                                onClick = {
+                                    haptics.tap()
+                                    listView = !listView
+                                },
+                                modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.GridView,
-                                    contentDescription = stringResource(R.string.library_grid),
-                                    tint = if (!listView) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                    imageVector = if (listView) {
+                                        Icons.Default.GridView
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        Icons.AutoMirrored.Filled.List
                                     },
+                                    contentDescription = switchLabel,
                                     modifier = Modifier.size(18.dp)
                                 )
-                            }
-                            M3ETooltip(text = stringResource(R.string.library_list)) {
-                            SegmentedButton(
-                                selected = listView,
-                                onClick = { listView = true },
-                                modifier = Modifier.minimumInteractiveComponentSize(),
-                                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.List,
-                                    contentDescription = stringResource(R.string.library_list),
-                                    tint = if (listView) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            }
                             }
                         }
                     }

@@ -4,7 +4,9 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class M3ERoughCalendarTest {
@@ -35,5 +37,17 @@ class M3ERoughCalendarTest {
         val cells = monthCells(YearMonth.of(2026, 11))
 
         assertEquals(LocalDate.of(2026, 11, 1), cells.first())
+    }
+
+    @Test
+    fun `media filter separates films from shows`() {
+        assertTrue(CalendarMediaFilter.All.accepts(isTv = true))
+        assertTrue(CalendarMediaFilter.All.accepts(isTv = false))
+
+        assertFalse(CalendarMediaFilter.Movies.accepts(isTv = true))
+        assertTrue(CalendarMediaFilter.Movies.accepts(isTv = false))
+
+        assertTrue(CalendarMediaFilter.Shows.accepts(isTv = true))
+        assertFalse(CalendarMediaFilter.Shows.accepts(isTv = false))
     }
 }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +38,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
@@ -112,6 +116,7 @@ internal fun M3ERoughCollections(
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
     val live = remember(collections) { collections.filter { !it.isDeleted } }
+    val pinned = remember(live) { live.filter { it.isPinned } }
     val smart = remember(live) { live.filter { it.isSmart } }
     val mine = remember(live) { live.filterNot { it.isSmart } }
 
@@ -165,6 +170,41 @@ internal fun M3ERoughCollections(
         }
 
         if (live.isNotEmpty()) {
+        if (pinned.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column {
+                    M3ESectionHeader(
+                        stringResource(R.string.collections_pinned_header),
+                        icon = Icons.Default.PushPin,
+                        tint = M3EColor.accent()
+                    )
+                    Spacer(Modifier.height(M3ESpacing.tightGap))
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)
+                    ) {
+                        pinned.forEach { collection ->
+                            val titles = membersOf(collection)
+                            item(key = "pinned_${collection.id}") {
+                                CollectionCard(
+                                    name = collection.name,
+                                    count = titles.size,
+                                    covers = titles.take(3).map { it.posterUrl },
+                                    icon = collectionEmoji(collection.systemImage),
+                                    tint = collectionTint(titles),
+                                    isSmart = collection.isSmart,
+                                    isPinned = true,
+                                    onMore = { editing = collection },
+                                    modifier = Modifier.width(236.dp),
+                                    onClick = {
+                                        onOpenList(collection.name, titles, ListSubtitle.None, ListLayout.Grid)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column {
                 M3ESectionHeader(
@@ -192,6 +232,7 @@ internal fun M3ERoughCollections(
                     icon = collectionEmoji(collection.systemImage),
                     tint = collectionTint(titles),
                     isSmart = true,
+                    isPinned = collection.isPinned,
                     onMore = { editing = collection },
                     onClick = { onOpenList(collection.name, titles, ListSubtitle.None, ListLayout.Grid) }
                 )
@@ -231,6 +272,7 @@ internal fun M3ERoughCollections(
                     icon = collectionEmoji(collection.systemImage),
                     tint = collectionTint(titles),
                     isSmart = false,
+                    isPinned = collection.isPinned,
                     onMore = { editing = collection },
                     onClick = { onOpenList(collection.name, titles, ListSubtitle.None, ListLayout.Grid) }
                 )
@@ -250,7 +292,7 @@ internal fun M3ERoughCollections(
                 creating = false
                 editing = null
             },
-            onSave = { name, icon ->
+            onSave = { name, icon, pinned ->
                 val now = TrackingLogic.isoNow()
                 val dao = container.database.collectionDao()
                 val target = editing
@@ -263,12 +305,14 @@ internal fun M3ERoughCollections(
                         (dao.getCollection(existing.id) ?: existing).copy(
                             name = name,
                             systemImage = icon,
+                            isPinned = pinned,
                             updatedAt = now
                         )
                     } ?: CollectionEntity(
                         id = java.util.UUID.randomUUID().toString(),
                         name = name,
                         systemImage = icon,
+                        isPinned = pinned,
                         updatedAt = now
                     )
                     dao.upsertCollection(entity)
@@ -331,7 +375,7 @@ internal fun M3ERoughCollections(
 private fun CollectionEditorSheet(
     collection: CollectionEntity?,
     onDismiss: () -> Unit,
-    onSave: (name: String, icon: String) -> Unit,
+    onSave: (name: String, icon: String, pinned: Boolean) -> Unit,
     onDelete: (CollectionEntity) -> Unit
 ) {
     val baseChoices = remember {
@@ -345,6 +389,7 @@ private fun CollectionEditorSheet(
     var icon by remember(collection) {
         mutableStateOf(collection?.systemImage?.takeIf { it.isCollectionEmoji() } ?: "📁")
     }
+    var pinned by remember(collection) { mutableStateOf(collection?.isPinned ?: false) }
 
     M3ESheet(
         onDismiss = onDismiss,
@@ -358,7 +403,7 @@ private fun CollectionEditorSheet(
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
                 Button(
-                    onClick = { onSave(name.trim(), icon) },
+                    onClick = { onSave(name.trim(), icon, pinned) },
                     enabled = name.isNotBlank()
                 ) {
                     Text(
@@ -430,6 +475,38 @@ private fun CollectionEditorSheet(
                 }
             }
         }
+        Spacer(Modifier.height(M3ESpacing.cardGap))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(M3ESpacing.rowMinHeight),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Default.PushPin,
+                contentDescription = null,
+                tint = M3EColor.textMuted(),
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(M3ESpacing.inlineGap))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.collections_pin),
+                    style = M3EType.rowTitle(),
+                    color = M3EColor.text()
+                )
+                Text(
+                    stringResource(R.string.collections_pin_hint),
+                    style = M3EType.rowSupporting(),
+                    color = M3EColor.textMuted()
+                )
+            }
+            Spacer(Modifier.width(M3ESpacing.tightGap))
+            Switch(
+                checked = pinned,
+                onCheckedChange = { pinned = it }
+            )
+        }
         if (collection?.isSmart == true) {
             Spacer(Modifier.height(M3ESpacing.cardGap))
             Text(
@@ -456,10 +533,12 @@ private fun collectionTint(titles: List<MediaItemEntity>): Color {
 }
 
 /**
- * A collection card: a cover strip over the name and count.
+ * A collection card: a cover face with the name, count and state laid over the artwork.
  *
- * The strip is the sanctioned composition here — three rounded posters in a row read as one
- * object, which no single Material component expresses.
+ * The strip is the sanctioned composition here — three posters in a row read as one object,
+ * which no single Material component expresses. The name and count sit on a bottom scrim the way
+ * the Cards app's card faces do, so the card reads as one surface instead of a picture with a
+ * caption block under it.
  */
 @Composable
 private fun CollectionCard(
@@ -469,22 +548,23 @@ private fun CollectionCard(
     icon: String,
     tint: Color,
     isSmart: Boolean,
+    isPinned: Boolean = false,
     onMore: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    M3ETonalCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
-        Column(modifier = Modifier.padding(M3ESpacing.inlineGap)) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(3f / 2f)
-                    .clip(M3EShape.chip())
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                if (covers.isEmpty()) {
-                    Spacer(Modifier.fillMaxWidth())
-                } else {
+    M3ETonalCard(modifier = modifier, onClick = onClick) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(3f / 2f)
+                .background(tint.copy(alpha = 0.20f))
+        ) {
+            if (covers.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     covers.forEach { poster ->
                         AsyncImage(
                             model = poster,
@@ -495,51 +575,26 @@ private fun CollectionCard(
                     }
                 }
             }
-            Spacer(Modifier.height(M3ESpacing.tightGap))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    shape = CircleShape,
-                    color = tint.copy(alpha = 0.16f)
-                ) {
-                    Text(
-                        text = icon,
-                        fontSize = 15.sp,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = name,
-                    style = M3EType.rowTitleStrong(),
-                    color = M3EColor.text(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = pluralStringResource(R.plurals.collections_titles, count, count),
-                    style = M3EType.rowSupporting(),
-                    color = M3EColor.textMuted()
-                )
-                if (onMore != null) {
-                    Spacer(Modifier.weight(1f))
-                    // A collection that cannot be renamed is a collection you have to live with.
-                    IconButton(
-                        onClick = onMore,
-                        modifier = Modifier.minimumInteractiveComponentSize().size(24.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = stringResource(R.string.collections_actions),
-                            tint = M3EColor.textMuted(),
-                            modifier = Modifier.size(18.dp)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.35f to Color.Transparent,
+                            1f to M3EColor.artworkScrim.copy(alpha = 0.92f)
                         )
-                    }
-                }
+                    )
+            )
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(M3ESpacing.tightGap),
+                horizontalArrangement = Arrangement.spacedBy(M3ESpacing.micro),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 if (isSmart) {
-                    Spacer(Modifier.width(M3ESpacing.tightGap))
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = M3EColor.emphasis(),
@@ -548,10 +603,87 @@ private fun CollectionCard(
                         Text(
                             text = stringResource(R.string.collections_smart_badge),
                             style = AppTextStyles.MonoLabel,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = M3ESpacing.tightGap, vertical = 3.dp)
                         )
                     }
                 }
+                if (isPinned) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = M3EColor.artworkScrim.copy(alpha = 0.55f),
+                        contentColor = M3EColor.onArtwork
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PushPin,
+                            contentDescription = stringResource(R.string.collections_pinned_header),
+                            modifier = Modifier
+                                .padding(horizontal = M3ESpacing.tightGap, vertical = M3ESpacing.micro)
+                                .size(12.dp)
+                        )
+                    }
+                }
+            }
+
+            if (onMore != null) {
+                IconButton(
+                    onClick = onMore,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(M3ESpacing.micro)
+                        .minimumInteractiveComponentSize()
+                        .size(32.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(M3EColor.artworkScrim.copy(alpha = 0.45f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = stringResource(R.string.collections_actions),
+                            tint = M3EColor.onArtwork,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(M3ESpacing.tightGap)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = CircleShape,
+                        color = M3EColor.artworkScrim.copy(alpha = 0.35f)
+                    ) {
+                        Text(
+                            text = icon,
+                            fontSize = 14.sp,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(M3ESpacing.tightGap))
+                    Text(
+                        text = name,
+                        style = M3EType.rowTitleStrong(),
+                        color = M3EColor.onArtwork,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Text(
+                    text = pluralStringResource(R.plurals.collections_titles, count, count),
+                    style = M3EType.rowSupporting(),
+                    color = M3EColor.onArtwork.copy(alpha = 0.82f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -355,6 +356,7 @@ internal fun EpisodeRow(episode: EpisodeEntity, watched: Boolean, onToggle: (Boo
         animationSpec = tween(AppMotion.STANDARD),
         label = "episode-number"
     )
+    val stillUrl = remember(episode.stillPath) { TMDBClient.buildStillUrl(episode.stillPath) }
     M3ETonalCard(
         modifier = Modifier.fillMaxWidth(),
         containerColor = rowColor
@@ -363,14 +365,35 @@ internal fun EpisodeRow(episode: EpisodeEntity, watched: Boolean, onToggle: (Boo
             modifier = Modifier.fillMaxWidth().padding(M3ESpacing.inlineGap),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = stringResource(R.string.detail_episode_short, episode.episodeNumber),
-                style = M3EType.metric(),
-                color = numberColor,
-                maxLines = 1,
-                modifier = Modifier.width(56.dp)
-            )
-            Spacer(Modifier.width(M3ESpacing.inlineGap))
+            if (stillUrl != null) {
+                Box(
+                    modifier = Modifier
+                        .width(76.dp)
+                        .aspectRatio(16f / 9f)
+                        .clip(M3EShape.chip())
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                ) {
+                    AsyncImage(
+                        model = stillUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(if (watched) 0.55f else 1f)
+                    )
+                }
+                Spacer(Modifier.width(M3ESpacing.inlineGap))
+            } else {
+                Text(
+                    text = stringResource(R.string.detail_episode_short, episode.episodeNumber),
+                    style = M3EType.metric(),
+                    color = numberColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.width(56.dp)
+                )
+                Spacer(Modifier.width(M3ESpacing.inlineGap))
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = episode.name.ifBlank {
@@ -383,13 +406,22 @@ internal fun EpisodeRow(episode: EpisodeEntity, watched: Boolean, onToggle: (Boo
                 )
                 // Its own line, not a trailing column: an intrinsic-width sibling beside a weighted
                 // one takes the space the name needs and squeezes it, which is what used to happen
-                // to the labels in the Details card.
+                // to the labels in the Details card. With a still, the episode code moves here so
+                // the number is never lost when the artwork replaces the leading column.
                 val aired = indianDate(episode.airDate)
-                if (!aired.isNullOrBlank()) {
+                val supporting = if (stillUrl != null) {
+                    listOfNotNull(
+                        stringResource(R.string.detail_episode_short, episode.episodeNumber),
+                        aired
+                    ).joinToString(" · ")
+                } else {
+                    aired
+                }
+                if (!supporting.isNullOrBlank()) {
                     Text(
-                        text = aired,
+                        text = supporting,
                         style = M3EType.rowSupporting(),
-                        color = M3EColor.textMuted(),
+                        color = if (stillUrl != null) numberColor else M3EColor.textMuted(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

@@ -1,7 +1,10 @@
 package com.vara.mediatracker.ui.m3e
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,9 +45,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +60,7 @@ import com.vara.mediatracker.data.api.TMDBClient
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.common.LibraryCore
+import com.vara.mediatracker.ui.common.rememberHaptics
 import java.util.Locale
 
 /**
@@ -99,7 +105,20 @@ internal fun M3ERoughHub(
                 .padding(horizontal = M3ESpacing.page)
         ) {
             Spacer(Modifier.height(M3ESpacing.pageVertical))
-            M3EScreenHeader(eyebrow = stringResource(R.string.hub_eyebrow), title = stringResource(R.string.hub_title))
+            val onCollections = selectedTab == 1
+            M3EScreenHeader(
+                eyebrow = stringResource(
+                    if (onCollections) R.string.hub_lists_eyebrow else R.string.hub_eyebrow
+                ),
+                title = stringResource(
+                    if (onCollections) R.string.collections_title else R.string.hub_title
+                ),
+                trailing = {
+                    M3EStatusPill(
+                        text = pluralStringResource(R.plurals.library_titles, library.size, library.size)
+                    )
+                }
+            )
             Spacer(Modifier.height(M3ESpacing.cardGap))
         }
 
@@ -262,24 +281,30 @@ private fun FacetCarousel(
     // Column: a lazy item is not a layout container, and without one the heading is
     // drawn at the same offset as the carousel.
     Column {
-        M3ESectionHeader(title, icon = icon, tint = tint)
+        M3ESectionHeader(
+            title,
+            icon = icon,
+            tint = tint,
+            trailing = { M3ECountBadge(facets.size) }
+        )
         Spacer(Modifier.height(M3ESpacing.tightGap))
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             // The width that is actually available, not the window's: an expanded
             // navigation rail has already taken its gutter from the content.
-            val itemWidth = (maxWidth * 0.34f).coerceIn(128.dp, 184.dp)
+            //
+            // Geometry follows the Cards app's card rows: one large card with the next one
+            // peeking, Material's default small-item sizing, and a snap that lands on a whole
+            // card. The old rail forced 34%-wide items and widened the neighbours, which made
+            // every drag feel like it jumped several cards at once. Portrait posters want a
+            // little less than Cards' 80% width so the height stays sensible; 60% still gives
+            // one unmistakable lead card on a phone and two on a wide window.
+            val itemWidth = (maxWidth * 0.60f).coerceIn(180.dp, 260.dp)
             val itemHeight = itemWidth * 1.5f
             val state = rememberCarouselState { facets.size }
             HorizontalMultiBrowseCarousel(
                 state = state,
                 preferredItemWidth = itemWidth,
-                itemSpacing = M3ESpacing.cardGap,
-                // The stock peeking cards are about 40dp wide, which on a poster is
-                // a sliver and makes every drag look like a jump. Give the small
-                // neighbours a readable share of the item so the browse keylines
-                // stay legible and the snap lands on something identifiable.
-                minSmallItemWidth = itemWidth * 0.48f,
-                maxSmallItemWidth = itemWidth * 0.64f,
+                itemSpacing = 14.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(itemHeight)
@@ -313,10 +338,30 @@ private fun PosterFacetCard(
     onClick: () -> Unit
 ) {
     val poster = facet.items.firstOrNull()?.posterUrl
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.97f else 1f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "facetPress"
+    )
+    val haptics = rememberHaptics()
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .clickable(onClick = onClick)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = {
+                    haptics.tap()
+                    onClick()
+                }
+            )
     ) {
         if (poster != null) {
             AsyncImage(
