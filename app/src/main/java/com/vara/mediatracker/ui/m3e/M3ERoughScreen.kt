@@ -3,6 +3,7 @@ package com.vara.mediatracker.ui.m3e
 import com.vara.mediatracker.ui.detail.DetailSheet
 import com.vara.mediatracker.ui.library.*
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FadeThroughNavigationTransitions
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -370,10 +372,15 @@ fun M3ERoughScreen(
                     )
                 }
             }
-        } else if (overlay != null) {
-            FadeIn(key = overlay, rise = if (overlay is Overlay.Search) 28.dp else 0.dp) {
-            overlayHolder.SaveableStateProvider(stack.lastIndex) {
-            when (val current = overlay) {
+        } else {
+            AnimatedContent(
+                targetState = overlay,
+                transitionSpec = { FadeThroughNavigationTransitions.transform() },
+                label = "overlay"
+            ) { currentOverlay ->
+            if (currentOverlay != null) {
+            overlayHolder.SaveableStateProvider(overlayKey(currentOverlay)) {
+            when (val current = currentOverlay) {
                 is Overlay.Titles -> M3ERoughList(
                     list = SectionList(current.title, current.items, current.subtitle, current.layout),
                     core = core,
@@ -416,6 +423,8 @@ fun M3ERoughScreen(
                     }
                 )
                 else -> Unit
+            }
+            }
             }
             }
         }
@@ -552,6 +561,14 @@ fun M3ERoughScreen(
         }
     }
 }
+
+private fun overlayKey(overlay: Overlay): String = when (overlay) {
+    is Overlay.Detail -> "detail_${overlay.item.id}"
+    is Overlay.Titles -> "titles_${overlay.title}_${overlay.items.size}_${overlay.subtitle}_${overlay.layout}"
+    Overlay.Hub -> "hub"
+    Overlay.Finished -> "finished"
+    Overlay.Search -> "search"
+    Overlay.History -> "history"
 }
 
 /** Which supporting line an opened list shows. Shared with the Hub, which pushes lists too. */

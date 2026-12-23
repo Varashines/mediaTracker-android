@@ -2,11 +2,7 @@ package com.vara.mediatracker.ui.m3e
 
 import com.vara.mediatracker.ui.settings.*
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.material3.HorizontalSharedAxisNavigationTransitions
 import android.Manifest
 import androidx.activity.compose.BackHandler
 import android.content.Context
@@ -346,13 +342,10 @@ fun M3ERoughSettings(
     AnimatedContent(
         targetState = page,
         transitionSpec = {
-            val forward = targetState.ordinal > initialState.ordinal
-            if (forward) {
-                (slideInHorizontally { it / 7 } + fadeIn()) togetherWith
-                    (slideOutHorizontally { -it / 7 } + fadeOut())
+            if (targetState.ordinal > initialState.ordinal) {
+                HorizontalSharedAxisNavigationTransitions.forwardTransform()
             } else {
-                (slideInHorizontally { -it / 7 } + fadeIn()) togetherWith
-                    (slideOutHorizontally { it / 7 } + fadeOut())
+                HorizontalSharedAxisNavigationTransitions.backwardTransform()
             }
         },
         label = "settingsPage"
