@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -57,15 +55,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -233,7 +227,7 @@ internal fun M3ERoughCollections(
     }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 140.dp),
+        columns = GridCells.Adaptive(minSize = 260.dp),
         modifier = Modifier
             .fillMaxSize()
             .background(M3EColor.page())
@@ -277,14 +271,31 @@ internal fun M3ERoughCollections(
             }
         } else {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                CreateCollectionCard(
-                    subtitle = stringResource(
-                        R.string.collections_breakdown,
-                        smart.size,
-                        mine.size
-                    ),
-                    onClick = { creating = true }
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.collections_breakdown,
+                            smart.size,
+                            mine.size
+                        ),
+                        style = M3EType.rowSupporting(),
+                        color = M3EColor.textMuted(),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(M3ESpacing.tightGap))
+                    FilledTonalButton(onClick = { creating = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(M3ESpacing.micro))
+                        Text(stringResource(R.string.collections_new), style = M3EType.action())
+                    }
+                }
             }
 
             if (pinned.isNotEmpty()) {
@@ -382,77 +393,12 @@ internal fun M3ERoughCollections(
     }
 }
 
-@Composable
-private fun CreateCollectionCard(subtitle: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = M3EColor.card(),
-        border = BorderStroke(1.dp, M3EColor.accent().copy(alpha = 0.24f)),
-        shadowElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            M3EColor.accent().copy(alpha = 0.13f),
-                            M3EColor.positive().copy(alpha = 0.06f),
-                            Color.Transparent
-                        )
-                    )
-                )
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .background(
-                        M3EColor.accent().copy(alpha = 0.16f),
-                        RoundedCornerShape(16.dp, 8.dp, 16.dp, 8.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    tint = M3EColor.accent(),
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-            Spacer(Modifier.width(11.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.collections_new),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = M3EColor.text(),
-                    maxLines = 1
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = M3EColor.textMuted(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = null,
-                tint = M3EColor.textMuted(),
-                modifier = Modifier.size(18.dp)
-            )
-        }
-    }
-}
-
 /**
- * A collection card: expressive cover with fanned posters, count pill, smart badge and menu.
+ * A collection row: a three-poster cover strip on the left, name/type/count/rule summary in the
+ * middle, and the standard overflow menu on the right.
+ *
+ * Text sits beside the artwork instead of on top of it, so long names, contrast and large font
+ * scales do not depend on what poster happens to be behind a label.
  */
 @Composable
 private fun CollectionRow(
@@ -474,201 +420,76 @@ private fun CollectionRow(
     val ruleSummary = remember(smartRules) { SmartRules.decode(smartRules).summary }
     val manualLabel = stringResource(R.string.collections_manual)
     val meta = if (isSmart) "$titlesLabel · $ruleSummary" else "$titlesLabel · $manualLabel"
-    val shape = RoundedCornerShape(24.dp, 11.dp, 24.dp, 11.dp)
-    val shownCovers = covers.take(3)
+    val coverShape = M3EShape.chip()
 
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = M3EColor.card(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)),
-        shadowElevation = 3.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
+    M3ETonalCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(M3ESpacing.tightGap),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(108.dp)
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                tint.copy(alpha = 0.42f),
-                                tint.copy(alpha = 0.14f),
-                                M3EColor.card()
-                            )
-                        )
-                    )
+                    .width(98.dp)
+                    .height(72.dp)
+                    .clip(coverShape)
+                    .background(tint.copy(alpha = 0.22f)),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                if (shownCovers.isEmpty()) {
+                if (covers.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(text = icon, fontSize = 32.sp)
+                        Text(text = icon, fontSize = 22.sp)
                     }
                 } else {
-                    shownCovers.forEachIndexed { index, poster ->
-                        val center = (shownCovers.size - 1) / 2f
-                        val shift = ((index - center) * 17f).dp
-                        val rotation = when {
-                            shownCovers.size == 1 -> 0f
-                            index == 0 -> -8f
-                            index == shownCovers.lastIndex -> 8f
-                            else -> 0f
-                        }
+                    covers.forEach { poster ->
                         AsyncImage(
                             model = poster,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .offset(x = shift, y = (-8).dp)
-                                .width(46.dp)
-                                .height(70.dp)
-                                .rotate(rotation)
-                                .shadow(4.dp, RoundedCornerShape(10.dp))
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                            modifier = Modifier.weight(1f).fillMaxHeight()
                         )
                     }
                 }
+            }
+            Spacer(Modifier.width(M3ESpacing.tightGap))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Row(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(M3ESpacing.micro)
                 ) {
                     if (isPinned) {
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .background(M3EColor.artworkScrim.copy(alpha = 0.62f), CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.PushPin,
-                                contentDescription = stringResource(R.string.collections_pinned_header),
-                                tint = M3EColor.onArtwork,
-                                modifier = Modifier.size(12.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.PushPin,
+                            contentDescription = stringResource(R.string.collections_pinned_header),
+                            tint = M3EColor.accent(),
+                            modifier = Modifier.size(13.dp)
+                        )
                     }
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = M3EColor.text(),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
                     if (isSmart) {
                         Surface(
-                            shape = M3EShape.chip(),
-                            color = M3EColor.accent().copy(alpha = 0.92f),
-                            contentColor = MaterialTheme.colorScheme.onPrimary
+                            shape = RoundedCornerShape(50),
+                            color = M3EColor.emphasis(),
+                            contentColor = M3EColor.onEmphasis()
                         ) {
                             Text(
                                 text = stringResource(R.string.collections_smart_badge),
                                 style = AppTextStyles.MonoLabel,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                }
-                Surface(
-                    shape = M3EShape.chip(),
-                    color = M3EColor.artworkScrim.copy(alpha = 0.64f),
-                    contentColor = M3EColor.onArtwork,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                ) {
-                    Text(
-                        text = count.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 11.dp, end = 4.dp, top = 9.dp, bottom = 8.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = M3EColor.text(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Box {
-                        IconButton(
-                            onClick = { menuOpen = true },
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MoreVert,
-                                contentDescription = stringResource(R.string.collections_actions),
-                                tint = M3EColor.textMuted(),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = menuOpen,
-                            onDismissRequest = { menuOpen = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (isPinned) {
-                                            stringResource(R.string.collections_unpin)
-                                        } else {
-                                            stringResource(R.string.collections_pin)
-                                        }
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.PushPin,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    onTogglePin()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.collections_edit)) },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    onEdit()
-                                }
-                            )
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.action_delete),
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    onDelete()
-                                }
+                                modifier = Modifier.padding(
+                                    horizontal = M3ESpacing.tightGap,
+                                    vertical = 3.dp
+                                )
                             )
                         }
                     }
@@ -678,9 +499,86 @@ private fun CollectionRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = M3EColor.textMuted(),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(end = 8.dp)
+                    overflow = TextOverflow.Ellipsis
                 )
+            }
+            Spacer(Modifier.width(M3ESpacing.micro))
+            Box {
+                IconButton(
+                    onClick = { menuOpen = true },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .size(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = stringResource(R.string.collections_actions),
+                        tint = M3EColor.textMuted(),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { menuOpen = false }
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (isPinned) {
+                                    stringResource(R.string.collections_unpin)
+                                } else {
+                                    stringResource(R.string.collections_pin)
+                                }
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.PushPin,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onTogglePin()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.collections_edit)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onEdit()
+                        }
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.action_delete),
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        onClick = {
+                            menuOpen = false
+                            onDelete()
+                        }
+                    )
+                }
             }
         }
     }

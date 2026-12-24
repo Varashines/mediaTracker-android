@@ -8,12 +8,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,17 +32,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -53,7 +48,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.vara.mediatracker.R
 import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.WatchHistoryRecorder
@@ -577,15 +571,10 @@ fun M3ERoughDetail(
     }
 
     MaterialTheme(colorScheme = detailScheme) {
-    Box(modifier = Modifier.fillMaxSize().background(M3EColor.page())) {
-    DetailHeroBackdrop(
-        item = live,
-        accent = accentColor ?: MaterialTheme.colorScheme.primary,
-        collapse = collapse
-    )
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(M3EColor.page())
             .statusBarsPadding()
     ) {
         // Fixed and shared. A header that scrolls would have to live in each tab's scroller, and
@@ -695,7 +684,6 @@ fun M3ERoughDetail(
         }
     }
     }
-    }
 
     if (pickingSeason) {
         // The shared picker, so all three dialogs are the same shape by construction. It had its own
@@ -789,52 +777,6 @@ fun M3ERoughDetail(
                     )
                 }
             }
-        )
-    }
-}
-
-@Composable
-private fun DetailHeroBackdrop(
-    item: MediaItemEntity,
-    accent: Color,
-    collapse: Float
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(250.dp)
-            .graphicsLayer { alpha = 1f - collapse }
-    ) {
-        if (!item.backdropUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = item.backdropUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.linearGradient(
-                            listOf(accent.copy(alpha = 0.55f), M3EColor.page())
-                        )
-                    )
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.10f),
-                            Color.Transparent,
-                            M3EColor.page()
-                        )
-                    )
-                )
         )
     }
 }

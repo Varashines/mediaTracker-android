@@ -17,16 +17,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -50,8 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -63,7 +58,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -211,96 +205,70 @@ private fun HubTabs(selected: Int, onSelect: (Int) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = M3ESpacing.page),
-        shape = RoundedCornerShape(50),
-        color = M3EColor.card(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)),
-        shadowElevation = 2.dp
+        shape = M3EShape.chip(),
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(5.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(M3ESpacing.micro),
+            horizontalArrangement = Arrangement.spacedBy(M3ESpacing.micro)
         ) {
             HubTabButton(
                 label = R.string.hub_tab_explore,
-                icon = Icons.Default.AutoAwesome,
                 selected = selected == HubTab.EXPLORE,
                 onClick = {
                     if (selected != HubTab.EXPLORE) {
                         haptics.tap()
                         onSelect(HubTab.EXPLORE)
                     }
-                },
-                modifier = Modifier.weight(1f)
+                }
             )
             HubTabButton(
                 label = R.string.hub_tab_collections,
-                icon = Icons.Default.Bookmarks,
                 selected = selected == HubTab.COLLECTIONS,
                 onClick = {
                     if (selected != HubTab.COLLECTIONS) {
                         haptics.tap()
                         onSelect(HubTab.COLLECTIONS)
                     }
-                },
-                modifier = Modifier.weight(1f)
+                }
             )
         }
     }
 }
 
 @Composable
-private fun HubTabButton(
-    label: Int,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val shape = RoundedCornerShape(50)
-    val contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else M3EColor.textMuted()
+private fun RowScope.HubTabButton(label: Int, selected: Boolean, onClick: () -> Unit) {
+    val shape = M3EShape.chip()
+    val background = if (selected) M3EColor.accent().copy(alpha = 0.16f) else Color.Transparent
     Box(
-        modifier = modifier
+        modifier = Modifier
+            .weight(1f)
             .heightIn(min = 42.dp)
             .clip(shape)
+            .background(background, shape)
             .then(
                 if (selected) {
-                    Modifier.background(
-                        Brush.linearGradient(
-                            listOf(
-                                M3EColor.accent().copy(alpha = 0.95f),
-                                M3EColor.positive().copy(alpha = 0.84f)
-                            )
-                        ),
+                    Modifier.border(
+                        BorderStroke(1.dp, M3EColor.accent().copy(alpha = 0.48f)),
                         shape
                     )
                 } else {
                     Modifier
                 }
             )
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(vertical = M3ESpacing.tightGap),
         contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(16.dp)
-            )
-            Text(
-                text = stringResource(label),
-                style = M3EType.action(),
-                color = contentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Text(
+            text = stringResource(label),
+            style = M3EType.action(),
+            color = if (selected) M3EColor.accentText() else M3EColor.textMuted(),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -362,17 +330,6 @@ private fun ExploreTab(
                 EmptyState(
                     title = stringResource(R.string.hub_empty_title),
                     body = stringResource(R.string.hub_empty_body)
-                )
-            }
-        }
-
-        groups.firstOrNull()?.let { heroFacet ->
-            item {
-                HubHeroCard(
-                    facet = heroFacet,
-                    onClick = {
-                        onOpenList(heroFacet.name, heroFacet.items, ListSubtitle.Episode, ListLayout.Grid)
-                    }
                 )
             }
         }
@@ -542,168 +499,14 @@ private fun ExpandableSectionHeader(
 }
 
 @Composable
-private fun HubHeroCard(facet: Facet, onClick: () -> Unit) {
-    val featured = facet.items.firstOrNull()
-    val title = featured?.title ?: facet.name
-    val shape = RoundedCornerShape(30.dp, 12.dp, 30.dp, 12.dp)
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = M3EColor.card(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-        shadowElevation = 3.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Box(modifier = Modifier.fillMaxWidth().height(156.dp)) {
-            val backdrop = featured?.backdropUrl ?: featured?.posterUrl
-            if (backdrop != null) {
-                AsyncImage(
-                    model = backdrop,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    M3EColor.accent().copy(alpha = 0.36f),
-                                    M3EColor.positive().copy(alpha = 0.16f),
-                                    M3EColor.card()
-                                )
-                            )
-                        )
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                Color.Black.copy(alpha = 0.22f),
-                                Color.Black.copy(alpha = 0.54f)
-                            )
-                        )
-                    )
-            )
-            Column(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(14.dp)
-                    .widthIn(max = 205.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.hub_hero_kicker).uppercase(),
-                    style = AppTextStyles.MonoLabel,
-                    color = M3EColor.warning()
-                )
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Black,
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(5.dp))
-                Text(
-                    text = pluralStringResource(R.plurals.library_titles, facet.count, facet.count),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.78f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Surface(
-                onClick = onClick,
-                shape = RoundedCornerShape(50),
-                color = Color.White.copy(alpha = 0.94f),
-                contentColor = Color(0xFF111418),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.hub_hero_action),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF111418),
-                        maxLines = 1
-                    )
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        tint = Color(0xFF111418),
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
-            }
-            val posters = facet.items.mapNotNull { it.posterUrl }.take(2)
-            if (posters.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    posters.forEach { url ->
-                        AsyncImage(
-                            model = url,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .width(38.dp)
-                                .height(56.dp)
-                                .shadow(4.dp, RoundedCornerShape(9.dp))
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(M3EColor.card())
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ShelfTile(facet: Facet, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(24.dp, 10.dp, 24.dp, 10.dp)
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = M3EColor.card(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)),
-        shadowElevation = 2.dp,
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            M3EColor.accent().copy(alpha = 0.09f),
-                            Color.Transparent
-                        )
-                    )
-                )
-                .padding(9.dp)
-        ) {
+    M3ETonalCard(modifier = modifier, onClick = onClick) {
+        Column(modifier = Modifier.padding(M3ESpacing.tightGap)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(66.dp)
-                    .clip(RoundedCornerShape(17.dp, 8.dp, 17.dp, 8.dp))
+                    .height(64.dp)
+                    .clip(M3EShape.chip())
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -716,22 +519,19 @@ private fun ShelfTile(facet: Facet, modifier: Modifier = Modifier, onClick: () -
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(M3ESpacing.tightGap))
             Text(
                 text = facet.name,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
                 color = M3EColor.text(),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.height(2.dp))
             Text(
                 text = pluralStringResource(R.plurals.library_titles, facet.count, facet.count),
                 style = MaterialTheme.typography.bodySmall,
                 color = M3EColor.textMuted(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 1
             )
         }
     }
@@ -744,23 +544,16 @@ private fun NetworkCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(18.dp, 9.dp, 18.dp, 9.dp)
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = M3EColor.card(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)),
-        shadowElevation = 2.dp,
-        modifier = modifier
-    ) {
+    M3ETonalCard(modifier = modifier, onClick = onClick) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(9.dp)
+            modifier = Modifier.fillMaxWidth().padding(M3ESpacing.tightGap),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(46.dp)
-                    .background(M3EColor.onArtwork.copy(alpha = 0.96f), RoundedCornerShape(13.dp)),
+                    .height(38.dp)
+                    .background(M3EColor.onArtwork.copy(alpha = 0.93f), M3EShape.chip()),
                 contentAlignment = Alignment.Center
             ) {
                 if (logoUrl != null) {
@@ -782,15 +575,7 @@ private fun NetworkCard(
                     )
                 }
             }
-            Spacer(Modifier.height(7.dp))
-            Text(
-                text = facet.name,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = M3EColor.text(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Spacer(Modifier.height(M3ESpacing.micro))
             Text(
                 text = pluralStringResource(R.plurals.hub_show_count, facet.count, facet.count),
                 style = MaterialTheme.typography.bodySmall,
