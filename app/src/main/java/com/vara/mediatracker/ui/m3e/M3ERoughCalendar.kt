@@ -281,6 +281,7 @@ fun M3ERoughCalendar(
     val isCurrentMonth = YearMonth.from(today) == monthValue
     var filterMenuOpen by remember { mutableStateOf(false) }
 
+    PageWidthBox(maxWidth = M3ESpacing.contentMaxWidth) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -586,6 +587,7 @@ fun M3ERoughCalendar(
             }
             item { Spacer(Modifier.height(LocalNavClearance.current)) }
         }
+    }
     }
 }
 

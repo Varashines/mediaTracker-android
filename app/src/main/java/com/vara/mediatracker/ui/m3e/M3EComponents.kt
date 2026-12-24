@@ -13,15 +13,19 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Card
 import coil3.compose.AsyncImage
 import androidx.compose.material3.ButtonColors
@@ -53,7 +57,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -467,44 +470,39 @@ fun ScreenScaffold(
     compact: Boolean = false,
     trailing: @Composable (() -> Unit)? = null,
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(M3ESpacing.cardGap),
+    /** Cap for the reading column; the list is centered in the window on wider panes. */
+    maxContentWidth: Dp = M3ESpacing.readableWidth,
     content: LazyListScope.() -> Unit
 ) {
-    LazyColumn(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .background(M3EColor.page())
-            .statusBarsPadding()
-            .padding(horizontal = M3ESpacing.page),
-        verticalArrangement = verticalArrangement
+            .background(M3EColor.page()),
+        contentAlignment = Alignment.TopCenter
     ) {
-        item {
-            Spacer(Modifier.height(M3ESpacing.pageVertical))
-            M3EScreenHeader(
-                title = title,
-                eyebrow = eyebrow,
-                trailing = trailing,
-                compact = compact
-            )
-            Spacer(Modifier.height(M3ESpacing.cardGap))
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxHeight()
+                .widthIn(max = maxContentWidth)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = M3ESpacing.page),
+            verticalArrangement = verticalArrangement
+        ) {
+            item {
+                Spacer(Modifier.height(M3ESpacing.pageVertical))
+                M3EScreenHeader(
+                    title = title,
+                    eyebrow = eyebrow,
+                    trailing = trailing,
+                    compact = compact
+                )
+                Spacer(Modifier.height(M3ESpacing.cardGap))
+            }
+            content()
+            item { Spacer(Modifier.height(LocalNavClearance.current)) }
         }
-        content()
-        item { Spacer(Modifier.height(LocalNavClearance.current)) }
     }
-}
-
-/**
- * Poster columns for the window, not for the device class.
- *
- * A phone in portrait keeps its three; split-screen and tablets get more instead of
- * three posters stretched to 300dp each. One column is a list view and always stays
- * one — widening a list does not make it a grid.
- */
-fun adaptivePosterColumns(screenWidth: Dp, requested: Int): Int = when {
-    requested <= 1 -> 1
-    screenWidth >= 1200.dp -> maxOf(requested, 7)
-    screenWidth >= 900.dp -> maxOf(requested, 5)
-    screenWidth >= 600.dp -> maxOf(requested, 4)
-    else -> requested
 }
 
 /**
@@ -515,7 +513,9 @@ fun adaptivePosterColumns(screenWidth: Dp, requested: Int): Int = when {
  * the grid. The header, the inset, the margin and the nav clearance are stated once here too.
  *
  * `columns` is free because the two screens genuinely differ: the library is three posters across,
- * collections two, and that is a design decision rather than a constant.
+ * collections two, and that is a design decision rather than a constant. The grid is measured
+ * against its own available width rather than the activity window, so the same scaffold adapts
+ * correctly when it is placed inside a pane.
  */
 @Composable
 fun GridScaffold(
@@ -525,33 +525,67 @@ fun GridScaffold(
     modifier: Modifier = Modifier,
     /** False when the grid is embedded somewhere that supplies its own heading, as the Hub does. */
     header: Boolean = true,
+    /** Smaller single-line title for a pushed list. */
+    compact: Boolean = false,
     trailing: @Composable (() -> Unit)? = null,
     horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(M3ESpacing.cardGap),
     verticalArrangement: Arrangement.Vertical = Arrangement.spacedBy(M3ESpacing.cardGap),
     content: LazyGridScope.() -> Unit
 ) {
-    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
-    val resolvedColumns = adaptivePosterColumns(screenWidth, columns)
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(resolvedColumns),
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(M3EColor.page())
-            .statusBarsPadding()
-            .padding(horizontal = M3ESpacing.page),
-        horizontalArrangement = horizontalArrangement,
-        verticalArrangement = verticalArrangement
     ) {
-        if (header) {
+        val resolvedColumns = adaptivePosterColumns(maxWidth, columns)
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(resolvedColumns),
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = M3ESpacing.page),
+            horizontalArrangement = horizontalArrangement,
+            verticalArrangement = verticalArrangement
+        ) {
+            if (header) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Spacer(Modifier.height(M3ESpacing.pageVertical))
+                    M3EScreenHeader(
+                        title = title,
+                        eyebrow = eyebrow,
+                        trailing = trailing,
+                        compact = compact
+                    )
+                    Spacer(Modifier.height(M3ESpacing.cardGap))
+                }
+            }
+            content()
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Spacer(Modifier.height(M3ESpacing.pageVertical))
-                M3EScreenHeader(title = title, eyebrow = eyebrow, trailing = trailing)
-                Spacer(Modifier.height(M3ESpacing.cardGap))
+                Spacer(Modifier.height(LocalNavClearance.current))
             }
         }
-        content()
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Spacer(Modifier.height(LocalNavClearance.current))
-        }
+    }
+}
+
+/**
+ * Centers a single-column surface on wide windows and caps its width so its lines stay readable.
+ *
+ * The child receives the full height and the capped width; the page background is expected to be
+ * painted by the shell (or the child), not by this wrapper.
+ */
+@Composable
+fun PageWidthBox(
+    modifier: Modifier = Modifier,
+    maxWidth: Dp = M3ESpacing.readableWidth,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .widthIn(max = maxWidth)
+                .fillMaxWidth(),
+            content = content
+        )
     }
 }

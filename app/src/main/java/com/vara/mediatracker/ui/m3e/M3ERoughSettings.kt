@@ -15,10 +15,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Save
@@ -33,6 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -341,6 +345,9 @@ fun M3ERoughSettings(
 
     AnimatedContent(
         targetState = page,
+        // Fills its parent so the capped reading column can be centered in the window instead of
+        // hugging the leading edge.
+        modifier = Modifier.fillMaxSize(),
         transitionSpec = {
             if (targetState.ordinal > initialState.ordinal) {
                 HorizontalSharedAxisNavigationTransitions.forwardTransform()
@@ -348,11 +355,14 @@ fun M3ERoughSettings(
                 HorizontalSharedAxisNavigationTransitions.backwardTransform()
             }
         },
-        label = "settingsPage"
+        label = "settingsPage",
+        contentAlignment = Alignment.TopCenter
     ) { current ->
         LazyColumn(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxHeight()
+                .widthIn(max = M3ESpacing.readableWidth)
+                .fillMaxWidth()
                 .background(M3EColor.page())
                 .statusBarsPadding()
                 .padding(horizontal = M3ESpacing.page),

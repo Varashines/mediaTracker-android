@@ -105,6 +105,7 @@ internal fun HomeSection(
     val comingSoon = home.comingSoonItems
     val recentlyAdded = home.recentlyAddedItems
 
+    PageWidthBox(maxWidth = M3ESpacing.contentMaxWidth) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -220,6 +221,7 @@ internal fun HomeSection(
             }
         }
         item { Spacer(Modifier.height(LocalNavClearance.current)) }
+    }
     }
 }
 

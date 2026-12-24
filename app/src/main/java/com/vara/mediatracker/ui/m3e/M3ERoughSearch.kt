@@ -251,6 +251,7 @@ internal fun M3ERoughSearch(
         return if (year != null) "$typeLabel · $year" else typeLabel
     }
 
+    PageWidthBox(maxWidth = M3ESpacing.readableWidth) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -609,6 +610,7 @@ internal fun M3ERoughSearch(
                 }
             }
         }
+    }
     }
 }
 

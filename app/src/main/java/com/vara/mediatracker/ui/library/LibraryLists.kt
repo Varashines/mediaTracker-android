@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.ui.common.LibraryCore
@@ -54,33 +53,16 @@ internal fun M3ERoughList(
 /** The Library's own presentation: three columns of posters, captions left to the long press. */
 @Composable
 internal fun GridList(list: SectionList, onOpen: (MediaItemEntity) -> Unit, onBack: () -> Unit) {
-    val columns = adaptivePosterColumns(
-        LocalConfiguration.current.screenWidthDp.dp,
-        requested = 3
-    )
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(columns),
-        modifier = Modifier
-            .fillMaxSize()
-            .background(M3EColor.page())
-            .statusBarsPadding()
-            .padding(horizontal = M3ESpacing.page),
-        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.inlineGap),
-        verticalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)
+    GridScaffold(
+        title = list.title,
+        eyebrow = "${list.items.size} titles",
+        // A pushed title can be a word in another script, and at display size a single
+        // word is laid out as two lines — Devanagari offers break opportunities inside
+        // a word, so "हिन्दी" split. Smaller and single-line keeps it one word.
+        compact = true,
+        columns = 3,
+        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.inlineGap)
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column {
-                Spacer(Modifier.height(M3ESpacing.pageVertical))
-                M3EScreenHeader(
-                    eyebrow = "${list.items.size} titles",
-                    title = list.title,
-                    // A pushed title can be a word in another script, and at display size a single
-                    // word is laid out as two lines — Devanagari offers break opportunities inside
-                    // a word, so "हिन्दी" split. Smaller and single-line keeps it one word.
-                    compact = true
-                )
-            }
-        }
         items(list.items, key = { it.id }) { item ->
             val hero = rememberTileOrigin(item.id)
             M3EArtworkCard(title = item.title, onClick = { hero.record(); onOpen(item) }) {
@@ -100,9 +82,6 @@ internal fun GridList(list: SectionList, onOpen: (MediaItemEntity) -> Unit, onBa
                 }
             }
         }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Spacer(Modifier.height(LocalNavClearance.current))
-        }
     }
 }
 
@@ -113,27 +92,14 @@ internal fun RowList(
     onOpen: (MediaItemEntity) -> Unit,
     onBack: () -> Unit
 ) {
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(M3EColor.page())
-            .statusBarsPadding()
-            .padding(horizontal = M3ESpacing.page),
-        verticalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)
+    ScreenScaffold(
+        title = list.title,
+        eyebrow = "${list.items.size} titles",
+        // A pushed title can be a word in another script, and at display size a single
+        // word is laid out as two lines — Devanagari offers break opportunities inside
+        // a word, so "हिन्दी" split. Smaller and single-line keeps it one word.
+        compact = true
     ) {
-        item {
-            Column {
-                Spacer(Modifier.height(M3ESpacing.pageVertical))
-                M3EScreenHeader(
-                    eyebrow = "${list.items.size} titles",
-                    title = list.title,
-                    // A pushed title can be a word in another script, and at display size a single
-                    // word is laid out as two lines — Devanagari offers break opportunities inside
-                    // a word, so "हिन्दी" split. Smaller and single-line keeps it one word.
-                    compact = true
-                )
-            }
-        }
         items(list.items, key = { it.id }) { item ->
             val subtitle = when (list.subtitle) {
                 ListSubtitle.Episode -> nextEpisodeSubtitle(item, core)
@@ -147,7 +113,6 @@ internal fun RowList(
                 subtitle = subtitle
             )
         }
-        item { Spacer(Modifier.height(LocalNavClearance.current)) }
     }
 }
 
@@ -160,28 +125,14 @@ internal fun ComingSoonList(
     onOpen: (MediaItemEntity) -> Unit,
     onBack: () -> Unit
 ) {
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(M3EColor.page())
-            .statusBarsPadding()
-            .padding(horizontal = M3ESpacing.page),
+    ScreenScaffold(
+        title = list.title,
+        eyebrow = "${list.items.size} titles",
+        compact = true,
         verticalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
     ) {
-        item {
-            Column {
-                Spacer(Modifier.height(M3ESpacing.pageVertical))
-                M3EScreenHeader(
-                    eyebrow = "${list.items.size} titles",
-                    title = list.title,
-                    compact = true
-                )
-                Spacer(Modifier.height(M3ESpacing.tightGap))
-            }
-        }
         items(list.items, key = { it.id }) { item ->
             ComingSoonCard(item = item, core = core, onOpen = { onOpen(item) })
         }
-        item { Spacer(Modifier.height(LocalNavClearance.current)) }
     }
 }

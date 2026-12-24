@@ -3,6 +3,7 @@ package com.vara.mediatracker.ui.m3e
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -10,6 +11,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vara.mediatracker.ui.theme.LocalSemanticColors
@@ -61,11 +63,37 @@ object M3ESpacing {
     /** The smallest step: a gap inside a line of text or between an icon and its edge. */
     val micro = 4.dp
 
-    /** Horizontal margin from the screen edge. */
-    val page = 24.dp
+    /**
+     * Horizontal margin from the screen edge.
+     *
+     * Resolved from the window size class: 16dp on compact windows, 24dp from medium up, as the
+     * Material layout guidance prescribes. Read through [LocalPageMargin], which the shell
+     * provides from the real window width.
+     */
+    val page: Dp
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalPageMargin.current
 
     /** Vertical space above the first element and below the last. */
     val pageVertical = 24.dp
+
+    /** Space between the panes of a two-pane layout. */
+    val paneGap = 24.dp
+
+    /**
+     * Maximum width of a single-column reading surface (settings, history, search, rows).
+     *
+     * Material asks for a readable measure on large windows; 640dp keeps a body-text line well
+     * inside the 40–60 character range instead of stretching rows across the whole window.
+     */
+    val readableWidth = 640.dp
+
+    /**
+     * Maximum width for a single pane of mixed content — rails, home feed, calendar — where a
+     * reading-column cap would waste the room a grid can use.
+     */
+    val contentMaxWidth = 1000.dp
 
     /**
      * Fallback trailing space at the end of a scroll, for the frame before the shell has measured
