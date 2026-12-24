@@ -173,17 +173,28 @@ fun M3ERoughDetail(
             }
         }
 
-        // Episodes are not fetched on open by anything else: they arrive from sync, or from the
-        // enrichment worker running later. A show added from search therefore had a Seasons tab
-        // with nothing in it.
-        //
-        // The same TVMaze path the worker uses, so both give the same answer — including the exact
-        // air instant, which TMDB's season endpoint does not carry. Only asked for when the show has
-        // no episodes here at all: watched state is the user's, and this must never be a refresh.
+        // Episodes arrive from sync or the enrichment worker, but a show added from search or an
+        // upcoming show whose season has not been written yet would otherwise leave the Seasons
+        // tab empty. Refresh here when rows are absent or visibly incomplete (missing air dates,
+        // fewer than TMDB declares, or an upcoming show with no future episode row). Watched state
+        // is always preserved by the enrichment write.
         if (isTv) {
             val local = runCatching { db.mediaDao().getEpisodesForShow(showKey).first() }
                 .getOrDefault(emptyList())
-            if (local.isEmpty()) {
+            val today = LocalDate.now().toString()
+            val declaredSeasons = details?.seasons.orEmpty().filter { it.season_number >= 1 }
+            val localBySeason = local.groupBy { it.seasonNumber }
+            val missingDeclared = declaredSeasons.any { season ->
+                val declared = season.episode_count ?: 0
+                declared > 0 && (localBySeason[season.season_number]?.size ?: 0) < declared
+            }
+            val missingDates = local.any { it.airDate.isNullOrBlank() }
+            val upcoming = (details?.first_air_date ?: live.releaseDate)
+                ?.take(10)?.let { it >= today } == true
+            val missingFutureForUpcoming = upcoming && local.none { ep ->
+                (ep.airDate ?: ep.airstamp)?.take(10)?.let { it >= today } == true
+            }
+            if (local.isEmpty() || missingDeclared || missingDates || missingFutureForUpcoming) {
                 EpisodeEnrichment.enrichShow(db, client, container.tvmaze, live)
             }
         }

@@ -9,21 +9,28 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.int
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
 import java.util.Date
 
 /**
  * Show-level TVMaze metadata: the timezone and network name that feed the shared
- * [com.vara.mediatracker.util.AirTimeResolver], plus the next airing instant.
+ * [com.vara.mediatracker.util.AirTimeResolver], plus the next airing instant and the
+ * schedule's next episode slot.
  */
 data class TVMazeShowInfo(
     val timezone: String?,
     val network: String?,
-    val nextAirstamp: String?
+    val nextAirstamp: String?,
+    val nextSeason: Int? = null,
+    val nextNumber: Int? = null,
+    val nextName: String? = null,
+    val nextAirdate: String? = null,
+    val nextAirtime: String? = null
 )
 
 /** One episode from TVMaze's `/shows/{id}/episodes`, keyed by season + number. */
@@ -32,7 +39,18 @@ data class TVMazeEpisodeRef(
     val number: Int?,
     val airdate: String?,
     val airtime: String?,
-    val airstamp: String?
+    val airstamp: String?,
+    val name: String? = null,
+    val summary: String? = null,
+    val runtime: Int? = null
+)
+
+/** One candidate row from TVMaze's title search, used to verify the right show. */
+internal data class TVMazeSearchCandidate(
+    val id: Int,
+    val name: String,
+    val premiered: String?,
+    val language: String?
 )
 
 /**
@@ -54,26 +72,35 @@ class TVMazeClient(private val client: HttpClient) {
     /** TVMaze show id from a TVDB id, which TMDB exposes via external_ids. */
     suspend fun lookupByTvDbId(tvDbId: Int): Result<Int> = runCatching {
         val obj = getJsonObject("$BASE/lookup/shows?thetvdb=$tvDbId")
-        obj["id"]?.jsonPrimitive?.int
+        obj["id"]?.jsonPrimitive?.intOrNull
             ?: error("No TVMaze match for tvdb $tvDbId")
     }
 
     /**
-     * Title search, used when a show has no TVDB id. Candidates are ranked by title
-     * similarity so an exact match beats a more popular but wrong show.
+     * Title search, verifying the candidate the same way the Mac does: exact normalised
+     * title, matching language, and a premiere within seven days of the release date this
+     * app knows. A wrong TVMaze id is worse than no id — it would attach another show's
+     * schedule and episodes.
      */
-    suspend fun searchShowByTitle(title: String): Result<Int> = runCatching {
+    suspend fun searchShowByTitle(
+        title: String,
+        releaseDate: String? = null,
+        language: String? = null
+    ): Result<Int> = runCatching {
         val arr = getJsonArray("$BASE/search/shows?q=${encodeQuery(title)}")
-        arr.mapNotNull { element ->
+        val candidates = arr.mapNotNull { element ->
             val show = element.jsonObject["show"]?.jsonObject ?: return@mapNotNull null
             val id = show["id"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
-            val name = show["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            id to name
+            TVMazeSearchCandidate(
+                id = id,
+                name = show["name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                premiered = show["premiered"]?.jsonPrimitive?.contentOrNull,
+                language = show["language"]?.jsonPrimitive?.contentOrNull
+            )
         }
-            .maxByOrNull { (_, name) -> titleSimilarity(title, name) }
-            ?.takeIf { (_, name) -> titleSimilarity(title, name) >= MIN_TITLE_SIMILARITY }
-            ?.first
-            ?: error("No confident TVMaze match for '$title'")
+        bestTVMazeMatch(title, releaseDate, language, candidates)
+            ?.id
+            ?: error("No verified TVMaze match for '$title'")
     }
 
     /**
@@ -97,18 +124,26 @@ class TVMazeClient(private val client: HttpClient) {
         val webChannel = show.obj("webChannel")
         val timezone = network?.obj("country")?.string("timezone")
             ?: webChannel?.obj("country")?.string("timezone")
+        val next = show.obj("_embedded")?.obj("nextepisode")
         TVMazeShowInfo(
             timezone = timezone,
             network = network?.string("name") ?: webChannel?.string("name"),
-            nextAirstamp = show.obj("_embedded")?.obj("nextepisode")?.string("airstamp")
+            nextAirstamp = next?.string("airstamp"),
+            nextSeason = next?.int("season"),
+            nextNumber = next?.int("number"),
+            nextName = next?.string("name"),
+            nextAirdate = next?.string("airdate"),
+            nextAirtime = next?.string("airtime")?.takeIf { it.isNotBlank() }
         )
     }
 
     /**
-     * Every episode of a show with its real air `airstamp` and local `airtime`.
+     * Every episode of a show with its real air `airstamp`, local `airtime`, name, summary
+     * and runtime.
      *
-     * This is the piece TMDB cannot provide: its season payload has no `air_time`, so
-     * without TVMaze an episode's instant is only known to the day.
+     * This is the piece TMDB cannot provide on its own: its season payload has no
+     * `air_time`, and for new/upcoming shows TVMaze can publish episodes before TMDB's
+     * season endpoint does. The Mac unions both sources; Android now has the same data.
      */
     suspend fun episodes(tvMazeId: Int): Result<List<TVMazeEpisodeRef>> = runCatching {
         val arr = getJsonArray("$BASE/shows/$tvMazeId/episodes")
@@ -118,16 +153,15 @@ class TVMazeClient(private val client: HttpClient) {
                 season = o.int("season"),
                 number = o.int("number"),
                 airdate = o.string("airdate"),
-                airtime = o.string("airtime"),
-                airstamp = o.string("airstamp")
+                airtime = o.string("airtime")?.takeIf { it.isNotBlank() },
+                airstamp = o.string("airstamp"),
+                name = o.string("name")?.takeIf { it.isNotBlank() },
+                summary = o.string("summary")?.let(::stripHtml)?.takeIf { it.isNotBlank() },
+                runtime = o.int("runtime")
             )
         }
     }
 
-    /**
-     * Falls back to air date + air time when `airstamp` is missing, interpreted in the
-     * show's own timezone so it still lands on the correct side of the windows.
-     */
     private fun parseInstant(airstamp: String?): Date? {
         if (airstamp.isNullOrBlank()) return null
         return runCatching { Date.from(Instant.parse(airstamp)) }.getOrNull()
@@ -154,17 +188,67 @@ class TVMazeClient(private val client: HttpClient) {
         // String overload (API 1); the Charset overload is API 33 and would need desugaring.
         java.net.URLEncoder.encode(value, "UTF-8")
 
-    /** Dice coefficient over alphanumeric characters. */
-    private fun titleSimilarity(a: String, b: String): Double {
-        val x = a.lowercase().filter(Char::isLetterOrDigit)
-        val y = b.lowercase().filter(Char::isLetterOrDigit)
-        if (x.isEmpty() || y.isEmpty()) return 0.0
-        val common = x.zip(y).count { (p, q) -> p == q }
-        return 2.0 * common / (x.length + y.length)
-    }
-
     companion object {
         const val BASE = "https://api.tvmaze.com"
         const val MIN_TITLE_SIMILARITY = 0.72
+
+        /**
+         * Mirrors macOS `APIClient.bestTVMazeMatch`: exact normalised title, matching
+         * language and premiere within seven days of the release date. Candidates that
+         * cannot verify the date/language are refused rather than guessed.
+         */
+        internal fun bestTVMazeMatch(
+            title: String,
+            releaseDate: String?,
+            language: String?,
+            candidates: List<TVMazeSearchCandidate>
+        ): TVMazeSearchCandidate? {
+            val target = normalizedTitle(title)
+            val wantLang = language?.trim()?.lowercase().orEmpty()
+            val wantDate = releaseDate?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            return candidates.firstOrNull { candidate ->
+                if (normalizedTitle(candidate.name) != target) return@firstOrNull false
+                if (wantLang.isNotEmpty()) {
+                    val haveLang = candidate.language?.lowercase().orEmpty()
+                    if (!matchesLanguage(wantLang, haveLang)) return@firstOrNull false
+                }
+                if (wantDate != null) {
+                    val premiered = candidate.premiered?.take(10)
+                        ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                        ?: return@firstOrNull false
+                    if (kotlin.math.abs(ChronoUnit.DAYS.between(wantDate, premiered)) > 7) {
+                        return@firstOrNull false
+                    }
+                }
+                true
+            }
+        }
+
+        private fun normalizedTitle(title: String): String =
+            title.lowercase().trim().replace(Regex("\\s+"), " ")
+
+        private fun matchesLanguage(tmdbCode: String, tvmazeLanguage: String): Boolean {
+            val code = tmdbCode.take(2).lowercase()
+            val lang = tvmazeLanguage.lowercase()
+            return when (code) {
+                "en" -> lang == "english"
+                "zh" -> lang == "chinese" || lang == "mandarin" || lang == "cantonese"
+                "th" -> lang == "thai"
+                "ko" -> lang == "korean"
+                "ja" -> lang == "japanese"
+                "hi" -> lang == "hindi"
+                "te" -> lang == "telugu"
+                "ta" -> lang == "tamil"
+                "es" -> lang == "spanish"
+                "fr" -> lang == "french"
+                "de" -> lang == "german"
+                "it" -> lang == "italian"
+                "pt" -> lang == "portuguese"
+                else -> lang.contains(code)
+            }
+        }
+
+        private fun stripHtml(value: String): String =
+            value.replace(Regex("<[^>]+>"), "").trim()
     }
 }
