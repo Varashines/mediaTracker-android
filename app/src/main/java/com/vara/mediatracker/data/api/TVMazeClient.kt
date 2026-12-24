@@ -98,7 +98,8 @@ class TVMazeClient(private val client: HttpClient) {
                 language = show["language"]?.jsonPrimitive?.contentOrNull
             )
         }
-        bestTVMazeMatch(title, releaseDate, language, candidates)
+        (bestTVMazeMatch(title, releaseDate, language, candidates)
+            ?: fallbackTVMazeMatch(title, releaseDate, language, candidates))
             ?.id
             ?: error("No verified TVMaze match for '$title'")
     }
@@ -221,6 +222,40 @@ class TVMazeClient(private val client: HttpClient) {
                     }
                 }
                 true
+            }
+        }
+
+        /**
+         * A strict date match can fail when TMDB's first-air date disagrees with TVMaze's
+         * premiere (upcoming shows are often entered earlier on one side). For an exact
+         * title there is still a safe fallback: require the same language when any exact
+         * candidate matches it, and pick the closest premiere date; if only one exact
+         * title exists at all, use it.
+         */
+        internal fun fallbackTVMazeMatch(
+            title: String,
+            releaseDate: String?,
+            language: String?,
+            candidates: List<TVMazeSearchCandidate>
+        ): TVMazeSearchCandidate? {
+            val target = normalizedTitle(title)
+            val exact = candidates.filter { normalizedTitle(it.name) == target }
+            if (exact.isEmpty()) return null
+            val wantLang = language?.trim()?.lowercase().orEmpty()
+            val sameLanguage = if (wantLang.isEmpty()) {
+                emptyList()
+            } else {
+                exact.filter { matchesLanguage(wantLang, it.language?.lowercase().orEmpty()) }
+            }
+            val pool = if (sameLanguage.isNotEmpty()) sameLanguage else exact
+            if (pool.size == 1) return pool.first()
+            val wantDate = releaseDate?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                ?: return pool.firstOrNull()
+            return pool.minByOrNull { candidate ->
+                val premiered = candidate.premiered?.take(10)
+                    ?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                if (premiered == null) Long.MAX_VALUE
+                else kotlin.math.abs(ChronoUnit.DAYS.between(wantDate, premiered))
             }
         }
 

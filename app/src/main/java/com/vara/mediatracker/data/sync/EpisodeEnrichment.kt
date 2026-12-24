@@ -41,17 +41,20 @@ object EpisodeEnrichment {
         if (tmdbId <= 0) return false
         val showId = MediaIds.tvShowKey(show.id)
 
-        val details = tmdb.getTVDetails(tmdbId).getOrNull() ?: return false
-        val isThai = show.language == "th" || details.original_language == "th"
+        // TMDB details are preferred, but TVMaze alone can still supply episodes and a
+        // schedule if TMDB is temporarily unavailable or the title has not been fully
+        // populated there yet.
+        val details = tmdb.getTVDetails(tmdbId).getOrNull()
+        val isThai = show.language == "th" || details?.original_language == "th"
 
         val tvMazeId = resolveTvMazeId(
             tmdb = tmdb,
             tvmaze = tvmaze,
             tmdbId = tmdbId,
             title = show.title,
-            originalTitle = details.original_name,
-            releaseDate = details.first_air_date ?: show.releaseDate,
-            language = details.original_language ?: show.language
+            originalTitle = details?.original_name,
+            releaseDate = details?.first_air_date ?: show.releaseDate,
+            language = details?.original_language ?: show.language
         )
 
         var showInfo: TVMazeShowInfo? = null
@@ -83,7 +86,7 @@ object EpisodeEnrichment {
             "${it.seasonNumber}_${it.episodeNumber}"
         }
 
-        val tmdbSeasons = details.seasons.orEmpty()
+        val tmdbSeasons = details?.seasons.orEmpty()
             .filter { it.season_number >= 1 }
             .associateBy { it.season_number }
         val mazeBySeason = mazeEpisodes

@@ -121,6 +121,17 @@ class EpisodeReconcilerTest {
                 candidates = candidates
             )
         )
+        // Upcoming shows can have mismatched first-air dates between TMDB and TVMaze;
+        // the exact-title + language fallback still resolves the right show.
+        assertEquals(
+            68803,
+            TVMazeClient.fallbackTVMazeMatch(
+                title = "Harry Potter",
+                releaseDate = "2026-01-01",
+                language = "en",
+                candidates = candidates
+            )?.id
+        )
     }
 
     private fun tmdbEp(
