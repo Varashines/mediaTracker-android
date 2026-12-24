@@ -20,9 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -36,7 +34,6 @@ import com.vara.mediatracker.BuildConfig
 import com.vara.mediatracker.R
 import com.vara.mediatracker.data.sync.CloudSyncManager
 import com.vara.mediatracker.ui.m3e.*
-import com.vara.mediatracker.ui.theme.ExpressiveShapes
 import com.vara.mediatracker.ui.theme.ThemePresets
 
 /** The header shared by Settings and each of its subpages: back circle, eyebrow, title. */
@@ -58,7 +55,6 @@ internal fun SettingsHeader(
             shape = CircleShape,
             color = M3EColor.card(),
             contentColor = M3EColor.text(),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
             modifier = Modifier.minimumInteractiveComponentSize().size(42.dp)
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -93,7 +89,7 @@ internal fun SettingsHeader(
     }
 }
 
-/** Root overview: live Appearance card plus two bento status tiles and a wide Data card. */
+/** Root overview: the same tonal cards and row vocabulary as the rest of Settings. */
 @Composable
 internal fun SettingsOverview(
     themeMode: Int,
@@ -109,66 +105,6 @@ internal fun SettingsOverview(
     onOpenCloudSync: () -> Unit,
     onOpenData: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        AppearanceFeatureCard(
-            themeMode = themeMode,
-            preset = preset,
-            onClick = onOpenAppearance
-        )
-        Spacer(Modifier.height(M3ESpacing.cardGap))
-        Text(
-            text = stringResource(R.string.settings_overview_at_a_glance).uppercase(),
-            style = M3EType.groupLabel(),
-            color = M3EColor.textMuted(),
-            modifier = Modifier
-                .padding(start = 4.dp)
-                .padding(bottom = M3ESpacing.tightGap)
-                .semantics { heading() }
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
-        ) {
-            SettingsBentoTile(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                icon = Icons.Outlined.Notifications,
-                tint = M3EColor.accent(),
-                title = stringResource(R.string.settings_notifications),
-                meta = notificationsMeta,
-                tag = notificationsTag,
-                tagColor = if (notificationsEnabled) M3EColor.positive() else M3EColor.textMuted(),
-                onClick = onOpenNotifications
-            )
-            SettingsBentoTile(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                icon = if (cloudConnected) Icons.Outlined.CloudDone else Icons.Outlined.CloudOff,
-                tint = if (cloudConnected) M3EColor.positive() else M3EColor.textMuted(),
-                title = stringResource(R.string.settings_cloud_sync),
-                meta = cloudMeta,
-                tag = cloudTag,
-                tagColor = M3EColor.positive(),
-                onClick = onOpenCloudSync
-            )
-        }
-        Spacer(Modifier.height(M3ESpacing.tightGap))
-        SettingsWideCard(
-            icon = Icons.Outlined.Save,
-            tint = M3EColor.warning(),
-            title = stringResource(R.string.settings_data_backup),
-            meta = stringResource(R.string.settings_data_summary),
-            onClick = onOpenData
-        )
-    }
-}
-
-@Composable
-private fun AppearanceFeatureCard(
-    themeMode: Int,
-    preset: Int,
-    onClick: () -> Unit
-) {
     val presetName = ThemePresets.presets.getOrNull(preset)?.name
         ?: stringResource(R.string.presets_custom)
     val modeLabel = when (themeMode) {
@@ -176,225 +112,87 @@ private fun AppearanceFeatureCard(
         2 -> stringResource(R.string.theme_mode_light)
         else -> stringResource(R.string.theme_mode_auto)
     }
-    val accent = M3EColor.accent()
-    Surface(
-        onClick = onClick,
-        shape = ExpressiveShapes.AsymCard,
-        color = M3EColor.card(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-        shadowElevation = 3.dp,
-        modifier = Modifier.fillMaxWidth()
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            accent.copy(alpha = 0.16f),
-                            M3EColor.positive().copy(alpha = 0.07f),
-                            M3EColor.card()
-                        )
-                    )
-                )
-                .padding(horizontal = 14.dp, vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.settings_appearance).uppercase(),
-                    style = M3EType.groupLabel(),
-                    color = M3EColor.accentText()
-                )
-                Spacer(Modifier.height(3.dp))
-                Text(
-                    text = "$presetName · $modeLabel",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = M3EColor.text(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = stringResource(R.string.settings_mode_palette),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = M3EColor.textMuted(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            ThemePreviewTile(modifier = Modifier.width(108.dp).height(70.dp))
-            Spacer(Modifier.width(8.dp))
-            Chevron()
-        }
-    }
-}
-
-@Composable
-private fun SettingsBentoTile(
-    icon: ImageVector,
-    tint: Color,
-    title: String,
-    meta: String,
-    tag: String?,
-    tagColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
-        color = M3EColor.card(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-        shadowElevation = 2.dp,
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            tint.copy(alpha = 0.14f),
-                            Color.Transparent
-                        )
-                    )
-                )
-                .padding(13.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                SettingsIconBlob(icon = icon, tint = tint, size = 38.dp)
-                if (tag != null) {
-                    SettingsMiniTag(text = tag, color = tagColor)
-                }
-            }
-            Spacer(Modifier.height(11.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = M3EColor.text(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+        M3ETonalCard(modifier = Modifier.fillMaxWidth(), onClick = onOpenAppearance) {
+            SettingsRow(
+                icon = Icons.Outlined.Palette,
+                title = stringResource(R.string.settings_appearance),
+                subtitle = "$presetName · $modeLabel",
+                iconTint = M3EColor.accent(),
+                trailing = { Chevron() }
             )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = meta,
-                style = MaterialTheme.typography.bodySmall,
-                color = M3EColor.textMuted(),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+        }
+        SettingsSection(label = stringResource(R.string.settings_overview_at_a_glance)) {
+            SettingsRow(
+                icon = Icons.Outlined.Notifications,
+                title = stringResource(R.string.settings_notifications),
+                subtitle = notificationsMeta,
+                iconTint = M3EColor.accent(),
+                trailing = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
+                    ) {
+                        Surface(
+                            shape = M3EShape.chip(),
+                            color = (if (notificationsEnabled) M3EColor.positive() else M3EColor.textMuted())
+                                .copy(alpha = 0.13f)
+                        ) {
+                            Text(
+                                text = notificationsTag,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (notificationsEnabled) M3EColor.positive() else M3EColor.textMuted(),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                        Chevron()
+                    }
+                },
+                onClick = onOpenNotifications
             )
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Chevron()
-            }
+            SettingsDivider()
+            SettingsRow(
+                icon = if (cloudConnected) Icons.Outlined.CloudDone else Icons.Outlined.CloudOff,
+                title = stringResource(R.string.settings_cloud_sync),
+                subtitle = cloudMeta,
+                iconTint = if (cloudConnected) M3EColor.positive() else M3EColor.textMuted(),
+                trailing = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
+                    ) {
+                        if (cloudTag != null) {
+                            Surface(
+                                shape = M3EShape.chip(),
+                                color = M3EColor.positive().copy(alpha = 0.13f)
+                            ) {
+                                Text(
+                                    text = cloudTag,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = M3EColor.positive(),
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        Chevron()
+                    }
+                },
+                onClick = onOpenCloudSync
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = Icons.Outlined.Save,
+                title = stringResource(R.string.settings_data_backup),
+                subtitle = stringResource(R.string.settings_data_summary),
+                iconTint = M3EColor.warning(),
+                onClick = onOpenData
+            )
         }
-    }
-}
-
-@Composable
-private fun SettingsWideCard(
-    icon: ImageVector,
-    tint: Color,
-    title: String,
-    meta: String,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
-        color = M3EColor.card(),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-        shadowElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            tint.copy(alpha = 0.13f),
-                            Color.Transparent
-                        )
-                    )
-                )
-                .padding(horizontal = 12.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SettingsIconBlob(icon = icon, tint = tint, size = 40.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = M3EColor.text(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = M3EColor.textMuted(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.width(M3ESpacing.tightGap))
-            Chevron()
-        }
-    }
-}
-
-@Composable
-private fun SettingsIconBlob(
-    icon: ImageVector,
-    tint: Color,
-    size: androidx.compose.ui.unit.Dp = 38.dp
-) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .background(tint.copy(alpha = 0.14f), RoundedCornerShape(16.dp, 8.dp, 16.dp, 8.dp)),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(size * 0.48f)
-        )
-    }
-}
-
-@Composable
-private fun SettingsMiniTag(text: String, color: Color) {
-    val textColor = readableTextColor(color, M3EColor.card())
-    Surface(
-        shape = M3EShape.chip(),
-        color = color.copy(alpha = 0.13f),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.24f))
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = textColor,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
     }
 }
 
@@ -408,7 +206,6 @@ private fun SettingsValuePill(text: String) {
         Text(
             text = text,
             style = M3EType.action(),
-            fontWeight = FontWeight.Bold,
             color = M3EColor.accentText(),
             maxLines = 1,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -452,122 +249,6 @@ private fun SettingsActionPill(
     }
 }
 
-/** A miniature live preview of page/card/accent colours. */
-@Composable
-private fun ThemePreviewTile(
-    modifier: Modifier = Modifier,
-    hero: Boolean = false
-) {
-    val shape = RoundedCornerShape(if (hero) 20.dp else 18.dp)
-    val pad = if (hero) 14.dp else 8.dp
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(M3EColor.page())
-            .then(
-                Modifier.background(
-                    Brush.verticalGradient(
-                        listOf(
-                            M3EColor.positive().copy(alpha = 0.14f),
-                            Color.Transparent
-                        )
-                    )
-                )
-            )
-    ) {
-        Surface(
-            shape = shape,
-            color = Color.Transparent,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-            modifier = Modifier.matchParentSize()
-        ) {}
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(pad)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(if (hero) 8.dp else 6.dp)
-                        .background(M3EColor.positive(), CircleShape)
-                )
-                Spacer(Modifier.width(4.dp))
-                Box(
-                    modifier = Modifier
-                        .height(if (hero) 7.dp else 5.dp)
-                        .width(if (hero) 96.dp else 42.dp)
-                        .background(M3EColor.text().copy(alpha = 0.72f), CircleShape)
-                )
-                Spacer(Modifier.weight(1f))
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    listOf(M3EColor.positive(), M3EColor.accent(), M3EColor.warning()).forEach { c ->
-                        Box(
-                            modifier = Modifier
-                                .size(if (hero) 11.dp else 9.dp)
-                                .background(c, CircleShape)
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(if (hero) 12.dp else 7.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(if (hero) 8.dp else 5.dp)
-            ) {
-                ThemePreviewCard(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(if (hero) 62.dp else 36.dp),
-                    accentLineWidth = if (hero) 42.dp else 24.dp,
-                    lineHeight = if (hero) 7.dp else 5.dp,
-                    subWidth = if (hero) 64.dp else 36.dp,
-                    secondAccent = null
-                )
-                ThemePreviewCard(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(if (hero) 62.dp else 36.dp),
-                    accentLineWidth = if (hero) 24.dp else 16.dp,
-                    lineHeight = if (hero) 7.dp else 5.dp,
-                    subWidth = if (hero) 44.dp else 26.dp,
-                    secondAccent = M3EColor.positive()
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ThemePreviewCard(
-    modifier: Modifier,
-    accentLineWidth: androidx.compose.ui.unit.Dp,
-    lineHeight: androidx.compose.ui.unit.Dp,
-    subWidth: androidx.compose.ui.unit.Dp,
-    secondAccent: Color?
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(if (lineHeight > 5.dp) 14.dp else 8.dp))
-            .background(M3EColor.card())
-            .padding(if (lineHeight > 5.dp) 9.dp else 5.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .width(accentLineWidth)
-                .height(lineHeight)
-                .background(secondAccent ?: M3EColor.accent(), CircleShape)
-        )
-        Spacer(Modifier.height(if (lineHeight > 5.dp) 7.dp else 4.dp))
-        Box(
-            modifier = Modifier
-                .width(subWidth)
-                .height(if (lineHeight > 5.dp) 6.dp else 4.dp)
-                .background(M3EColor.textMuted().copy(alpha = 0.42f), CircleShape)
-        )
-    }
-}
-
 @Composable
 internal fun AppearanceSection(
     themeMode: Int,
@@ -575,72 +256,10 @@ internal fun AppearanceSection(
     onThemeModeChanged: (Int) -> Unit,
     onPresetChanged: (Int) -> Unit
 ) {
-    val presetName = ThemePresets.presets.getOrNull(preset)?.name
-        ?: stringResource(R.string.presets_custom)
-    val modeLabel = when (themeMode) {
-        1 -> stringResource(R.string.theme_mode_dark)
-        2 -> stringResource(R.string.theme_mode_light)
-        else -> stringResource(R.string.theme_mode_auto)
-    }
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Surface(
-            shape = ExpressiveShapes.AsymCard,
-            color = M3EColor.card(),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-            shadowElevation = 3.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                M3EColor.positive().copy(alpha = 0.15f),
-                                M3EColor.accent().copy(alpha = 0.06f),
-                                M3EColor.card()
-                            )
-                        )
-                    )
-                    .padding(14.dp)
-            ) {
-                ThemePreviewTile(
-                    modifier = Modifier.fillMaxWidth().height(132.dp),
-                    hero = true
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "$presetName · $modeLabel",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = M3EColor.text(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_preview_live_sub),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = M3EColor.textMuted(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(Modifier.width(M3ESpacing.tightGap))
-                    SettingsMiniTag(
-                        text = stringResource(R.string.settings_preview_active_tag),
-                        color = M3EColor.positive()
-                    )
-                }
-            }
-        }
         SettingsSection(label = stringResource(R.string.settings_theme_mode)) {
             Column(modifier = Modifier.padding(M3ESpacing.cardGap)) {
                 ThemeSegmented(selected = themeMode, onSelect = onThemeModeChanged)
@@ -677,64 +296,15 @@ internal fun NotificationsSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Surface(
-            shape = ExpressiveShapes.AsymCard,
-            color = M3EColor.card(),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-            shadowElevation = 3.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                M3EColor.accent().copy(alpha = 0.16f),
-                                M3EColor.card()
-                            )
-                        )
-                    )
-                    .padding(horizontal = M3ESpacing.cardGap, vertical = 15.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .background(M3EColor.accent().copy(alpha = 0.16f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Notifications,
-                        contentDescription = null,
-                        tint = M3EColor.accent(),
-                        modifier = Modifier.size(23.dp)
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.settings_release_reminders),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = M3EColor.text(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_release_reminders_sub),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = M3EColor.textMuted(),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(Modifier.width(M3ESpacing.tightGap))
-                Switch(
-                    checked = notificationsEnabled,
-                    onCheckedChange = onNotificationsEnabled
-                )
-            }
+        M3ETonalCard(modifier = Modifier.fillMaxWidth()) {
+            SettingsSwitchRow(
+                icon = Icons.Outlined.Notifications,
+                title = stringResource(R.string.settings_release_reminders),
+                subtitle = stringResource(R.string.settings_release_reminders_sub),
+                checked = notificationsEnabled,
+                iconTint = M3EColor.accent(),
+                onToggle = onNotificationsEnabled
+            )
         }
 
         if (notificationsEnabled && !notificationsAllowed) {
@@ -856,95 +426,50 @@ internal fun CloudSyncSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        // Connection hero card
-        Surface(
-            shape = ExpressiveShapes.AsymCard,
-            color = M3EColor.card(),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-            shadowElevation = 3.dp,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.linearGradient(
-                            listOf(
-                                (if (isCloudConnected) M3EColor.positive() else M3EColor.textMuted())
-                                    .copy(alpha = 0.15f),
-                                M3EColor.card()
-                            )
-                        )
-                    )
-            ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 15.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .background(
-                            (if (isCloudConnected) M3EColor.positive() else M3EColor.textMuted())
-                                .copy(alpha = 0.15f),
-                            RoundedCornerShape(24.dp, 12.dp, 24.dp, 12.dp)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isCloudConnected) {
-                            Icons.Outlined.CloudDone
-                        } else {
-                            Icons.Outlined.CloudOff
-                        },
-                        contentDescription = null,
-                        tint = if (isCloudConnected) M3EColor.positive() else M3EColor.textMuted(),
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isCloudConnected) {
-                            stringResource(R.string.settings_status_connected)
-                        } else {
-                            stringResource(R.string.settings_not_connected)
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = M3EColor.text(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = statusSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = M3EColor.textMuted(),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (isCloudConnected) {
-                    Spacer(Modifier.width(M3ESpacing.tightGap))
-                    SettingsMiniTag(
-                        text = stringResource(R.string.settings_sync_status_synced).uppercase(),
-                        color = M3EColor.positive()
-                    )
-                }
-            }
-            if (refreshingEpisodes || resyncing) {
-                LinearWavyProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp)
-                        .padding(bottom = 10.dp),
-                    color = M3EColor.accent(),
-                    trackColor = M3EColor.accent().copy(alpha = 0.18f)
+        M3ETonalCard(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                SettingsRow(
+                    icon = if (isCloudConnected) {
+                        Icons.Outlined.CloudDone
+                    } else {
+                        Icons.Outlined.CloudOff
+                    },
+                    title = if (isCloudConnected) {
+                        stringResource(R.string.settings_status_connected)
+                    } else {
+                        stringResource(R.string.settings_not_connected)
+                    },
+                    subtitle = statusSubtitle,
+                    iconTint = if (isCloudConnected) M3EColor.positive() else M3EColor.textMuted(),
+                    trailing = if (isCloudConnected) {
+                        {
+                            Surface(
+                                shape = M3EShape.chip(),
+                                color = M3EColor.positive().copy(alpha = 0.13f)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_sync_status_synced).uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = M3EColor.positive(),
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    }
                 )
-            }
+                if (refreshingEpisodes || resyncing) {
+                    LinearWavyProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp)
+                            .padding(bottom = 10.dp),
+                        color = M3EColor.accent(),
+                        trackColor = M3EColor.accent().copy(alpha = 0.18f)
+                    )
+                }
             }
         }
 
@@ -1062,12 +587,6 @@ internal fun CloudSyncSection(
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         if (keysSaved) {
-                            Icon(
-                                imageVector = Icons.Outlined.Check,
-                                contentDescription = null,
-                                tint = M3EColor.positive(),
-                                modifier = Modifier.size(14.dp)
-                            )
                             Text(
                                 text = stringResource(R.string.settings_keys_saved),
                                 style = MaterialTheme.typography.labelSmall,

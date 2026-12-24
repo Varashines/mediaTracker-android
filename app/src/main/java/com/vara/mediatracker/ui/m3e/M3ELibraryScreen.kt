@@ -596,26 +596,19 @@ private fun LibraryGridCard(
     val fraction = if (total > 0) watched.toFloat() / total.toFloat() else 0f
     val badge = core.badges[item.id]?.badge
     val completed = item.state.equals("Completed", ignoreCase = true)
-    val year = item.releaseDate?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
-    val meta = when {
-        total > 0 && watched > 0 -> "${shortType(item)} · ${(fraction * 100).toInt()}%"
-        year != null -> "${shortType(item)} · $year"
-        else -> "${shortType(item)} · ${item.state}"
-    }
 
     M3EArtworkCard(
         title = item.title,
         modifier = Modifier.fillMaxWidth(),
         onClick = { hero.record(); onOpen() }
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(2f / 3f)
-                    .shadow(5.dp, M3EShape.chip())
-                    .then(hero.modifier)
-            ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .shadow(5.dp, M3EShape.chip())
+                .then(hero.modifier)
+        ) {
                 PosterTile(
                     posterUrl = item.posterUrl,
                     title = item.title,
@@ -664,23 +657,6 @@ private fun LibraryGridCard(
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = M3EColor.text(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = meta,
-                style = MaterialTheme.typography.bodySmall,
-                color = M3EColor.textMuted(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
     }
 }
 

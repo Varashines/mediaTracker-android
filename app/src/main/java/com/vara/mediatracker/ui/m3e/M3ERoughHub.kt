@@ -575,15 +575,7 @@ private fun NetworkCard(
                     )
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = facet.name,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                color = M3EColor.text(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Spacer(Modifier.height(M3ESpacing.micro))
             Text(
                 text = pluralStringResource(R.plurals.hub_show_count, facet.count, facet.count),
                 style = MaterialTheme.typography.bodySmall,

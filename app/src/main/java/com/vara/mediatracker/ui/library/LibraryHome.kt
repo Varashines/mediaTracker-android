@@ -119,22 +119,7 @@ internal fun HomeSection(
                     eyebrow = stringResource(R.string.home_explore),
                     title = stringResource(R.string.nav_home),
                     trailing = {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (inProgress.isNotEmpty()) {
-                                M3EStatusPill(
-                                    text = pluralStringResource(
-                                        R.plurals.home_watching_count,
-                                        inProgress.size,
-                                        inProgress.size
-                                    ),
-                                    icon = Icons.Default.PlayArrow
-                                )
-                            }
-                            SyncButton(syncing = syncing, onSync = onSync)
-                        }
+                        SyncButton(syncing = syncing, onSync = onSync)
                     }
                 )
             }

@@ -57,7 +57,7 @@ internal fun SettingsSection(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = label.uppercase(),
+            text = label,
             style = M3EType.groupLabel(),
             color = M3EColor.textMuted(),
             modifier = Modifier
@@ -69,13 +69,8 @@ internal fun SettingsSection(
                 .semantics { heading() }
         )
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = M3EShape.card(),
             color = M3EColor.card(),
-            border = androidx.compose.foundation.BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-            ),
-            shadowElevation = 2.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(content = rows)
@@ -131,27 +126,16 @@ internal fun SettingsRow(
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .heightIn(min = M3ESpacing.rowMinHeight)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .padding(horizontal = M3ESpacing.cardGap, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .background(
-                    (iconTint ?: if (emphasise) M3EColor.accent() else M3EColor.textMuted())
-                        .copy(alpha = if (iconTint != null || emphasise) 0.13f else 0.08f),
-                    RoundedCornerShape(12.dp, 6.dp, 12.dp, 6.dp)
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint ?: if (emphasise) M3EColor.accent() else M3EColor.text(),
-                modifier = Modifier.size(17.dp)
-            )
-        }
-        Spacer(Modifier.width(11.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint ?: if (emphasise) M3EColor.accent() else M3EColor.text(),
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.width(M3ESpacing.cardGap))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -203,23 +187,13 @@ internal fun SettingsSwitchRow(
             .alpha(if (enabled) 1f else 0.4f),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .background(
-                    (iconTint ?: M3EColor.textMuted()).copy(alpha = 0.13f),
-                    RoundedCornerShape(12.dp, 6.dp, 12.dp, 6.dp)
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = iconTint ?: M3EColor.text(),
-                modifier = Modifier.size(17.dp)
-            )
-        }
-        Spacer(Modifier.width(11.dp))
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint ?: M3EColor.text(),
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.width(M3ESpacing.cardGap))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,

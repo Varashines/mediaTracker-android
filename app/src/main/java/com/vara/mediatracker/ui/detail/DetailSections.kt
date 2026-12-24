@@ -435,50 +435,21 @@ internal fun EpisodeRow(episode: EpisodeEntity, watched: Boolean, onToggle: (Boo
     }
 }
 
-/** One suggestion, as the refined Library grid shows a title: poster, name and type/year. */
+/** One suggestion, as the Library shows a title: poster over name. */
 @Composable
 internal fun RelatedCard(result: TMDBSearchItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val title = result.title ?: result.name ?: stringResource(R.string.search_untitled)
-    val isTv = result.media_type == "tv"
-    val year = (result.release_date ?: result.first_air_date)?.take(4)
-        ?.takeIf { it.length == 4 && it.all(Char::isDigit) }
-    val type = if (isTv) stringResource(R.string.search_type_tv) else stringResource(R.string.search_type_movie)
-    val meta = if (year != null) "$type · $year" else type
     M3EArtworkCard(title = title, modifier = modifier, onClick = onClick) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(2f / 3f)
-                    .shadow(4.dp, M3EShape.chip())
-            ) {
-                AsyncImage(
-                    model = TMDBClient.buildPosterUrl(result.poster_path),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(M3EShape.chip())
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = M3EColor.text(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = meta,
-                style = MaterialTheme.typography.bodySmall,
-                color = M3EColor.textMuted(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        AsyncImage(
+            model = TMDBClient.buildPosterUrl(result.poster_path),
+            contentDescription = title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(M3EShape.chip())
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        )
     }
 }
 

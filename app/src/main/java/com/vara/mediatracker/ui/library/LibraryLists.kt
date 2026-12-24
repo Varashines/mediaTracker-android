@@ -83,40 +83,19 @@ internal fun GridList(list: SectionList, onOpen: (MediaItemEntity) -> Unit, onBa
         }
         items(list.items, key = { it.id }) { item ->
             val hero = rememberTileOrigin(item.id)
-            val year = item.releaseDate?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) }
-            val type = if (item.type.contains("TV", ignoreCase = true)) "TV" else "Movie"
-            val meta = if (year != null) "$type · $year" else type
             M3EArtworkCard(title = item.title, onClick = { hero.record(); onOpen(item) }) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(2f / 3f)
-                            .shadow(5.dp, M3EShape.chip())
-                            .then(hero.modifier)
-                    ) {
-                        PosterTile(
-                            posterUrl = item.posterUrl,
-                            title = item.title,
-                            decorative = true,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = M3EColor.text(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = M3EColor.textMuted(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f)
+                        .shadow(5.dp, M3EShape.chip())
+                        .then(hero.modifier)
+                ) {
+                    PosterTile(
+                        posterUrl = item.posterUrl,
+                        title = item.title,
+                        decorative = true,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }
