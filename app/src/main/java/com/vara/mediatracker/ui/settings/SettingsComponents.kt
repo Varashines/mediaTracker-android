@@ -1,6 +1,7 @@
 package com.vara.mediatracker.ui.settings
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,21 +54,18 @@ import java.util.Locale
 @Composable
 internal fun SettingsSection(
     label: String,
+    icon: ImageVector? = null,
+    tint: Color = M3EColor.accent(),
     rows: @Composable ColumnScope.() -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = label,
-            style = M3EType.groupLabel(),
-            color = M3EColor.textMuted(),
-            modifier = Modifier
-                .padding(
-                    start = 4.dp,
-                    top = M3ESpacing.tightGap,
-                    bottom = M3ESpacing.tightGap
-                )
-                .semantics { heading() }
+        M3ESectionHeader(
+            title = label,
+            icon = icon,
+            tint = tint,
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp)
         )
+        Spacer(Modifier.height(M3ESpacing.tightGap))
         Surface(
             shape = M3EShape.card(),
             color = M3EColor.card(),
@@ -75,6 +73,54 @@ internal fun SettingsSection(
         ) {
             Column(content = rows)
         }
+    }
+}
+
+/** A tinted icon plate shared by rows, cards and overview entries. */
+@Composable
+internal fun SettingsIconTile(
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Int = 40
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = tint.copy(alpha = 0.14f),
+        modifier = modifier.size(size.dp)
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = readableTextColor(tint, M3EColor.card()),
+                modifier = Modifier.size((size * 0.5f).dp)
+            )
+        }
+    }
+}
+
+/** A small state label: ON, Synced, a selected region, a value. */
+@Composable
+internal fun SettingsStatusPill(
+    text: String,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = M3EShape.chip(),
+        color = tint.copy(alpha = 0.14f),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.28f))
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = readableTextColor(tint, M3EColor.card()),
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
     }
 }
 
@@ -126,16 +172,14 @@ internal fun SettingsRow(
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .heightIn(min = M3ESpacing.rowMinHeight)
-            .padding(horizontal = M3ESpacing.cardGap, vertical = 14.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint ?: if (emphasise) M3EColor.accent() else M3EColor.text(),
-            modifier = Modifier.size(22.dp)
+        SettingsIconTile(
+            icon = icon,
+            tint = iconTint ?: if (emphasise) M3EColor.accent() else M3EColor.textMuted()
         )
-        Spacer(Modifier.width(M3ESpacing.cardGap))
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -183,17 +227,15 @@ internal fun SettingsSwitchRow(
             // a needless test.
             .clickable(enabled = enabled) { onToggle(!checked) }
             .heightIn(min = M3ESpacing.rowMinHeight)
-            .padding(horizontal = 14.dp, vertical = 13.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
             .alpha(if (enabled) 1f else 0.4f),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint ?: M3EColor.text(),
-            modifier = Modifier.size(22.dp)
+        SettingsIconTile(
+            icon = icon,
+            tint = iconTint ?: M3EColor.textMuted()
         )
-        Spacer(Modifier.width(M3ESpacing.cardGap))
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -527,24 +569,33 @@ internal fun PaletteGrid(selected: Int, onSelect: (Int) -> Unit) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .then(
+                                if (isSelected) {
+                                    Modifier.background(M3EColor.emphasis())
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .selectable(
                                 selected = isSelected,
                                 role = Role.RadioButton,
                                 onClick = { onSelect(index) }
                             )
-                            .semantics { contentDescription = preset.name },
+                            .semantics { contentDescription = preset.name }
+                            .padding(6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .height(52.dp)
                                 .clip(swatchShape)
                                 .background(preset.accentColor)
                                 .border(
                                     width = if (isSelected) 2.dp else 1.dp,
                                     color = if (isSelected) {
-                                        M3EColor.text()
+                                        M3EColor.onEmphasis().copy(alpha = 0.75f)
                                     } else {
                                         MaterialTheme.colorScheme.outlineVariant
                                     },
@@ -556,24 +607,25 @@ internal fun PaletteGrid(selected: Int, onSelect: (Int) -> Unit) {
                                 Box(
                                     modifier = Modifier
                                         .padding(5.dp)
-                                        .size(16.dp)
-                                        .background(M3EColor.text(), CircleShape),
+                                        .size(18.dp)
+                                        .background(M3EColor.onEmphasis(), CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Check,
                                         contentDescription = null,
-                                        tint = if (preset.accentColor.luminance() > 0.5f) Color.Black else Color.White,
-                                        modifier = Modifier.size(11.dp)
+                                        tint = M3EColor.emphasis(),
+                                        modifier = Modifier.size(12.dp)
                                     )
                                 }
                             }
                         }
-                        Spacer(Modifier.height(5.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             text = preset.name,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelected) M3EColor.text() else M3EColor.textMuted(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) M3EColor.onEmphasis() else M3EColor.textMuted(),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

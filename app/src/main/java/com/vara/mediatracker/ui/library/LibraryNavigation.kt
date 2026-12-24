@@ -311,9 +311,16 @@ internal fun NavPill(
         // still short, and this is the control used most often in the app.
         modifier = Modifier.minimumInteractiveComponentSize(),
         shape = RoundedCornerShape(50),
-        color = if (active) M3EColor.accent().copy(alpha = 0.16f) else Color.Transparent,
+        // primaryContainer/onPrimaryContainer keeps the selected pill clearly themed and
+        // readable in light mode, where a raw translucent accent washes out on the white bar.
+        color = if (active) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        contentColor = if (active) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            M3EColor.textMuted()
+        },
         border = if (active) {
-            BorderStroke(1.dp, M3EColor.accent().copy(alpha = 0.4f))
+            BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
         } else {
             null
         },
@@ -327,7 +334,11 @@ internal fun NavPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (active) 7.dp else 0.dp)
         ) {
-            val tint = if (active) M3EColor.accent() else M3EColor.textMuted()
+            val tint = if (active) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                M3EColor.textMuted()
+            }
             // A badge says what is waiting in a place you have not opened — a count for a number of
             // things, a dot for "something", because "how many" is not useful for a stale sync.
             if (badgeCount != null || badgeDot) {
@@ -349,7 +360,7 @@ internal fun NavPill(
                 Text(
                     text = label,
                     style = M3EType.action(),
-                    color = M3EColor.accentText(background = M3EColor.card()),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
