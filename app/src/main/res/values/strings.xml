@@ -28,6 +28,8 @@
     <string name="hub_title">Hub</string>
     <string name="hub_empty_title">Nothing here to explore yet.</string>
     <string name="hub_empty_body">Add a few titles and this fills itself in.</string>
+    <string name="hub_hero_kicker">Up next for you</string>
+    <string name="hub_hero_action">View shelf</string>
     <string name="hub_shelf">Your shelves</string>
     <string name="hub_networks">Networks</string>
     <string name="hub_genres">Genres</string>
@@ -155,6 +157,7 @@
     <string name="calendar_previous_month">Previous month</string>
     <string name="calendar_next_month">Next month</string>
     <string name="calendar_show_month">Show month</string>
+    <string name="calendar_across_library">Across your library</string>
     <string name="calendar_quiet_title">A quiet stretch.</string>
     <string name="calendar_quiet_body">Nothing lands here. Try another week.</string>
     <string name="calendar_day_empty_title">Nothing lands on this day.</string>
@@ -373,6 +376,8 @@
     <string name="detail_episode_code">S%1$d E%2$d</string>
     <string name="detail_everything_watched">Everything watched</string>
     <string name="detail_watched">Watched</string>
+    <string name="detail_synopsis">Synopsis</string>
+    <string name="detail_up_next_label">Up next</string>
     <string name="detail_mark_watched">Mark watched</string>
     <string name="detail_up_next_code">Up next · S%1$d E%2$d</string>
     <!-- Detail sections. -->

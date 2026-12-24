@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
@@ -165,6 +166,7 @@ internal fun LazyListScope.detailSeasons(
             }
         }
     } else {
+        val nextEpisodeId = seasonEpisodes.firstOrNull { !it.isWatched }?.uniqueId
         items(
             items = seasonEpisodes,
             key = { it.uniqueId }
@@ -172,6 +174,7 @@ internal fun LazyListScope.detailSeasons(
             EpisodeRow(
                 episode = episode,
                 watched = episode.isWatched,
+                isNext = !episode.isWatched && episode.uniqueId == nextEpisodeId,
                 onToggle = { onEpisodeWatched(episode, it) }
             )
         }
@@ -188,18 +191,21 @@ internal fun LazyListScope.detailInfo(
     item {
         Column(verticalArrangement = Arrangement.spacedBy(M3ESpacing.cardGap)) {
             if (item.overview.isNotBlank()) {
-                // No heading above it: the synopsis is the first thing under the title,
-                // and "Overview" only repeated that. Padding so it does not sit on the
-                // chips above it.
-                Text(
-                    text = item.overview,
-                    style = M3EType.rowSupporting(),
-                    color = M3EColor.textMuted(),
-                    modifier = Modifier.padding(
-                        top = M3ESpacing.tightGap,
-                        bottom = M3ESpacing.tightGap
-                    )
-                )
+                M3ETonalCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(M3ESpacing.cardGap)) {
+                        Text(
+                            text = stringResource(R.string.detail_synopsis).uppercase(),
+                            style = M3EType.groupLabel(),
+                            color = M3EColor.textMuted()
+                        )
+                        Spacer(Modifier.height(M3ESpacing.tightGap))
+                        Text(
+                            text = item.overview,
+                            style = M3EType.rowSupporting(),
+                            color = M3EColor.textMuted()
+                        )
+                    }
+                }
             }
             M3ESectionHeader(
                 stringResource(R.string.detail_details),
@@ -350,25 +356,45 @@ internal fun LazyListScope.detailRelated(
 }
 
 @Composable
-internal fun EpisodeRow(episode: EpisodeEntity, watched: Boolean, onToggle: (Boolean) -> Unit) {
+internal fun EpisodeRow(
+    episode: EpisodeEntity,
+    watched: Boolean,
+    isNext: Boolean = false,
+    onToggle: (Boolean) -> Unit
+) {
     // The checkbox owns the tick; the row carries the state change as a slow tint, so a
     // binge of taps reads as things settling rather than cards snapping between two looks.
     val rowColor by animateColorAsState(
-        targetValue = if (watched) M3EColor.positive().copy(alpha = 0.10f) else M3EColor.card(),
+        targetValue = when {
+            watched -> M3EColor.positive().copy(alpha = 0.10f)
+            isNext -> M3EColor.accent().copy(alpha = 0.075f)
+            else -> M3EColor.card()
+        },
         animationSpec = tween(AppMotion.STANDARD),
         label = "episode-row"
     )
     val numberColor by animateColorAsState(
-        targetValue = if (watched) M3EColor.textMuted() else M3EColor.accentText(background = M3EColor.card()),
+        targetValue = if (watched) M3EColor.textMuted() else M3EColor.accentText(),
         animationSpec = tween(AppMotion.STANDARD),
         label = "episode-number"
     )
     M3ETonalCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (isNext) {
+                    Modifier.border(
+                        BorderStroke(1.dp, M3EColor.accent().copy(alpha = 0.34f)),
+                        M3EShape.card()
+                    )
+                } else {
+                    Modifier
+                }
+            ),
         containerColor = rowColor
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(M3ESpacing.inlineGap),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -396,22 +422,44 @@ internal fun EpisodeRow(episode: EpisodeEntity, watched: Boolean, onToggle: (Boo
                         stringResource(R.string.detail_episode_number, episode.episodeNumber)
                     },
                     style = M3EType.rowTitleStrong(),
-                    color = M3EColor.text(),
+                    color = if (watched) M3EColor.textMuted() else M3EColor.text(),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                // Its own line, not a trailing column: an intrinsic-width sibling beside a weighted
-                // one takes the space the name needs and squeezes it, which is what used to happen
-                // to the labels in the Details card.
                 val aired = indianDate(episode.airDate)
-                if (!aired.isNullOrBlank()) {
-                    Text(
-                        text = aired,
-                        style = M3EType.rowSupporting(),
-                        color = M3EColor.textMuted(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (!aired.isNullOrBlank() || watched || isNext) {
+                    Spacer(Modifier.height(2.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (!aired.isNullOrBlank()) {
+                            Text(
+                                text = aired,
+                                style = M3EType.rowSupporting(),
+                                color = M3EColor.textMuted(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (watched) {
+                            Text(
+                                text = stringResource(R.string.detail_watched),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = M3EColor.positive(),
+                                maxLines = 1
+                            )
+                        } else if (isNext) {
+                            Text(
+                                text = stringResource(R.string.detail_up_next_label),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = M3EColor.accentText(),
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
             val watchedState = if (watched) {

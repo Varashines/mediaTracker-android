@@ -25,13 +25,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.ViewList
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -306,17 +309,36 @@ fun M3ERoughCalendar(
                         Box {
                             Surface(
                                 onClick = { filterMenuOpen = true },
-                                shape = M3EShape.chip(),
+                                shape = RoundedCornerShape(50),
                                 color = M3EColor.card(),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                )
                             ) {
                                 Row(
                                     modifier = Modifier
-                                        .heightIn(min = 38.dp)
-                                        .padding(horizontal = M3ESpacing.tightGap),
+                                        .heightIn(min = 42.dp)
+                                        .padding(start = 5.dp, end = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(M3ESpacing.micro)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .background(
+                                                M3EColor.accent().copy(alpha = 0.14f),
+                                                CircleShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.FilterList,
+                                            contentDescription = null,
+                                            tint = M3EColor.accent(),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
                                     Text(
                                         text = stringResource(filter.label),
                                         style = M3EType.action(),
@@ -327,7 +349,7 @@ fun M3ERoughCalendar(
                                         imageVector = Icons.Default.ExpandMore,
                                         contentDescription = null,
                                         tint = M3EColor.textMuted(),
-                                        modifier = Modifier.size(14.dp)
+                                        modifier = Modifier.size(13.dp)
                                     )
                                 }
                             }
@@ -355,22 +377,31 @@ fun M3ERoughCalendar(
                             }
                         }
                         M3ETooltip(text = viewToggleLabel) {
-                            FilledTonalIconButton(
+                            Surface(
                                 onClick = {
                                     haptics.tap()
                                     listMode = !listMode
                                 },
-                                modifier = Modifier.minimumInteractiveComponentSize()
+                                shape = CircleShape,
+                                color = M3EColor.card(),
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                ),
+                                modifier = Modifier.minimumInteractiveComponentSize().size(42.dp)
                             ) {
-                                Icon(
-                                    imageVector = if (listMode) {
-                                        Icons.Outlined.CalendarMonth
-                                    } else {
-                                        Icons.Default.ViewList
-                                    },
-                                    contentDescription = viewToggleLabel,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (listMode) {
+                                            Icons.Outlined.CalendarMonth
+                                        } else {
+                                            Icons.AutoMirrored.Filled.List
+                                        },
+                                        contentDescription = viewToggleLabel,
+                                        tint = M3EColor.text(),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -406,15 +437,36 @@ fun M3ERoughCalendar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = pluralStringResource(
-                            R.plurals.calendar_releases,
-                            monthReleases,
-                            monthReleases
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = M3EColor.textMuted()
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = M3EShape.chip(),
+                            color = M3EColor.warning().copy(alpha = 0.13f),
+                            border = BorderStroke(1.dp, M3EColor.warning().copy(alpha = 0.24f))
+                        ) {
+                            Text(
+                                text = pluralStringResource(
+                                    R.plurals.calendar_releases,
+                                    monthReleases,
+                                    monthReleases
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = readableTextColor(M3EColor.warning(), M3EColor.page()),
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.calendar_across_library),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = M3EColor.textMuted(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 if (!isCurrentMonth) {
                     TextButton(
@@ -499,6 +551,7 @@ fun M3ERoughCalendar(
                                 item = event.item,
                                 episodes = event.episodes,
                                 time = event.time,
+                                isToday = day == today,
                                 onClick = { onOpen(event.item) }
                             )
                         }
@@ -579,6 +632,7 @@ fun M3ERoughCalendar(
                             item = event.item,
                             episodes = event.episodes,
                             time = event.time,
+                            isToday = selectedDay == today,
                             onClick = { onOpen(event.item) }
                         )
                     }
@@ -649,9 +703,9 @@ private fun DateHeader(
 private fun dayFill(intensity: Float): Color {
     if (intensity <= 0f) return MaterialTheme.colorScheme.surfaceContainerHigh
     val onDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val base = if (onDark) 0.20f else 0.16f
-    val extra = if (onDark) 0.65f else 0.70f
-    return M3EColor.accent().copy(alpha = base + intensity * extra)
+    val base = if (onDark) 0.10f else 0.09f
+    val extra = if (onDark) 0.48f else 0.40f
+    return M3EColor.warning().copy(alpha = base + intensity * extra)
 }
 
 /** A screen reader needs the date and what is on it, not the grid cell's isolated day number. */
@@ -689,9 +743,25 @@ private fun MonthGrid(
     releaseCountOf: (LocalDate) -> Int,
     onSelect: (LocalDate) -> Unit
 ) {
-    M3ETonalCard(modifier = Modifier.fillMaxWidth().animateContentSize()) {
+    Surface(
+        shape = RoundedCornerShape(30.dp, 14.dp, 30.dp, 14.dp),
+        color = M3EColor.card(),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        shadowElevation = 3.dp,
+        modifier = Modifier.fillMaxWidth().animateContentSize()
+    ) {
         Column(
-            modifier = Modifier.padding(M3ESpacing.cardGap),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            M3EColor.warning().copy(alpha = 0.055f),
+                            Color.Transparent
+                        )
+                    )
+                )
+                .padding(horizontal = 11.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(CELL_GAP)
         ) {
             WeekdayHeader()
@@ -781,7 +851,7 @@ private fun WeekdayHeader() {
         labels.forEach { label ->
             Text(
                 text = label,
-                style = M3EType.rowSupporting(),
+                style = com.vara.mediatracker.ui.theme.AppTextStyles.MonoLabel,
                 color = M3EColor.textMuted(),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f)
@@ -820,53 +890,75 @@ private fun DayCell(
     val isSelected = day == selected
     val isToday = day == today
     val fill = dayFill(intensity)
-    val textColor = contentColorForFill(fill, M3EColor.card())
+    val selectedColor = MaterialTheme.colorScheme.onPrimary
+    val textColor = if (isSelected) {
+        selectedColor
+    } else {
+        contentColorForFill(fill, M3EColor.card())
+    }
+    val shape = RoundedCornerShape(17.dp, 8.dp, 17.dp, 8.dp)
     val description = calendarDayContentDescription(
         fullDate = fullLabel.format(day),
         releaseCount = releaseCount,
         isToday = isToday
     )
 
-    Box(modifier = modifier.aspectRatio(0.9f), contentAlignment = Alignment.Center) {
-        Surface(
-            onClick = { onSelect(day) },
-            shape = M3EShape.chip(),
-            color = fill,
-            contentColor = textColor,
-            // Drawn as the Surface's own border rather than as a separate ring around it. A ring a
-            // few dp outside the cell shares the shape constant but not the shape: the same corner
-            // radius over a larger box reads as a different, squarer outline. Here the border is
-            // the cell's outline, so the two cannot disagree.
-            border = if (isSelected) BorderStroke(RING_WIDTH, M3EColor.accent()) else null,
-            modifier = Modifier
-                .fillMaxSize()
-                .semantics {
-                    contentDescription = description
-                    this.selected = isSelected
-                }
+    val background: Brush
+    val backgroundModifier: Modifier
+    if (isSelected) {
+        background = Brush.linearGradient(
+            listOf(
+                M3EColor.accent().copy(alpha = 0.96f),
+                M3EColor.positive().copy(alpha = 0.84f)
+            )
+        )
+        backgroundModifier = Modifier.background(background, shape)
+    } else {
+        backgroundModifier = Modifier.background(fill, shape)
+    }
+
+    Box(
+        modifier = modifier
+            .aspectRatio(0.9f)
+            .clip(shape)
+            .then(backgroundModifier)
+            .clickable { onSelect(day) }
+            .semantics {
+                contentDescription = description
+                this.selected = isSelected
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = label.format(day),
-                    style = M3EType.rowSupporting(),
-                    fontWeight = FontWeight.SemiBold,
-                    color = textColor
-                )
-                if (isToday) {
-                    Spacer(Modifier.height(2.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(4.dp)
-                            .clip(CircleShape)
-                            // The same contrast-selected colour as the number keeps the dot visible
-                            // on both a bare cell and the heaviest accent fill.
-                            .background(textColor)
-                    )
+            Text(
+                text = label.format(day),
+                style = M3EType.rowSupporting(),
+                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.SemiBold,
+                color = textColor
+            )
+            if (releaseCount > 0) {
+                Spacer(Modifier.height(2.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    repeat(minOf(releaseCount, 3)) {
+                        Box(
+                            modifier = Modifier
+                                .size(3.dp)
+                                .background(textColor.copy(alpha = 0.78f), CircleShape)
+                        )
+                    }
                 }
+            }
+            if (isToday && !isSelected) {
+                Spacer(Modifier.height(2.dp))
+                Box(
+                    modifier = Modifier
+                        .size(4.dp)
+                        .background(M3EColor.accent(), CircleShape)
+                )
             }
         }
     }
@@ -878,13 +970,30 @@ private fun ReleaseRow(
     item: MediaItemEntity,
     episodes: List<EpisodeEntity>,
     time: LocalTime?,
+    isToday: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
     val clock = releaseTimeLabel(time)
+    val timeTint = if (isToday) M3EColor.warning() else M3EColor.accent()
+    val typeLabel = if (item.type.contains("TV", ignoreCase = true)) "Series" else "Film"
     M3ETonalCard(modifier = Modifier.fillMaxWidth(), onClick = onClick) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (isToday) {
+                        Modifier.background(
+                            Brush.linearGradient(
+                                listOf(
+                                    M3EColor.warning().copy(alpha = 0.10f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
                 .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -918,25 +1027,55 @@ private fun ReleaseRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                Spacer(Modifier.height(5.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    if (isToday) {
+                        CalendarTag(
+                            label = stringResource(R.string.calendar_today),
+                            tint = M3EColor.warning()
+                        )
+                    }
+                    CalendarTag(label = typeLabel, tint = M3EColor.accent())
+                    if (!item.network.isNullOrBlank()) {
+                        CalendarTag(label = item.network, tint = M3EColor.textMuted())
+                    }
+                }
             }
             if (clock != null) {
                 Spacer(Modifier.width(M3ESpacing.tightGap))
                 Surface(
                     shape = M3EShape.chip(),
-                    color = M3EColor.accent().copy(alpha = 0.14f),
-                    border = BorderStroke(1.dp, M3EColor.accent().copy(alpha = 0.28f))
+                    color = timeTint.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, timeTint.copy(alpha = 0.28f))
                 ) {
                     Text(
                         text = clock,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = M3EColor.accentText(),
+                        style = com.vara.mediatracker.ui.theme.AppTextStyles.MonoValue,
+                        color = readableTextColor(timeTint, M3EColor.card()),
                         maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CalendarTag(label: String, tint: Color) {
+    val ink = readableTextColor(tint, M3EColor.card())
+    Surface(
+        shape = M3EShape.chip(),
+        color = tint.copy(alpha = 0.11f),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.20f))
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = ink,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+        )
     }
 }
 

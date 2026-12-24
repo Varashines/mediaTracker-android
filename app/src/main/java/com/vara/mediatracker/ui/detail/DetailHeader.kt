@@ -4,8 +4,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Bookmarks
@@ -23,9 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -35,6 +40,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -85,9 +91,9 @@ internal fun PickerPill(
 ) {
     Surface(
         onClick = onClick,
-        shape = M3EShape.chip(),
+        shape = RoundedCornerShape(20.dp, 10.dp, 20.dp, 10.dp),
         color = tint.copy(alpha = 0.18f),
-        border = BorderStroke(1.dp, tint.copy(alpha = 0.5f)),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.55f)),
         modifier = modifier
     ) {
         Column(
@@ -140,7 +146,7 @@ internal fun TastePill(
     val tint = tasteTint(taste)
     Surface(
         onClick = onClick,
-        shape = M3EShape.chip(),
+        shape = RoundedCornerShape(20.dp, 10.dp, 20.dp, 10.dp),
         color = if (unset) {
             MaterialTheme.colorScheme.surfaceContainerHigh
         } else {
@@ -191,11 +197,11 @@ internal fun ReminderPill(
     val tint = if (active) M3EColor.accent() else M3EColor.textMuted()
     Surface(
         onClick = onClick,
-        shape = M3EShape.chip(),
+        shape = RoundedCornerShape(20.dp, 10.dp, 20.dp, 10.dp),
         color = if (active) tint.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(
             1.dp,
-            if (active) tint.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant
+            if (active) tint.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant
         ),
         modifier = modifier
     ) {
@@ -274,8 +280,14 @@ internal fun Title(
                             (1f - (sheetRise?.value ?: 1f)) * sheetHeight.toPx()
                     }
                 }
-                .clip(M3EShape.card())
+                .shadow(10.dp, RoundedCornerShape(26.dp, 12.dp, 26.dp, 12.dp))
+                .clip(RoundedCornerShape(26.dp, 12.dp, 26.dp, 12.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .border(
+                    1.dp,
+                    Color.White.copy(alpha = 0.12f),
+                    RoundedCornerShape(26.dp, 12.dp, 26.dp, 12.dp)
+                )
         )
         Spacer(Modifier.width(M3ESpacing.cardGap))
         // The poster above is exempt on purpose: it is the thing travelling, so it has to be there
@@ -802,45 +814,64 @@ internal fun DetailHeader(
             Spacer(Modifier.height(M3ESpacing.cardGap))
             // The chips, always here. They are the only way to reach the other two tabs,
             // and a fixed top section is what makes "frozen" true rather than nearly true.
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap),
-                    verticalArrangement = Arrangement.spacedBy(M3ESpacing.tightGap)
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    sections.forEachIndexed { index, candidate ->
-                        FilterChip(
-                            selected = pagerState.currentPage == index,
-                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                            label = { Text(stringResource(candidate.label), style = M3EType.action()) },
-                            shape = M3EShape.chip(),
-                            // Filled when selected, not tinted.
-                            //
-                            // The default is the accent at container alpha, which on a light palette
-                            // is a faint wash of the page — you could not tell which tab you were on.
-                            // Filled with the accent and labelled on it, the current one is
-                            // unambiguous in both modes, and the accent is the poster's own colour.
-                            border = if (pagerState.currentPage == index) {
-                                // The tint alone is what was failing in light mode: the accent at
-                                // container alpha is a wash of the page, and with no border and a
-                                // muted label there was nothing crisp to read. Keeping the tint and
-                                // adding a definite border plus the accent in the label gives the
-                                // selected chip an edge, which is what "distinct" needs — not a
-                                // flood of colour.
-                                FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = true,
-                                    borderColor = Color.Transparent,
-                                    selectedBorderColor = M3EColor.accent(),
-                                    selectedBorderWidth = 1.5.dp
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        sections.forEachIndexed { index, candidate ->
+                            val selectedTab = pagerState.currentPage == index
+                            val tabShape = RoundedCornerShape(50)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clip(tabShape)
+                                    .then(
+                                        if (selectedTab) {
+                                            Modifier.background(
+                                                Brush.linearGradient(
+                                                    listOf(
+                                                        M3EColor.accent().copy(alpha = 0.95f),
+                                                        M3EColor.positive().copy(alpha = 0.84f)
+                                                    )
+                                                ),
+                                                tabShape
+                                            )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .clickable {
+                                        scope.launch { pagerState.animateScrollToPage(index) }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(candidate.label),
+                                    style = M3EType.action(),
+                                    fontWeight = if (selectedTab) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selectedTab) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        M3EColor.textMuted()
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            } else {
-                                null
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = M3EColor.accent().copy(alpha = 0.22f),
-                                // Text, not a fill: the raw accent fails AA at this size.
-                                selectedLabelColor = M3EColor.accentText()
-                            )
-                        )
+                            }
+                        }
                     }
                 }
         }
