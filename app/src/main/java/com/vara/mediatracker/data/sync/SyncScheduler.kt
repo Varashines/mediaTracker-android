@@ -58,6 +58,7 @@ object SyncScheduler {
 
     private fun networkConstraints() = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED)
+        .setRequiresBatteryNotLow(true)
         .build()
 
     /** Is background syncing switched on by the user? */
@@ -122,6 +123,7 @@ object SyncScheduler {
         val request = PeriodicWorkRequestBuilder<BadgeUpdateWorker>(
             BADGE_INTERVAL_MINUTES, TimeUnit.MINUTES
         )
+            .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
             .setBackoffCriteria(BackoffPolicy.LINEAR, 2, TimeUnit.MINUTES)
             .addTag(TAG_BADGE)
             .build()

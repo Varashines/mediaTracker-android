@@ -168,8 +168,16 @@ fun M3ERoughDetail(
                 releaseDate = details.release_date ?: details.first_air_date ?: stored.releaseDate
             )
             if (enriched != stored) {
-                db.mediaDao().upsertMedia(enriched)
-                live = enriched
+                // Metadata-only: user state/taste edits made while TMDB was fetching must survive.
+                db.mediaDao().updateEnrichedMetadata(
+                    id = stored.id,
+                    title = enriched.title,
+                    overview = enriched.overview,
+                    posterUrl = enriched.posterUrl,
+                    backdropUrl = enriched.backdropUrl,
+                    releaseDate = enriched.releaseDate
+                )
+                live = db.mediaDao().getMediaById(stored.id) ?: enriched
             }
         }
 

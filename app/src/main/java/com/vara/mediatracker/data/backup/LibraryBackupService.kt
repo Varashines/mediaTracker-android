@@ -147,7 +147,10 @@ object LibraryBackupService {
             "This library is too large for a MediaTracker backup file"
         }
         val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        val file = File(context.cacheDir, "mediatracker-$stamp.json")
+        val dir = File(context.cacheDir, "backups").apply { mkdirs() }
+        // Keep only the newest export; stale exports are deleted before writing a new one.
+        dir.listFiles()?.forEach { it.delete() }
+        val file = File(dir, "mediatracker-$stamp-${System.currentTimeMillis()}.json")
         file.writeBytes(bytes)
         file
     }

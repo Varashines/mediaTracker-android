@@ -45,11 +45,37 @@ object WeeklyDigestPlanner {
             episodeCounts[episode.showId] = (episodeCounts[episode.showId] ?: 0) + 1
         }
 
-        val movies = media.count { item ->
-            item.type.equals("Movie", ignoreCase = true) &&
-                item.state.equals("Completed", ignoreCase = true) &&
-                dayOf(item.lastStateChangeDate)?.let { it >= start && it <= today } == true
+        // Fold in the watch ledger like the Mac: rewatches move state dates forward and
+        // ledger-only movie/tv watches have no episode row in the window.
+        val windowEvents = runCatching { container.database.watchHistoryDao().getAllEvents() }
+            .getOrDefault(emptyList())
+            .filter { event ->
+                event.voidedAt == null &&
+                    dayOf(event.watchedAt)?.let { it >= start && it <= today } == true
+            }
+        val mediaById = media.associateBy { it.id }
+        val movieIds = media
+            .filter { item ->
+                item.type.equals("Movie", ignoreCase = true) &&
+                    item.state.equals("Completed", ignoreCase = true) &&
+                    dayOf(item.lastStateChangeDate)?.let { it >= start && it <= today } == true
+            }
+            .map { it.id }
+            .toMutableSet()
+        for (event in windowEvents) {
+            if (event.episodeId == null) {
+                val item = mediaById[event.mediaId]
+                if (item != null && item.type.equals("Movie", ignoreCase = true)) {
+                    movieIds.add(item.id)
+                }
+            } else {
+                val item = mediaById[event.mediaId]
+                if (item != null && item.type.contains("TV", ignoreCase = true) && episodeCounts[event.mediaId] == null) {
+                    episodeCounts[event.mediaId] = 0
+                }
+            }
         }
+        val movies = movieIds.size
 
         val titlesByShowKey = media
             .filter { it.type.contains("TV", ignoreCase = true) }

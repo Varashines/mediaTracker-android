@@ -233,105 +233,99 @@ object TrackingLogic {
     ) = withContext(Dispatchers.IO) {
         val now = isoNow()
         val dao = container.mediaDao
-        val syncManager = container.syncManager()
-
-        val today = localToday()
-
-        // Only what has aired. The season list includes announced episodes, and marking those
-        // watched wrote watch history for episodes nobody could have watched, then pushed them to
-        // the Mac, where the show completed early.
-        //
-        // Un-watching is deliberately not filtered: a row the old behaviour marked watched has to
-        // stay clearable even if it never aired.
-        val affected = if (watched) seasonEpisodes.filter { it.hasAired(today) } else seasonEpisodes
-
-        // 1. Update episodes in Room. Per row rather than a season-wide UPDATE, because the
-        //    un-aired ones must be left exactly as they are.
-        for (ep in affected) {
-            dao.setEpisodeWatched(ep.uniqueId, watched, if (watched) now else null)
-        }
-        dao.updateLastInteractionDate(showId, now)
-
-        // 2. Log each episode in watch history (same append-only log as the single-episode path).
         val historyDao = container.database.watchHistoryDao()
-        for (ep in affected) {
-            if (watched) {
-                WatchHistoryRecorder.recordWatch(
-                    dao = historyDao,
-                    mediaId = showId,
-                    kind = WatchHistoryRecorder.KIND_TV,
-                    episodeId = ep.uniqueId,
-                    watchedAt = now,
-                    runtimeMinutes = ep.runtime
+        val today = localToday()
+        val affected = if (watched) seasonEpisodes.filter { it.hasAired(today) } else seasonEpisodes
+        var updatedShow: MediaItemEntity? = null
+        var pushedState: String? = null
+        var message = ""
+
+        // Episodes, ledger, and auto show state are one durable local edit.
+        container.database.withTransaction {
+            for (ep in affected) {
+                dao.setEpisodeWatched(ep.uniqueId, watched, if (watched) now else null)
+            }
+            dao.updateLastInteractionDate(showId, now)
+            for (ep in affected) {
+                if (watched) {
+                    WatchHistoryRecorder.recordWatch(
+                        dao = historyDao,
+                        mediaId = showId,
+                        kind = WatchHistoryRecorder.KIND_TV,
+                        episodeId = ep.uniqueId,
+                        watchedAt = now,
+                        runtimeMinutes = ep.runtime
+                    )
+                } else {
+                    WatchHistoryRecorder.voidWatch(historyDao, showId, ep.uniqueId, now)
+                }
+            }
+            val show = dao.getMediaById(showId)
+            if (show != null) {
+                val allEpisodes = dao.getEpisodesListForShow(showId)
+                val nextState = nextShowStateAfterWatching(
+                    currentState = show.state,
+                    episodes = allEpisodes,
+                    declared = container.database.seasonDao().getDeclaredCountsForShow(showId),
+                    today = today
                 )
-            } else {
-                WatchHistoryRecorder.voidWatch(historyDao, showId, ep.uniqueId, now)
+                if (watched) {
+                    when (nextState) {
+                        "Completed" -> {
+                            dao.updateState(show.id, "Completed", now)
+                            WatchHistoryRecorder.completeCycle(historyDao, show.id, now)
+                            updatedShow = show.copy(
+                                state = "Completed",
+                                lastStateChangeDate = now,
+                                lastInteractionDate = now,
+                                updatedAt = now
+                            )
+                            pushedState = "Completed"
+                            message = "Season $seasonNumber & Entire Show Completed! 🎉"
+                        }
+                        "Active" -> {
+                            dao.updateState(show.id, "Active", now)
+                            updatedShow = show.copy(
+                                state = "Active",
+                                lastStateChangeDate = now,
+                                lastInteractionDate = now,
+                                updatedAt = now
+                            )
+                            pushedState = "Active"
+                            message = "Season $seasonNumber watched • In Progress"
+                        }
+                        else -> message = "Season $seasonNumber marked as watched"
+                    }
+                } else if (show.state.equals("Completed", ignoreCase = true)) {
+                    dao.updateState(show.id, "Active", now)
+                    WatchHistoryRecorder.reopenCycle(historyDao, show.id, now)
+                    updatedShow = show.copy(
+                        state = "Active",
+                        lastStateChangeDate = now,
+                        lastInteractionDate = now,
+                        updatedAt = now
+                    )
+                    pushedState = "Active"
+                    message = "Season $seasonNumber unwatched • In Progress"
+                } else {
+                    message = "Season $seasonNumber marked as unwatched"
+                }
             }
         }
 
-        // 3. Sync to Supabase
+        // Network work follows the commit; the durable outbox retries failures.
+        val syncManager = container.syncManager()
         val showTmdbId = MediaIds.tmdbIdOf(showId).toString()
         for (ep in affected) {
             syncManager.pushEpisodeWatch(showTmdbId, ep.seasonNumber, ep.episodeNumber, watched)
         }
-
-        // 4. Auto-progress show state
-        val show = dao.getMediaById(showId)
-        if (show != null) {
-            val allEpisodes = dao.getEpisodesListForShow(showId)
-            val nextState = nextShowStateAfterWatching(
-                currentState = show.state,
-                episodes = allEpisodes,
-                declared = container.database.seasonDao().getDeclaredCountsForShow(showId),
-                today = today
-            )
-
-            if (watched) {
-                if (nextState == "Completed") {
-                    val updatedShow = show.copy(
-                        state = "Completed",
-                        lastStateChangeDate = now,
-                        lastInteractionDate = now,
-                        updatedAt = now
-                    )
-                    dao.updateState(show.id, "Completed", now)
-                    syncManager.pushMediaUpdate(show.id, show.type, "Completed", show.taste)
-                    WatchHistoryRecorder.completeCycle(historyDao, show.id, now)
-                    onShowUpdated?.invoke(updatedShow)
-                    AppToast.show("Season $seasonNumber & Entire Show Completed! 🎉")
-                } else if (nextState == "Active") {
-                    val updatedShow = show.copy(
-                        state = "Active",
-                        lastStateChangeDate = now,
-                        lastInteractionDate = now,
-                        updatedAt = now
-                    )
-                    dao.updateState(show.id, "Active", now)
-                    syncManager.pushMediaUpdate(show.id, show.type, "Active", show.taste)
-                    onShowUpdated?.invoke(updatedShow)
-                    AppToast.show("Season $seasonNumber watched • In Progress")
-                } else {
-                    AppToast.show("Season $seasonNumber marked as watched")
-                }
-            } else {
-                if (show.state.equals("Completed", ignoreCase = true)) {
-                    val updatedShow = show.copy(
-                        state = "Active",
-                        lastStateChangeDate = now,
-                        lastInteractionDate = now,
-                        updatedAt = now
-                    )
-                    dao.updateState(show.id, "Active", now)
-                    syncManager.pushMediaUpdate(show.id, show.type, "Active", show.taste)
-                    // Undoing the completion re-opens the run rather than starting a rewatch.
-                    WatchHistoryRecorder.reopenCycle(historyDao, show.id, now)
-                    onShowUpdated?.invoke(updatedShow)
-                    AppToast.show("Season $seasonNumber unwatched • In Progress")
-                } else {
-                    AppToast.show("Season $seasonNumber marked as unwatched")
-                }
-            }
+        val stateToPush = pushedState
+        val showToPush = updatedShow
+        if (stateToPush != null && showToPush != null) {
+            syncManager.pushMediaUpdate(showToPush.id, showToPush.type, stateToPush, showToPush.taste)
         }
+        updatedShow?.let { onShowUpdated?.invoke(it) }
+        if (message.isNotEmpty()) AppToast.show(message)
     }
 
     /**

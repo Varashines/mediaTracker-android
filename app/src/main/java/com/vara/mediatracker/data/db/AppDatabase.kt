@@ -33,6 +33,17 @@ interface MediaDao {
     @Query("SELECT * FROM media_items WHERE id = :id LIMIT 1")
     suspend fun getMediaById(id: String): MediaItemEntity?
 
+    /** Enrichment writes metadata only — never user state/taste or outbox markers. */
+    @Query("UPDATE media_items SET title = :title, overview = :overview, posterUrl = :posterUrl, backdropUrl = :backdropUrl, releaseDate = :releaseDate WHERE id = :id")
+    suspend fun updateEnrichedMetadata(
+        id: String,
+        title: String,
+        overview: String,
+        posterUrl: String?,
+        backdropUrl: String?,
+        releaseDate: String?
+    )
+
     @Query("SELECT * FROM media_items")
     suspend fun getAllMediaList(): List<MediaItemEntity>
 

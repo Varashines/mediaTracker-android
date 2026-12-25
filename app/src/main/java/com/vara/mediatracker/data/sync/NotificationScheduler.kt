@@ -60,7 +60,7 @@ class ReleaseAlertWorker(
         mediaId: String?,
         releaseKey: String?
     ) {
-        val notificationId = (title + subtitle).hashCode()
+        val notificationId = listOf(mediaId.orEmpty(), releaseKey.orEmpty(), title, subtitle).joinToString("|").hashCode()
         val openIntent = Intent(applicationContext, com.vara.mediatracker.MainActivity::class.java)
             .apply {
                 putExtra(com.vara.mediatracker.EXTRA_OPEN_MEDIA, mediaId)
