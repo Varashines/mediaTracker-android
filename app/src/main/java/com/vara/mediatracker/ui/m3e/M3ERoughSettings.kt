@@ -194,7 +194,7 @@ fun M3ERoughSettings(
             )
         }
     }
-    val isCloudConnected = supabaseUrl.isNotBlank() && syncKey.isNotBlank()
+    val isCloudConnected = supabaseUrl.startsWith("https://") && supabaseAnonKey.isNotBlank() && syncKey.isNotBlank()
     val isTmdbConnected = tmdbKey.isNotBlank()
     val notificationsTag = stringResource(
         if (notificationsEnabled) R.string.settings_tag_on else R.string.settings_tag_off

@@ -82,7 +82,6 @@ internal class CloudSyncTransport(
         }) { cursor ->
 
             val response: HttpResponse = client.get("$supabaseUrl/rest/v1/$endpoint") {
-                parameter("user_id", "eq.$syncKey")
                 parameter("select", "*")
                 parameter("order", "updated_at.asc,${keyColumns.joinToString(",")}.asc")
                 parameter("limit", pageSize)

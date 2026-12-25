@@ -63,7 +63,7 @@ class CloudSyncManager(
      * Pulls library state from Supabase and applies updates locally.
      */
     suspend fun pullFromCloud(): Result<Int> = runCatching {
-        if (supabaseUrl.isBlank() || anonKey.isBlank() || syncKey.isBlank()) {
+        if (!supabaseUrl.startsWith("https://") || anonKey.isBlank() || syncKey.isBlank()) {
             return Result.failure(IllegalStateException("Sync credentials not configured"))
         }
 
@@ -245,7 +245,7 @@ class CloudSyncManager(
         syncMutex.withLock { computeImpactLocked(checkpoints) }
 
     private suspend fun computeImpactLocked(checkpoints: SyncCheckpoints): Result<SyncImpact> = runCatching {
-        if (supabaseUrl.isBlank() || anonKey.isBlank() || syncKey.isBlank()) {
+        if (!supabaseUrl.startsWith("https://") || anonKey.isBlank() || syncKey.isBlank()) {
             return Result.failure(IllegalStateException("Sync credentials not configured"))
         }
         val r = reconciler.reconcile(checkpoints)
@@ -278,7 +278,7 @@ class CloudSyncManager(
         syncMutex.withLock { syncLocked(SyncCheckpoints.decode(since)) }
 
     private suspend fun syncLocked(checkpoints: SyncCheckpoints): Result<SyncSummary> = runCatching {
-        if (supabaseUrl.isBlank() || anonKey.isBlank() || syncKey.isBlank()) {
+        if (!supabaseUrl.startsWith("https://") || anonKey.isBlank() || syncKey.isBlank()) {
             return Result.failure(IllegalStateException("Sync credentials not configured"))
         }
         val r = reconciler.reconcile(checkpoints)

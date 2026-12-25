@@ -87,7 +87,7 @@ class SyncPaginationTests {
 
         assertEquals(listOf("a", "b", "c", "d"), result.rows.map { it.id })
         assertEquals("new", result.rows.single { it.id == "a" }.value)
-        assertEquals(stamp(2), result.watermark)
+        assertEquals("2029-12-31T23:59:57Z", result.watermark)
     }
 
     @Test
@@ -157,12 +157,12 @@ class SyncPaginationTests {
 
         assertEquals(listOf("apply-media", "apply-episodes", "apply-events"), actions)
         assertEquals(2, persisted.size)
-        assertEquals(stamp(2), persisted[0].media)
+        assertEquals("2029-12-31T23:59:57Z", persisted[0].media)
         assertEquals(stamp(1), persisted[0].episodes)
         assertTrue(persisted[0].collections == null && persisted[0].events == null)
-        assertEquals(stamp(2), persisted[1].media)
+        assertEquals("2029-12-31T23:59:57Z", persisted[1].media)
         assertEquals(stamp(1), persisted[1].episodes)
-        assertEquals(stamp(4), persisted[1].events)
+        assertEquals("2029-12-31T23:59:59Z", persisted[1].events)
     }
 
     @Test
@@ -202,6 +202,6 @@ class SyncPaginationTests {
     fun `watermark compares instants rather than timestamp spelling`() {
         val sameInstant = "2029-12-31T19:00:00-05:00"
         assertEquals(stamp(0), nextWatermark(stamp(0), sameInstant))
-        assertEquals("2030-01-01T00:00:00.001Z", nextWatermark(stamp(0), "2030-01-01T00:00:00.001Z"))
+        assertEquals("2029-12-31T23:59:55.001Z", nextWatermark(stamp(0), "2030-01-01T00:00:00.001Z"))
     }
 }

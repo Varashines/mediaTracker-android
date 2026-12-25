@@ -205,17 +205,21 @@ private fun validateCheckpoint(value: String?): String? {
 
 /** Inclusive by design: the next table pull re-reads every row tied at its watermark. */
 internal fun nextWatermark(previous: String?, vararg stamps: String?): String? {
-    var newest = previous
     var newestInstant = previous?.let { Instant.parse(it) }
+    var advanced = false
     for (stamp in stamps) {
         val validated = validateCheckpoint(stamp) ?: continue
         val instant = Instant.parse(validated)
         if (newestInstant == null || instant > newestInstant) {
-            newest = validated
             newestInstant = instant
+            advanced = true
         }
     }
-    return newest
+    val newest = newestInstant ?: return previous
+    if (!advanced) return previous
+    // Mac backs the watermark off 5 s so an in-flight commit older than the newest
+    // observed row isn't skipped by an inclusive gte pull.
+    return newest.minusSeconds(5).toString()
 }
 
 /**
