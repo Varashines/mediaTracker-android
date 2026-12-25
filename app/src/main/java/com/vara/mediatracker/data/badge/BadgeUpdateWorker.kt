@@ -1,5 +1,7 @@
 package com.vara.mediatracker.data.badge
 
+import com.vara.mediatracker.data.sync.BackgroundPowerPolicy
+
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
@@ -33,6 +35,7 @@ class BadgeUpdateWorker(
 
     override suspend fun doWork(): Result {
         val container = (applicationContext as MediaTrackerApp).container
+        if (BackgroundPowerPolicy.shouldDefer(applicationContext)) return Result.success()
         return try {
             val count = withPerformanceHint(applicationContext, BADGE_TARGET_MILLIS) {
                 BadgeComputer.recompute(container.database)

@@ -46,6 +46,7 @@ class EpisodeEnrichmentWorker(
     override suspend fun doWork(): Result {
         val container = (applicationContext as MediaTrackerApp).container
         val prefs = container.preferences
+        if (BackgroundPowerPolicy.shouldDefer(applicationContext)) return Result.success()
         // TVMaze needs no key, but resolving a show's TVMaze id goes through TMDB, so a
         // TMDB key is required. Supabase is deliberately NOT required: air times are
         // local enrichment and must work for users who never set up cloud sync.

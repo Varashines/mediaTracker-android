@@ -34,6 +34,7 @@ class SyncWorker(
     override suspend fun doWork(): Result {
         val container = (applicationContext as MediaTrackerApp).container
         val prefs = container.preferences
+        if (BackgroundPowerPolicy.shouldDefer(applicationContext)) return Result.success()
 
         // Nothing configured yet is a permanent state, not a failure. Retrying would
         // burn the backoff budget forever.

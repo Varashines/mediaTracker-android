@@ -46,6 +46,7 @@ class MetadataEnrichmentWorker(
 
     override suspend fun doWork(): Result {
         val container = (applicationContext as MediaTrackerApp).container
+        if (BackgroundPowerPolicy.shouldDefer(applicationContext)) return Result.success()
         if (container.preferences.tmdbApiKey.isBlank()) {
             return Result.success(workDataOf(KEY_ITEMS to 0))
         }

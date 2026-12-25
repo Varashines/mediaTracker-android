@@ -13,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object TmdbResponseCache {
     private const val TTL_MS = 6 * 60 * 60 * 1000L
+    private const val MAX_ENTRIES = 200
 
     private data class Entry(val value: Any, val at: Long)
 
@@ -30,6 +31,12 @@ object TmdbResponseCache {
 
     fun put(key: String, value: Any) {
         store[key] = Entry(value, System.currentTimeMillis())
+        if (store.size > MAX_ENTRIES) {
+            val excess = store.size - MAX_ENTRIES
+            store.entries.sortedBy { it.value.at }.take(excess).forEach { (oldKey, oldValue) ->
+                store.remove(oldKey, oldValue)
+            }
+        }
     }
 
     fun detailsKey(id: String) = "details:$id"
