@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MediaTracker brand mark from the Android redesign study (Reel): the film-strip glyph.
+     Drawn on the study's 24-unit icon grid and scaled into the 108dp adaptive canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="27.0"
+        android:translateY="27.0"
+        android:scaleX="2.25"
+        android:scaleY="2.25">
+        <path
+            android:pathData="M5,5h14a2,2 0 0 1 2,2v10a2,2 0 0 1 -2,2h-14a2,2 0 0 1 -2,-2v-10a2,2 0 0 1 2,-2zM7,5v14M17,5v14M3,10h4M17,10h4M3,15h4M17,15h4"
+            android:fillColor="#00000000"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="1.8"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>
