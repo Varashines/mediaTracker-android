@@ -1,10 +1,15 @@
 package com.vara.mediatracker.data
 
 import com.vara.mediatracker.data.model.EpisodeEntity
+import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.TVSeasonEntity
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
+import java.util.Date
 
 class TrackingLogicTest {
 
@@ -103,6 +108,87 @@ class TrackingLogicTest {
         assertEquals("45m", TrackingLogic.formatRuntime(45, isTV = false))
         assertEquals("NA", TrackingLogic.formatRuntime(null, isTV = false))
     }
+
+    // ---------- Reopen Completed after a new episode airs ----------
+
+    @Test
+    fun shouldReopenCompletedShow_unwatchedEpisodeAiredAfterCompletion() {
+        val show = completedShow(lastStateChangeDate = "2026-12-19T17:20:01Z")
+        val eps = listOf(
+            episodeAired(1, watched = true, "2026-12-18T20:00:00+07:00"),
+            episodeAired(2, watched = false, "2026-12-26T20:00:00+07:00")
+        )
+
+        assertTrue(
+            TrackingLogic.shouldReopenCompletedShow(show, eps, parse("2026-12-26T18:00:00Z"))
+        )
+    }
+
+    @Test
+    fun shouldReopenCompletedShow_unwatchedEpisodeAiredBeforeCompletionStaysCompleted() {
+        val show = completedShow(lastStateChangeDate = "2026-12-19T17:20:01Z")
+        val eps = listOf(
+            episodeAired(1, watched = true, "2026-12-17T20:00:00+07:00"),
+            episodeAired(2, watched = false, "2026-12-18T20:00:00+07:00")
+        )
+
+        assertFalse(
+            TrackingLogic.shouldReopenCompletedShow(show, eps, parse("2026-12-26T18:00:00Z"))
+        )
+    }
+
+    @Test
+    fun shouldReopenCompletedShow_futureEpisodeStaysCompleted() {
+        val show = completedShow(lastStateChangeDate = "2026-12-19T17:20:01Z")
+        val eps = listOf(
+            episodeAired(1, watched = true, "2026-12-18T20:00:00+07:00"),
+            episodeAired(2, watched = false, "2027-01-02T20:00:00+07:00")
+        )
+
+        assertFalse(
+            TrackingLogic.shouldReopenCompletedShow(show, eps, parse("2026-12-26T18:00:00Z"))
+        )
+    }
+
+    @Test
+    fun shouldReopenCompletedShow_nonCompletedOrMissingCompletionDateIgnored() {
+        val newEpisode = listOf(episodeAired(2, watched = false, "2026-12-26T20:00:00+07:00"))
+        val now = parse("2026-12-26T18:00:00Z")
+
+        assertFalse(
+            TrackingLogic.shouldReopenCompletedShow(
+                completedShow(state = "Active"), newEpisode, now
+            )
+        )
+        assertFalse(
+            TrackingLogic.shouldReopenCompletedShow(
+                completedShow(lastStateChangeDate = null), newEpisode, now
+            )
+        )
+    }
+
+    private fun completedShow(
+        state: String = "Completed",
+        lastStateChangeDate: String? = "2026-12-19T17:20:01Z"
+    ) = MediaItemEntity(
+        id = "tv_1",
+        title = "Show",
+        type = "TV Show",
+        state = state,
+        lastStateChangeDate = lastStateChangeDate
+    )
+
+    private fun episodeAired(number: Int, watched: Boolean, airstamp: String) = EpisodeEntity(
+        uniqueId = "tv_1_s1_e$number",
+        showId = "tv_1",
+        seasonNumber = 1,
+        episodeNumber = number,
+        isWatched = watched,
+        airDate = airstamp.take(10),
+        airstamp = airstamp
+    )
+
+    private fun parse(iso: String): Date = Date.from(Instant.parse(iso))
 
     private fun episode(number: Int, watched: Boolean) = EpisodeEntity(
         uniqueId = "tv_1_s1_e$number",

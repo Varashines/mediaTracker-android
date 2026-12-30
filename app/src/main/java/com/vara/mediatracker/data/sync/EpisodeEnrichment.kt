@@ -6,10 +6,12 @@ import com.vara.mediatracker.data.api.TVMazeClient
 import com.vara.mediatracker.data.api.TVMazeEpisodeRef
 import com.vara.mediatracker.data.api.TVMazeShowInfo
 import com.vara.mediatracker.data.db.AppDatabase
+import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.model.EpisodeEntity
 import com.vara.mediatracker.data.model.MediaIds
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.TVSeasonEntity
+import com.vara.mediatracker.util.WireTime
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -217,6 +219,16 @@ object EpisodeEnrichment {
                 db.mediaDao().pruneUnwatchedEpisodes(showId, newEpisodes.map { it.uniqueId })
             }
             if (seasonRows.isNotEmpty()) db.seasonDao().upsertSeasons(seasonRows)
+
+            // A Completed show that gains an episode airing after its completion is
+            // resuming, not still finished — mirror the Mac's reopen rule.
+            val refreshedShow = db.mediaDao().getMediaById(show.id)
+            if (refreshedShow != null) {
+                val allEpisodes = db.mediaDao().getEpisodesListForShow(showId)
+                if (TrackingLogic.shouldReopenCompletedShow(refreshedShow, allEpisodes)) {
+                    db.mediaDao().updateState(show.id, "Active", WireTime.now())
+                }
+            }
         }
         return true
     }

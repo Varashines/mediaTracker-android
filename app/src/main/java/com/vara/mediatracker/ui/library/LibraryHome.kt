@@ -162,6 +162,7 @@ internal fun HomeSection(
             items(inProgress.take(CONTINUE_RAIL_SIZE), key = { "continue_${it.id}" }) { item ->
                 ContinueWatchingRow(
                     item = item,
+                    subtitle = nextEpisodeSubtitle(item, core) ?: item.state,
                     onOpen = { onOpen(item) }
                 )
             }
@@ -240,12 +241,13 @@ private fun SectionAll(label: String, onClick: () -> Unit) {
 }
 
 /**
- * One continue-watching item, back to the plain tonal row: portrait poster, title, type and
- * status, and a trailing play mark. The whole row opens the title.
+ * One continue-watching item, back to the plain tonal row: portrait poster, title, next episode
+ * (or state for films), and a trailing play mark. The whole row opens the title.
  */
 @Composable
 private fun ContinueWatchingRow(
     item: MediaItemEntity,
+    subtitle: String,
     onOpen: () -> Unit
 ) {
     M3ETonalCard(modifier = Modifier.fillMaxWidth(), onClick = onOpen) {
@@ -269,15 +271,14 @@ private fun ContinueWatchingRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title,
-                    style = M3EType.rowTitle(),
-                    fontWeight = FontWeight.SemiBold,
+                    style = M3EType.listTitle(),
                     color = M3EColor.text(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${item.type} · ${item.state}",
-                    style = M3EType.rowSupporting(),
+                    text = subtitle,
+                    style = M3EType.listSupporting(),
                     color = M3EColor.textMuted(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

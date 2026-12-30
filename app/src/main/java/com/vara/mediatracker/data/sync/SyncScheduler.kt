@@ -56,10 +56,12 @@ object SyncScheduler {
      */
     private const val ENRICHMENT_INTERVAL_HOURS = 1L
 
-    private fun networkConstraints() = Constraints.Builder()
-        .setRequiredNetworkType(NetworkType.CONNECTED)
-        .setRequiresBatteryNotLow(true)
-        .build()
+    private fun networkConstraints(expedited: Boolean = false): Constraints {
+        val builder = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED)
+        // WorkManager rejects non-network/storage constraints on expedited jobs.
+        if (!expedited) builder.setRequiresBatteryNotLow(true)
+        return builder.build()
+    }
 
     /** Is background syncing switched on by the user? */
     fun isEnabled(context: Context): Boolean =
@@ -234,7 +236,7 @@ object SyncScheduler {
      */
     fun syncNow(context: Context) {
         val request = OneTimeWorkRequestBuilder<SyncWorker>()
-            .setConstraints(networkConstraints())
+            .setConstraints(networkConstraints(expedited = true))
             .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .addTag(TAG_SYNC)
             .build()

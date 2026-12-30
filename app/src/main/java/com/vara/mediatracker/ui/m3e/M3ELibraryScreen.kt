@@ -719,7 +719,7 @@ private fun LibraryListRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title,
-                    style = M3EType.rowTitleStrong(),
+                    style = M3EType.listTitle(),
                     color = M3EColor.text(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -727,7 +727,7 @@ private fun LibraryListRow(
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = "${item.type} · ${item.state}",
-                    style = M3EType.rowSupporting(),
+                    style = M3EType.listSupporting(),
                     color = M3EColor.textMuted(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1188,14 +1188,14 @@ internal fun TitleRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = item.title,
-                    style = M3EType.rowTitleStrong(),
+                    style = M3EType.listTitle(),
                     color = M3EColor.text(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = subtitle ?: "${item.type} · ${item.state}",
-                    style = M3EType.rowSupporting(),
+                    style = M3EType.listSupporting(),
                     color = M3EColor.textMuted(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

@@ -1,12 +1,14 @@
 package com.vara.mediatracker.data
 
 import androidx.room.withTransaction
+import com.vara.mediatracker.data.db.MediaDao
 import com.vara.mediatracker.data.model.EpisodeEntity
 import com.vara.mediatracker.data.model.MediaIds
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.TVSeasonEntity
 import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.common.AppToast
+import com.vara.mediatracker.util.AirTimeResolver
 import com.vara.mediatracker.util.WireTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -92,6 +94,62 @@ object TrackingLogic {
             else -> null
         }
     }
+
+    /**
+     * Whether a Completed show should return to Active because an episode that aired
+     * after the completion arrived.
+     *
+     * Mirrors the Mac's `TVShowDetails.hasNewlyAiredUnwatchedEpisode`: only an
+     * unwatched episode whose air instant is after `lastStateChangeDate` and has
+     * already passed counts. A future-only season or an old backfilled gap keeps the
+     * show Completed.
+     */
+    fun shouldReopenCompletedShow(
+        show: MediaItemEntity,
+        episodes: List<EpisodeEntity>,
+        now: Date = Date()
+    ): Boolean {
+        if (!show.state.equals("Completed", ignoreCase = true)) return false
+        val completedAt = WireTime.parseExact(show.lastStateChangeDate) ?: return false
+        return episodes.any { ep ->
+            ep.seasonNumber > 0 && !ep.isWatched &&
+                episodeAirInstant(show, ep)?.let { air -> !air.after(now) && air.after(completedAt) } == true
+        }
+    }
+
+    /**
+     * Reopens every Completed show that gained an aired unwatched episode after it
+     * was completed. `updateState` stamps the interaction/state-change dates and marks
+     * the row `syncDirty`, so the next cloud sync pushes the reopened state.
+     */
+    suspend fun reopenCompletedShowsIfNewEpisodeAired(
+        dao: MediaDao,
+        items: List<MediaItemEntity>,
+        episodesByShow: Map<String, List<EpisodeEntity>>,
+        now: Date = Date()
+    ): Int {
+        var reopened = 0
+        val stamp = WireTime.now()
+        for (item in items) {
+            if (item.isSoftDeleted || !item.type.contains("TV", ignoreCase = true)) continue
+            val episodes = episodesByShow[MediaIds.tvShowKey(item.id)]
+                ?: episodesByShow[item.id]
+                ?: continue
+            if (!shouldReopenCompletedShow(item, episodes, now)) continue
+            dao.updateState(item.id, "Active", stamp)
+            reopened += 1
+        }
+        return reopened
+    }
+
+    private fun episodeAirInstant(show: MediaItemEntity, ep: EpisodeEntity): Date? =
+        AirTimeResolver.resolveAirInstant(
+            dateString = ep.airDate?.take(10),
+            time = ep.airTime,
+            airstamp = ep.airstamp,
+            timezone = show.timezone,
+            serviceName = AirTimeResolver.serviceHint(show.network, show.studios, show.genres)
+        )
 
     /**
      * The next episode to mark watched, in season/episode order.

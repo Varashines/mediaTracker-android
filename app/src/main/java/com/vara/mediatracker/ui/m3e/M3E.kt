@@ -215,6 +215,16 @@ object M3EType {
     @Composable
     fun rowSupporting(): TextStyle = MaterialTheme.typography.bodyMedium
 
+
+    /** Larger, bolder primary title for list rows (name first, metadata second). */
+    @Composable
+    fun listTitle(): TextStyle =
+        MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
+
+    /** Smaller metadata line under a [listTitle] in list views. */
+    @Composable
+    fun listSupporting(): TextStyle = MaterialTheme.typography.bodySmall
+
     /**
      * The label above a grouped list: "Appearance", "Notifications".
      *

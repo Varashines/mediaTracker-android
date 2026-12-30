@@ -107,6 +107,15 @@ class HomeEligibilityTest {
     }
 
     @Test
+    fun `reopened show with new badge is admitted`() {
+        val eps = listOf(
+            ep(1, 1, watched = true, airDate = day(-10), watchedDate = instant(-2 * 86_400_000L)),
+            ep(1, 2, watched = false, airDate = day(-1), airstamp = instant(-3_600_000L))
+        )
+        assertTrue(eligible(item(state = "Active"), SmartBadge.NEW, eps))
+    }
+
+    @Test
     fun `active show with something to resume qualifies`() {
         val eps = listOf(
             ep(1, 1, watched = true, airDate = day(-10), watchedDate = instant(-2 * 86_400_000L)),

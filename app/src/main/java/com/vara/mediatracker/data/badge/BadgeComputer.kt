@@ -1,5 +1,6 @@
 package com.vara.mediatracker.data.badge
 
+import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.db.AppDatabase
 import com.vara.mediatracker.data.model.EpisodeEntity
 import com.vara.mediatracker.data.model.MediaBadgeEntity
@@ -39,6 +40,11 @@ object BadgeComputer {
 
         val episodes = mediaDao.getAllEpisodesList()
         val byShow = episodes.groupBy { it.showId }
+
+        // Time-driven state repair: an episode can start airing without a new
+        // metadata fetch (its row already had a future air date). Reopen a Completed
+        // show when an unwatched episode has now aired after its completion.
+        TrackingLogic.reopenCompletedShowsIfNewEpisodeAired(mediaDao, media, byShow, now)
 
         // TMDB's declared season lengths, so FINALE does not depend on how many
         // episode rows happen to be stored locally.
