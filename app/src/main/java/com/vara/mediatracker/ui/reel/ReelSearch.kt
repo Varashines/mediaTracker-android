@@ -1,0 +1,389 @@
+package com.vara.mediatracker.ui.reel
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
+import com.vara.mediatracker.data.TrackingLogic
+import com.vara.mediatracker.data.api.TMDBClient
+import com.vara.mediatracker.data.api.TMDBSearchItem
+import com.vara.mediatracker.data.model.MediaItemEntity
+import com.vara.mediatracker.di.AppContainer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private enum class SearchState { Idle, TooShort, Searching, Results, NoMatches, Failed, NeedsKey }
+
+private fun remoteId(result: TMDBSearchItem): String =
+    (if (result.media_type == "movie") "movie_" else "tv_") + result.id
+
+@Composable
+fun ReelSearch(
+    container: AppContainer,
+    library: List<MediaItemEntity>,
+    onOpen: (MediaItemEntity) -> Unit,
+    onBack: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val c = Reel.colors
+    val haptics = com.vara.mediatracker.ui.common.rememberHaptics()
+    val keyboard = LocalSoftwareKeyboardController.current
+    var query by remember { mutableStateOf("") }
+    var remote by remember { mutableStateOf(emptyList<TMDBSearchItem>()) }
+    var state by remember { mutableStateOf(SearchState.Idle) }
+    var trending by remember { mutableStateOf(emptyList<TMDBSearchItem>()) }
+    var adding by remember { mutableStateOf<String?>(null) }
+    var retryToken by remember { mutableStateOf(0) }
+    var recent by remember { mutableStateOf(listOf<String>()) }
+    val focus = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        runCatching { focus.requestFocus() }
+        trending = runCatching {
+            container.tmdbClient().getTrending().getOrNull()?.results
+        }.getOrNull().orEmpty()
+            .filter { it.media_type == "movie" || it.media_type == "tv" }
+            .take(10)
+    }
+
+    val owned = remember(library) { library.associateBy { it.id } }
+    val local = remember(library, query) {
+        if (query.isBlank()) emptyList()
+        else library.filter { it.title.contains(query.trim(), ignoreCase = true) }.take(12)
+    }
+
+    LaunchedEffect(query, retryToken) {
+        val term = query.trim()
+        if (term.length < 2) {
+            remote = emptyList()
+            state = if (term.isEmpty()) SearchState.Idle else SearchState.TooShort
+            return@LaunchedEffect
+        }
+        if (container.preferences.tmdbApiKey.isBlank()) {
+            remote = emptyList()
+            state = SearchState.NeedsKey
+            return@LaunchedEffect
+        }
+        state = SearchState.Searching
+        delay(350)
+        val result = container.tmdbClient().searchMulti(term)
+        val items = result.getOrNull()?.results.orEmpty()
+            .filter { it.media_type == "movie" || it.media_type == "tv" }
+            .take(20)
+        remote = items
+        state = when {
+            result.isFailure -> SearchState.Failed
+            items.isEmpty() -> SearchState.NoMatches
+            else -> SearchState.Results
+        }
+    }
+
+    fun addOrOpen(result: TMDBSearchItem) {
+        val id = remoteId(result)
+        owned[id]?.let { existing -> onOpen(existing); return }
+        val title = result.title ?: result.name ?: return
+        val item = MediaItemEntity(
+            id = id,
+            title = title,
+            overview = result.overview.orEmpty(),
+            posterUrl = TMDBClient.buildPosterUrl(result.poster_path),
+            backdropUrl = TMDBClient.buildBackdropUrl(result.backdrop_path),
+            releaseDate = result.release_date ?: result.first_air_date,
+            type = if (result.media_type == "movie") "Movie" else "TV",
+            state = "Wishlist",
+            dateAdded = TrackingLogic.isoNow(),
+        )
+        haptics.tap()
+        adding = id
+        container.appScope.launch {
+            container.mediaDao.upsertMedia(item)
+            runCatching {
+                container.syncManager().pushMediaUpdate(
+                    mediaId = item.id,
+                    type = item.type,
+                    state = item.state,
+                    taste = item.taste,
+                    isStateChange = false,
+                    dateAdded = item.dateAdded,
+                )
+            }
+            withContext(Dispatchers.Main) {
+                adding = null
+                onOpen(item)
+            }
+        }
+    }
+
+    fun submitQuery(term: String) {
+        val trimmed = term.trim()
+        if (trimmed.length >= 2) {
+            recent = (listOf(trimmed) + recent.filterNot { it.equals(trimmed, true) }).take(6)
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 16.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ReelIconBtn(Icons.Outlined.Close, onBack, style = IconBtnStyle.Soft, contentDescription = "Close search")
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(23.dp))
+                    .background(c.s2)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Outlined.Search, null, tint = c.ink2, modifier = Modifier.size(19.dp))
+                Box(Modifier.weight(1f)) {
+                    if (query.isEmpty()) {
+                        Text("Search films & shows", style = ReelType.body(13.5f, FontWeight.W500), color = c.ink2)
+                    }
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it.take(80) },
+                        singleLine = true,
+                        textStyle = ReelType.body(13.5f, FontWeight.W600).copy(color = c.ink),
+                        cursorBrush = SolidColor(c.pri),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = {
+                            submitQuery(query)
+                            keyboard?.hide()
+                        }),
+                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    )
+                }
+                if (query.isNotEmpty()) {
+                    Icon(
+                        Icons.Outlined.Close,
+                        "Clear",
+                        tint = c.ink2,
+                        modifier = Modifier.size(18.dp).clickable { query = "" },
+                    )
+                }
+            }
+        }
+
+        when (state) {
+            SearchState.NeedsKey -> {
+                ReelEmptyState(
+                    title = "Add a TMDB key",
+                    body = "Searching TMDB needs an API key. Add yours in Settings → Keys, then come back here.",
+                ) {
+                    ReelButton("Open Settings", onClick = onOpenSettings)
+                }
+            }
+            SearchState.Idle -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 30.dp),
+                ) {
+                    if (recent.isNotEmpty()) {
+                        item {
+                            ReelKicker("Recent searches", modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
+                        }
+                        item {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                recent.take(4).forEach { term ->
+                                    ReelChip(term, small = true, onClick = { query = term })
+                                }
+                            }
+                        }
+                    }
+                    if (trending.isNotEmpty()) {
+                        item {
+                            ReelKicker("Trending this week", modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
+                        }
+                        items(trending, key = { "t_${it.media_type}_${it.id}" }) { result ->
+                            SearchRow(
+                                title = result.title ?: result.name.orEmpty(),
+                                meta = remoteMeta(result),
+                                posterPath = result.poster_path,
+                                owned = owned[remoteId(result)] != null,
+                                adding = adding == remoteId(result),
+                                onOpen = { addOrOpen(result) },
+                                onAdd = { addOrOpen(result) },
+                            )
+                        }
+                    }
+                    item {
+                        Text(
+                            "Titles already in your library open straight from search — nothing is downloaded twice.",
+                            style = ReelType.body(11.5f),
+                            color = c.ink2,
+                            modifier = Modifier.padding(top = 18.dp),
+                        )
+                    }
+                }
+            }
+            SearchState.TooShort -> {
+                Text(
+                    "Keep typing — two characters or more.",
+                    style = ReelType.body(13f),
+                    color = c.ink2,
+                    modifier = Modifier.padding(20.dp),
+                )
+            }
+            SearchState.Searching -> {
+                Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { ReelSpinner() }
+            }
+            SearchState.Failed -> {
+                ReelEmptyState(title = "Search failed", body = "TMDB did not answer. Check your connection and try again.") {
+                    ReelButton("Try again", onClick = { retryToken++ }, style = ReelButtonStyle.Soft, small = true)
+                }
+            }
+            SearchState.NoMatches -> {
+                if (local.isEmpty()) {
+                    ReelEmptyState(
+                        title = "No matches",
+                        body = "Nothing in your library or on TMDB matches “${query.trim()}”.",
+                    )
+                }
+            }
+            SearchState.Results -> Unit
+        }
+
+        if (state == SearchState.Results || (state == SearchState.NoMatches && local.isNotEmpty())) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 30.dp),
+            ) {
+                if (local.isNotEmpty()) {
+                    item { ReelKicker("In your library", modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)) }
+                    items(local, key = { "l_${it.id}" }) { item ->
+                        SearchOwnedRow(item, core = null, onClick = { onOpen(item) })
+                    }
+                }
+                if (remote.isNotEmpty()) {
+                    item { ReelKicker("From TMDB", modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)) }
+                    items(remote, key = { "r_${it.media_type}_${it.id}" }) { result ->
+                        val id = remoteId(result)
+                        SearchRow(
+                            title = result.title ?: result.name.orEmpty(),
+                            meta = remoteMeta(result),
+                            posterPath = result.poster_path,
+                            owned = owned[id] != null,
+                            adding = adding == id,
+                            onOpen = { addOrOpen(result) },
+                            onAdd = { addOrOpen(result) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun remoteMeta(result: TMDBSearchItem): String {
+    val year = (result.release_date ?: result.first_air_date)?.take(4)?.takeIf { y -> y.length == 4 && y.all(Char::isDigit) }
+    val type = if (result.media_type == "movie") "Film" else "TV"
+    return if (year != null) "$type · $year" else type
+}
+
+@Composable
+private fun SearchOwnedRow(item: MediaItemEntity, core: com.vara.mediatracker.ui.common.LibraryCore?, onClick: () -> Unit) {
+    val c = Reel.colors
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.width(46.dp).aspectRatio(2f / 3f).clip(ReelShapes.small).background(c.s3)) {
+            PosterArtwork(item, Modifier.fillMaxSize())
+        }
+        Column(Modifier.weight(1f)) {
+            Text(item.title, style = ReelType.body(14f, FontWeight.W600), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                (listOfNotNull(if (item.isTv()) "TV" else "Film", yearOf(item), stateLabel(item.state)).joinToString(" · ")).uppercase(),
+                style = ReelType.mono(9.5f),
+                color = c.ink2,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
+        ReelBadge("IN LIBRARY", c.sc, c.onSc)
+    }
+}
+
+@Composable
+private fun SearchRow(
+    title: String,
+    meta: String,
+    posterPath: String?,
+    owned: Boolean,
+    adding: Boolean,
+    onOpen: () -> Unit,
+    onAdd: () -> Unit,
+) {
+    val c = Reel.colors
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = if (owned) onOpen else onAdd).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.width(46.dp).aspectRatio(2f / 3f).clip(ReelShapes.small).background(c.s3)) {
+            val url = TMDBClient.buildPosterUrl(posterPath)
+            if (url != null) {
+                AsyncImage(model = url, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Box(Modifier.fillMaxSize().background(c.s3), contentAlignment = Alignment.Center) {
+                    Text(title.take(1).uppercase(), style = ReelType.display(18f), color = c.ink2)
+                }
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = ReelType.body(14f, FontWeight.W600), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(meta.uppercase(), style = ReelType.mono(9.5f), color = c.ink2, modifier = Modifier.padding(top = 2.dp))
+        }
+        when {
+            owned -> ReelBadge("IN LIBRARY", c.sc, c.onSc)
+            adding -> ReelSpinner(Modifier.size(22.dp))
+            else -> ReelButton("Add", onClick = onAdd, small = true, style = ReelButtonStyle.Tonal)
+        }
+    }
+}
+

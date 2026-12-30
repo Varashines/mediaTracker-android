@@ -1,0 +1,326 @@
+package com.vara.mediatracker.ui.reel
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.vara.mediatracker.data.TrackingLogic
+import com.vara.mediatracker.data.model.MediaItemEntity
+import com.vara.mediatracker.di.AppContainer
+import com.vara.mediatracker.ui.common.HomeData
+import com.vara.mediatracker.ui.common.LibraryCore
+import com.vara.mediatracker.ui.common.rememberHaptics
+import kotlinx.coroutines.launch
+
+@Composable
+fun ReelHome(
+    container: AppContainer,
+    core: LibraryCore,
+    home: HomeData,
+    onOpen: (MediaItemEntity) -> Unit,
+    onSeeAll: (String, List<MediaItemEntity>) -> Unit,
+    onSearch: () -> Unit,
+    onSettings: () -> Unit,
+    onCalendar: () -> Unit,
+) {
+    val c = Reel.colors
+    val haptics = rememberHaptics()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var reminderFor by remember { mutableStateOf<MediaItemEntity?>(null) }
+    var collectionFor by remember { mutableStateOf<MediaItemEntity?>(null) }
+
+    val featured = home.resumeItems.firstOrNull()
+    val featuredProgress = featured?.let { home.showProgressMap[it.id] }
+    val featuredEpisode = featuredProgress?.nextEpisode
+    val rail = home.resumeItems.drop(1)
+
+    fun markFeatured() {
+        val item = featured ?: return
+        haptics.tap()
+        container.appScope.launch {
+            if (item.isTv()) {
+                val ep = featuredEpisode ?: return@launch
+                TrackingLogic.markEpisodeWatched(container, ep, true) { }
+            } else {
+                TrackingLogic.toggleMovieWatched(container, item) { }
+            }
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().background(c.bg),
+        contentPadding = PaddingValues(bottom = 104.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 26.dp, end = 10.dp, top = 6.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    ReelKicker(todayLabel())
+                    Text("Up next", style = ReelType.display(32f), color = c.ink, modifier = Modifier.padding(top = 4.dp))
+                }
+                ReelIconBtn(Icons.Outlined.Search, onSearch, contentDescription = "Search")
+                Spacer(Modifier.width(6.dp))
+                ReelAvatar(onClick = onSettings)
+            }
+        }
+
+        if (featured != null) {
+            item {
+                Box(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp)) {
+                    TicketCard(
+                        item = featured,
+                        episodeTitle = featuredEpisode?.name?.takeIf { it.isNotBlank() },
+                        code = featuredEpisode?.let { episodeCode(it) },
+                        runtime = runtimeText(featuredEpisode?.runtime),
+                        subtitle = if (featured.isTv() && featuredEpisode != null) {
+                            "${featured.title.uppercase()} · SEASON ${featuredEpisode.seasonNumber} · EP ${featuredEpisode.episodeNumber}"
+                        } else {
+                            listOfNotNull("FILM", yearOf(featured)).joinToString(" · ").uppercase()
+                        },
+                        progress = watchProgress(featured, core),
+                        progressLabel = featuredProgress?.let { watchedLabel(it.watchedEpisodes, it.totalEpisodes) },
+                        onClick = { onOpen(featured) },
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val label = when {
+                        featured.isTv() && featuredEpisode != null -> "Mark ${episodeCode(featuredEpisode)} watched"
+                        featured.isTv() -> "Everything watched"
+                        else -> "Mark watched"
+                    }
+                    val canMark = !featured.isTv() || featuredEpisode != null
+                    ReelButton(
+                        text = label,
+                        onClick = { markFeatured() },
+                        style = ReelButtonStyle.Primary,
+                        small = true,
+                        enabled = canMark,
+                        icon = Icons.Outlined.Check,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ReelIconBtn(
+                        Icons.Outlined.Notifications, { reminderFor = featured },
+                        style = IconBtnStyle.Tonal, size = 38.dp, contentDescription = "Reminders"
+                    )
+                    ReelIconBtn(
+                        Icons.Outlined.Add, { collectionFor = featured },
+                        style = IconBtnStyle.Soft, size = 38.dp, contentDescription = "Add to collection"
+                    )
+                }
+            }
+        } else if (home.loaded) {
+            item {
+                Box(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp)) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(ReelShapes.card)
+                            .background(c.surface)
+                            .padding(18.dp)
+                    ) {
+                        ReelKicker("Nothing queued")
+                        Text("You're all caught up", style = ReelType.display(26f), color = c.ink, modifier = Modifier.padding(top = 6.dp))
+                        Text(
+                            "Add something from search, or check what's coming soon in the calendar.",
+                            style = ReelType.body(13f), color = c.ink2, modifier = Modifier.padding(top = 4.dp)
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ReelButton("Find something", onSearch, small = true, icon = Icons.Outlined.Search)
+                            ReelButton("Calendar", onCalendar, style = ReelButtonStyle.Soft, small = true)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (rail.isNotEmpty()) {
+            item {
+                ReelSectionHead(
+                    title = "Continue watching",
+                    actionLabel = "See all ${home.resumeItems.size}",
+                    onAction = { onSeeAll("Continue watching", home.resumeItems) },
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                )
+            }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(rail, key = { it.id }) { item ->
+                        ReelPosterCard(
+                            item = item,
+                            subtitle = posterSubtitle(item, core),
+                            badge = core.badges[item.id]?.badge,
+                            progress = watchProgress(item, core),
+                            onClick = { onOpen(item) },
+                        )
+                    }
+                }
+            }
+        }
+
+        if (home.comingSoonItems.isNotEmpty()) {
+            item {
+                ReelSectionHead(
+                    title = "Coming soon",
+                    actionLabel = "Calendar",
+                    onAction = onCalendar,
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                )
+            }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(home.comingSoonItems, key = { it.id }) { item ->
+                        ReelPosterCard(
+                            item = item,
+                            subtitle = comingSoonLabel(item, core),
+                            badge = core.badges[item.id]?.badge,
+                            onClick = { onOpen(item) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    reminderFor?.let { item ->
+        RemindersSheet(item = item, container = container, onDismiss = { reminderFor = null })
+    }
+    collectionFor?.let { item ->
+        CollectionsPickerSheet(container = container, mediaId = item.id, onDismiss = { collectionFor = null })
+    }
+}
+
+@Composable
+private fun TicketCard(
+    item: MediaItemEntity,
+    episodeTitle: String?,
+    code: String?,
+    runtime: String?,
+    subtitle: String,
+    progress: Float?,
+    progressLabel: String?,
+    onClick: () -> Unit,
+) {
+    val c = Reel.colors
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ReelShapes.card)
+            .background(c.surface)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(78.dp)
+                    .aspectRatio(2f / 3f)
+                    .clip(ReelShapes.poster)
+                    .background(c.s3)
+            ) {
+                PosterArtwork(item, Modifier.fillMaxSize())
+            }
+            Column(Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ReelBadge("UP NEXT", c.s2, c.ink)
+                    val meta = listOfNotNull(code, runtime).joinToString(" · ")
+                    if (meta.isNotEmpty()) {
+                        Text(meta, style = ReelType.mono(10.5f, FontWeight.W600), color = c.ink2, maxLines = 1)
+                    }
+                }
+                Text(
+                    episodeTitle ?: item.title,
+                    style = ReelType.display(26f),
+                    color = c.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                Text(
+                    subtitle,
+                    style = ReelType.mono(10.5f),
+                    color = c.ink2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 5.dp),
+                )
+                if (progress != null) {
+                    ReelMeter(progress, Modifier.fillMaxWidth().padding(top = 9.dp), track = c.s2, fill = c.pri)
+                    if (progressLabel != null) {
+                        Text(
+                            progressLabel,
+                            style = ReelType.mono(10.5f),
+                            color = c.ink2,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+        // Ticket notches cut into the card's sides.
+        Box(
+            Modifier
+                .align(Alignment.CenterStart)
+                .size(20.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(c.bg)
+        )
+        Box(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .size(20.dp)
+                .clip(androidx.compose.foundation.shape.CircleShape)
+                .background(c.bg)
+        )
+    }
+}

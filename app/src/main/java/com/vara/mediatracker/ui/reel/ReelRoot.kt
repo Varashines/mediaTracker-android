@@ -1,0 +1,353 @@
+package com.vara.mediatracker.ui.reel
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.vara.mediatracker.data.model.MediaItemEntity
+import com.vara.mediatracker.data.sync.SyncScheduler
+import com.vara.mediatracker.di.AppContainer
+import com.vara.mediatracker.ui.common.LibraryCore
+import com.vara.mediatracker.ui.common.LibraryViewModel
+import com.vara.mediatracker.ui.common.UpNextShortcut
+import kotlinx.coroutines.launch
+
+private sealed interface ReelOverlay {
+    data class Detail(val item: MediaItemEntity) : ReelOverlay
+    data class Titles(val title: String, val items: List<MediaItemEntity>) : ReelOverlay
+    data object Search : ReelOverlay
+    data object History : ReelOverlay
+    data class Settings(val openKeys: Boolean = false) : ReelOverlay
+}
+
+/**
+ * The redesigned app shell: four bottom destinations (Home, Library, Calendar, Explore) and a
+ * stack of full-screen overlays (detail, search, lists, history, settings).
+ */
+@Composable
+fun ReelRoot(
+    container: AppContainer,
+    themeMode: Int,
+    onThemeModeChanged: (Int) -> Unit,
+    initialMediaId: String? = null,
+    onInitialMediaOpened: () -> Unit = {},
+    initialShortcut: String? = null,
+    onInitialShortcutHandled: () -> Unit = {},
+) {
+    val libraryVm: LibraryViewModel = viewModel(factory = LibraryViewModel.factory(container))
+    val core by libraryVm.core.collectAsStateWithLifecycle()
+    val home by libraryVm.home.collectAsStateWithLifecycle()
+    val library = core.items
+
+    var tab by rememberSaveable { mutableIntStateOf(REEL_TAB_HOME) }
+    var stack by remember { mutableStateOf(listOf<ReelOverlay>()) }
+    val overlay = stack.lastOrNull()
+    val context = LocalContext.current
+
+    LaunchedEffect(initialShortcut) {
+        when (initialShortcut) {
+            "calendar" -> tab = REEL_TAB_CALENDAR
+            "search" -> stack = listOf(ReelOverlay.Search)
+            "up_next" -> tab = REEL_TAB_HOME
+        }
+        if (initialShortcut != null) onInitialShortcutHandled()
+    }
+    LaunchedEffect(initialMediaId, library) {
+        val id = initialMediaId ?: return@LaunchedEffect
+        if (library.isEmpty()) return@LaunchedEffect
+        library.firstOrNull { it.id == id }?.let { stack = listOf(ReelOverlay.Detail(it)) }
+        onInitialMediaOpened()
+    }
+
+    // Keep the launcher shortcut in step with Home's next-up title.
+    LaunchedEffect(home.resumeItems.firstOrNull()?.id, home.resumeItems.size) {
+        val next = home.resumeItems.firstOrNull()
+        UpNextShortcut.update(context, next, next?.let { nextEpisodeSubtitleCompat(it, core) })
+    }
+
+    BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
+    BackHandler(enabled = stack.isEmpty() && tab != REEL_TAB_HOME) { tab = REEL_TAB_HOME }
+
+    val openDetail: (MediaItemEntity) -> Unit = { stack = stack + ReelOverlay.Detail(it) }
+    val openSearch: () -> Unit = { stack = stack + ReelOverlay.Search }
+    val openTitles: (String, List<MediaItemEntity>) -> Unit = { title, items ->
+        stack = stack + ReelOverlay.Titles(title, items)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Reel.colors.bg)
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+    ) {
+        if (overlay == null) {
+            Box(Modifier.fillMaxSize()) {
+                when (tab) {
+                    REEL_TAB_HOME -> ReelHome(
+                        container = container,
+                        core = core,
+                        home = home,
+                        onOpen = openDetail,
+                        onSeeAll = openTitles,
+                        onSearch = openSearch,
+                        onSettings = { stack = listOf(ReelOverlay.Settings()) },
+                        onCalendar = { tab = REEL_TAB_CALENDAR },
+                    )
+                    REEL_TAB_LIBRARY -> ReelLibrary(core = core, onOpen = openDetail, onSearch = openSearch)
+                    REEL_TAB_CALENDAR -> ReelCalendar(container = container, core = core, onOpen = openDetail)
+                    else -> ReelExplore(container = container, core = core, onOpenList = openTitles)
+                }
+                ReelNavBar(
+                    selected = tab,
+                    onSelect = { tab = it },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+            }
+        } else {
+            when (overlay) {
+                is ReelOverlay.Detail -> ReelDetail(
+                    item = overlay.item,
+                    container = container,
+                    onBack = { stack = stack.dropLast(1) },
+                    onOpenMedia = { stack = stack + ReelOverlay.Detail(it) },
+                )
+                is ReelOverlay.Titles -> ReelTitlesScreen(
+                    title = overlay.title,
+                    items = overlay.items,
+                    core = core,
+                    onBack = { stack = stack.dropLast(1) },
+                    onOpen = openDetail,
+                )
+                ReelOverlay.Search -> ReelSearch(
+                    container = container,
+                    library = library,
+                    onOpen = { stack = stack + ReelOverlay.Detail(it) },
+                    onBack = { stack = stack.dropLast(1) },
+                    onOpenSettings = { stack = listOf(ReelOverlay.Settings(openKeys = true)) },
+                )
+                ReelOverlay.History -> ReelHistory(
+                    container = container,
+                    core = core,
+                    onOpen = openDetail,
+                    onBack = { stack = stack.dropLast(1) },
+                )
+                is ReelOverlay.Settings -> ReelSettings(
+                    container = container,
+                    themeMode = themeMode,
+                    onThemeModeChanged = onThemeModeChanged,
+                    onBack = { stack = stack.dropLast(1) },
+                    onOpenHistory = { stack = stack + ReelOverlay.History },
+                    openKeys = overlay.openKeys,
+                )
+            }
+        }
+
+        var showWelcome by remember { mutableStateOf(!container.preferences.hasSeenWelcome) }
+        if (showWelcome) {
+            ReelWelcome(
+                onFindSomething = {
+                    container.preferences.hasSeenWelcome = true
+                    showWelcome = false
+                    stack = stack + ReelOverlay.Search
+                },
+                onLookAround = {
+                    container.preferences.hasSeenWelcome = true
+                    showWelcome = false
+                },
+            )
+        }
+    }
+}
+
+private fun nextEpisodeSubtitleCompat(item: MediaItemEntity, core: LibraryCore): String? {
+    val ep = nextEpisode(item, core) ?: return null
+    return episodeCode(ep)
+}
+
+@Composable
+private fun ReelTitlesScreen(
+    title: String,
+    items: List<MediaItemEntity>,
+    core: LibraryCore,
+    onBack: () -> Unit,
+    onOpen: (MediaItemEntity) -> Unit,
+) {
+    val c = Reel.colors
+    Column(Modifier.fillMaxSize().background(c.bg)) {
+        ReelTopBar(title = title, onBack = onBack)
+        Text(
+            "${items.size} ${if (items.size == 1) "title" else "titles"}".uppercase(),
+            style = ReelType.mono(10.5f),
+            color = c.ink2,
+            modifier = Modifier.padding(horizontal = 26.dp).padding(bottom = 4.dp),
+        )
+        if (items.isEmpty()) {
+            ReelEmptyState(title = "Nothing here", body = "No titles in this list yet.")
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            ) {
+                items(items, key = { it.id }) { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(ReelShapes.tile)
+                            .background(Reel.colors.surface)
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .width(48.dp)
+                                .aspectRatio(2f / 3f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(c.s3)
+                        ) {
+                            PosterArtwork(item, Modifier.fillMaxSize())
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                item.title,
+                                style = ReelType.body(14f, FontWeight.W600),
+                                color = c.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                posterSubtitle(item, core).orEmpty().uppercase(),
+                                style = ReelType.mono(9.5f),
+                                color = c.ink2,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                        }
+                        ReelButton("Open", onClick = { onOpen(item) }, small = true, style = ReelButtonStyle.Soft)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReelWelcome(onFindSomething: () -> Unit, onLookAround: () -> Unit) {
+    val c = Reel.colors
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(c.bg)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp, vertical = 26.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(c.ter),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.Movie, null, tint = c.onTer, modifier = Modifier.size(28.dp))
+        }
+        Spacer(Modifier.height(18.dp))
+        ReelKicker("MediaTracker")
+        Text(
+            "Welcome to",
+            style = ReelType.display(46f),
+            color = c.ink,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Text(
+            "your library.",
+            style = ReelType.display(46f).copy(fontStyle = FontStyle.Italic),
+            color = c.pri,
+        )
+        Text(
+            "Your films and shows, tracked by you — what you're watching, what's next, and what you thought of it.",
+            style = ReelType.body(14f),
+            color = c.ink2,
+            modifier = Modifier.padding(top = 14.dp),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 20.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(c.pc)
+                .padding(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Outlined.Cloud, null, tint = c.onPc, modifier = Modifier.size(18.dp))
+                Text("GOT THE MAC APP TOO?", style = ReelType.mono(10f, FontWeight.W500), color = c.onPc)
+            }
+            Text(
+                "Open Settings → Keys on both and paste the same Sync key. Everything follows — library, progress, watch history and collections.",
+                style = ReelType.body(13f),
+                color = c.onPc,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        Spacer(Modifier.height(26.dp))
+        ReelButton(
+            "Find something to watch",
+            onClick = onFindSomething,
+            icon = Icons.Outlined.Search,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(8.dp))
+        ReelButton(
+            "Look around first",
+            onClick = onLookAround,
+            style = ReelButtonStyle.Soft,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}

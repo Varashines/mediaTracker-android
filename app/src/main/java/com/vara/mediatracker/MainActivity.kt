@@ -55,7 +55,8 @@ import com.vara.mediatracker.ui.common.LocalNowMillis
 import com.vara.mediatracker.ui.common.rememberNowMillis
 import com.vara.mediatracker.data.sync.SyncScheduler
 import com.vara.mediatracker.di.AppContainer
-import com.vara.mediatracker.ui.theme.MediaTrackerTheme
+import com.vara.mediatracker.ui.reel.ReelRoot
+import com.vara.mediatracker.ui.reel.ReelTheme
 
 private const val EXTRA_SHORTCUT = "shortcut"
 
@@ -117,28 +118,22 @@ class MainActivity : ComponentActivity() {
             var currentThemePreset by remember { mutableIntStateOf(container.preferences.themePreset) }
             var currentThemeMode by remember { mutableIntStateOf(container.preferences.themeMode) }
 
-            MediaTrackerTheme(
-                presetIndex = currentThemePreset,
-                themeMode = currentThemeMode
-            ) {
+            ReelTheme(themeMode = currentThemeMode) {
                 // Single app-wide clock so countdown labels stay live without each
                 // card owning its own ticker coroutine.
                 CompositionLocalProvider(LocalNowMillis provides rememberNowMillis()) {
                     Box(Modifier.fillMaxSize()) {
-                        M3ERoughScreen(
+                        ReelRoot(
                             container = container,
-                            initialMediaId = pendingOpenMedia,
-                            onInitialMediaOpened = { pendingOpenMedia = null },
-                            initialShortcut = pendingShortcut,
-                            onInitialShortcutHandled = { pendingShortcut = null },
-                            onThemePresetChanged = { newPreset ->
-                                container.preferences.themePreset = newPreset
-                                currentThemePreset = newPreset
-                            },
+                            themeMode = currentThemeMode,
                             onThemeModeChanged = { newMode ->
                                 container.preferences.themeMode = newMode
                                 currentThemeMode = newMode
-                            }
+                            },
+                            initialMediaId = pendingOpenMedia,
+                            onInitialMediaOpened = { pendingOpenMedia = null },
+                            initialShortcut = pendingShortcut,
+                            onInitialShortcutHandled = { pendingShortcut = null }
                         )
                         // The app's only feedback channel. `AppToast.show` has always worked and
                         // its host was always built — it was just never composed, so every sync,
