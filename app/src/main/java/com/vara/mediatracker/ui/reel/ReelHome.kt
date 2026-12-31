@@ -37,6 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vara.mediatracker.data.TrackingLogic
+import com.vara.mediatracker.ui.common.rememberCountdownText
+import java.util.Date
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.common.HomeData
@@ -216,9 +218,20 @@ fun ReelHome(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(home.comingSoonItems, key = { it.id }) { item ->
+                            val targetDate = remember(item.id) {
+                                nextReleaseLocalDate(item, core)?.let { date ->
+                                    runCatching {
+                                        Date.from(date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant())
+                                    }.getOrNull()
+                                }
+                            }
+                            val countdown = rememberCountdownText(targetDate)
                             ReelPosterCard(
                                 item = item,
-                                subtitle = comingSoonLabel(item, core),
+                                subtitle = listOfNotNull(
+                                    comingSoonLabel(item, core),
+                                    countdown?.takeIf { it != "Today" },
+                                ).joinToString(" · "),
                                 badge = core.badges[item.id]?.badge,
                                 onClick = { onOpen(item) },
                             )

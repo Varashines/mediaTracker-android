@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.vara.mediatracker.data.badge.SmartBadge
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.sync.SyncScheduler
 import com.vara.mediatracker.di.AppContainer
@@ -185,6 +186,7 @@ fun ReelRoot(
             is ReelOverlay.Detail -> ReelDetail(
                 item = current.item,
                 container = container,
+                badge = core.badges[current.item.id]?.badge,
                 onBack = { stack = stack.dropLast(1) },
                 onOpenMedia = { stack = stack + ReelOverlay.Detail(it) },
                 onRemoved = { removed ->
@@ -283,6 +285,7 @@ fun ReelRoot(
                     CompactDetailArrival(
                         item = overlay.item,
                         container = container,
+                        badge = core.badges[overlay.item.id]?.badge,
                         onBack = { stack = stack.dropLast(1) },
                         onOpenMedia = { stack = stack + ReelOverlay.Detail(it) },
                         onRemoved = { removed ->
@@ -373,6 +376,7 @@ private fun nextEpisodeSubtitleCompat(item: MediaItemEntity, core: LibraryCore):
 private fun CompactDetailArrival(
     item: MediaItemEntity,
     container: AppContainer,
+    badge: SmartBadge?,
     onBack: () -> Unit,
     onOpenMedia: (MediaItemEntity) -> Unit,
     onRemoved: (MediaItemEntity) -> Unit,
@@ -412,6 +416,7 @@ private fun CompactDetailArrival(
             ReelDetail(
                 item = item,
                 container = container,
+                badge = badge,
                 onBack = onBack,
                 onOpenMedia = onOpenMedia,
                 onRemoved = onRemoved,

@@ -35,6 +35,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.Folder
@@ -44,6 +46,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -82,6 +85,11 @@ import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.ReminderOverrideEntity
 import com.vara.mediatracker.data.model.Taste
 import com.vara.mediatracker.data.model.TVSeasonEntity
+import com.vara.mediatracker.data.badge.SmartBadge
+import com.vara.mediatracker.data.sync.PlannedRelease
+import com.vara.mediatracker.data.sync.ReleaseReminderPlanner
+import com.vara.mediatracker.data.sync.ReminderOverrides
+import com.vara.mediatracker.ui.common.rememberCountdownText
 import com.vara.mediatracker.data.sync.EpisodeEnrichment
 import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.common.AppToast
@@ -109,6 +117,7 @@ private fun episodesDateLabel(ep: EpisodeEntity): String? {
 fun ReelDetail(
     item: MediaItemEntity,
     container: AppContainer,
+    badge: SmartBadge? = null,
     onBack: () -> Unit,
     onOpenMedia: (MediaItemEntity) -> Unit,
     onRemoved: (MediaItemEntity) -> Unit = {},
@@ -136,10 +145,21 @@ fun ReelDetail(
     var seasonSheet by remember(item.id) { mutableStateOf(false) }
     var remindersOpen by remember(item.id) { mutableStateOf(false) }
     var collectionsOpen by remember(item.id) { mutableStateOf(false) }
-    var moreOpen by remember(item.id) { mutableStateOf(false) }
+    var overflowOpen by remember(item.id) { mutableStateOf(false) }
+    var reminderPaused by remember(item.id) { mutableStateOf(false) }
+    var nextRelease by remember(item.id) { mutableStateOf<PlannedRelease?>(null) }
+    var reminderRefresh by remember(item.id) { mutableIntStateOf(0) }
     var confirmRemove by remember(item.id) { mutableStateOf(false) }
     var detailTab by rememberSaveable(item.id) { mutableIntStateOf(0) }
     val listState = rememberLazyListState()
+    LaunchedEffect(item.id, reminderRefresh) {
+        val override = runCatching { ReminderOverrides.get(container, item.id) }.getOrNull()
+        reminderPaused = override?.paused == true
+        nextRelease = runCatching { ReleaseReminderPlanner.next(container, item.id) }.getOrNull()
+    }
+    LaunchedEffect(remindersOpen) {
+        if (!remindersOpen) reminderRefresh++
+    }
 
     fun shareTitle() {
         val text = buildString {
@@ -544,15 +564,67 @@ fun ReelDetail(
                         ) {
                             Icon(Icons.Outlined.Share, "Share", tint = Color.White, modifier = Modifier.size(20.dp))
                         }
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.45f))
-                                .clickable { moreOpen = true },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Outlined.MoreVert, "More", tint = Color.White, modifier = Modifier.size(20.dp))
+                        Box {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.45f))
+                                    .clickable { overflowOpen = true },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Outlined.MoreVert, "More", tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
+                            DropdownMenu(
+                                expanded = overflowOpen,
+                                onDismissRequest = { overflowOpen = false },
+                                containerColor = c.surface,
+                                shape = ReelShapes.field,
+                            ) {
+                                OverflowItem(
+                                    icon = Icons.Outlined.Check,
+                                    text = primaryLabel,
+                                    enabled = primaryEnabled,
+                                    highlighted = true,
+                                    onClick = {
+                                        overflowOpen = false
+                                        onPrimary()
+                                    },
+                                )
+                                OverflowItem(
+                                    icon = Icons.Outlined.Notifications,
+                                    text = if (nextRelease != null) "Reminders & snooze" else "Reminders",
+                                    onClick = {
+                                        overflowOpen = false
+                                        remindersOpen = true
+                                    },
+                                )
+                                OverflowItem(
+                                    icon = Icons.Outlined.Share,
+                                    text = "Share",
+                                    onClick = {
+                                        overflowOpen = false
+                                        shareTitle()
+                                    },
+                                )
+                                OverflowItem(
+                                    icon = Icons.Outlined.Folder,
+                                    text = "Add to collection",
+                                    onClick = {
+                                        overflowOpen = false
+                                        collectionsOpen = true
+                                    },
+                                )
+                                OverflowItem(
+                                    icon = Icons.Outlined.MoreVert,
+                                    text = "Remove from library",
+                                    danger = true,
+                                    onClick = {
+                                        overflowOpen = false
+                                        confirmRemove = true
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -600,6 +672,7 @@ fun ReelDetail(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (badge != null) SmartBadgeTag(badge)
                 PillButton(text = stateLabel(live.state), bg = c.pc, fg = c.onPc, onClick = { pickerOpen = true })
                 val taste = live.taste
                 if (Taste.isLove(taste)) {
@@ -611,6 +684,28 @@ fun ReelDetail(
                 }
                 genres.take(4).forEach { genre ->
                     PillButton(text = genre, bg = c.s2, fg = c.ink, onClick = { pickerOpen = true })
+                }
+                if (isTv && nextTrackable != null && !nextHasAired) {
+                    val target = HomeEligibility.episodeInstant(live, nextTrackable)
+                    val countdown = rememberCountdownText(target)
+                    if (countdown != null) {
+                        PillButton(
+                            text = "${episodeCode(nextTrackable)} · $countdown",
+                            bg = c.s2,
+                            fg = c.ink,
+                            icon = Icons.Outlined.Timer,
+                            onClick = { remindersOpen = true },
+                        )
+                    }
+                }
+                if (nextRelease != null || reminderPaused) {
+                    PillButton(
+                        text = if (reminderPaused) "Reminders paused" else "Reminders on",
+                        bg = if (reminderPaused) c.tc else c.sc,
+                        fg = if (reminderPaused) c.onTc else c.onSc,
+                        icon = Icons.Outlined.NotificationsActive,
+                        onClick = { remindersOpen = true },
+                    )
                 }
             }
         }
@@ -1019,31 +1114,6 @@ fun ReelDetail(
             }
         }
     }
-    if (moreOpen) {
-        ReelSheet(onDismiss = { moreOpen = false }, title = live.title) {
-            ReelRow(
-                title = "Share",
-                subtitle = "Send the title and overview as text",
-                leading = Icons.Outlined.Share,
-                onClick = {
-                    moreOpen = false
-                    shareTitle()
-                },
-                chevron = true,
-            )
-            ReelDivider()
-            ReelRow(
-                title = "Remove from library",
-                subtitle = "Removes it from this device and every synced device",
-                leading = Icons.Outlined.Folder,
-                onClick = {
-                    moreOpen = false
-                    confirmRemove = true
-                },
-                chevron = true,
-            )
-        }
-    }
     if (confirmRemove) {
         ReelSheet(onDismiss = { confirmRemove = false }, title = "Remove ${live.title}?") {
             Text(
@@ -1086,6 +1156,41 @@ fun ReelDetail(
     }
     if (collectionsOpen) {
         CollectionsPickerSheet(container = container, mediaId = live.id, onDismiss = { collectionsOpen = false })
+    }
+}
+
+@Composable
+private fun OverflowItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    highlighted: Boolean = false,
+    danger: Boolean = false,
+) {
+    val c = Reel.colors
+    val fg = when {
+        !enabled -> c.ink2.copy(alpha = 0.45f)
+        danger -> c.err
+        else -> c.ink
+    }
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (highlighted && enabled) c.pc else Color.Transparent)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(icon, null, tint = if (highlighted && enabled) c.onPc else fg, modifier = Modifier.size(18.dp))
+        Text(
+            text,
+            style = ReelType.body(12.5f, FontWeight.W600),
+            color = if (highlighted && enabled) c.onPc else fg,
+            maxLines = 1,
+        )
     }
 }
 
