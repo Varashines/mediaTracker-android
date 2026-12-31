@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -68,6 +71,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -738,29 +744,17 @@ fun ReelDetail(
         item {
             val tabsList = if (isTv) listOf("Episodes", "About", "More") else listOf("About", "More")
             Column(Modifier.fillMaxWidth().stageAlpha(reveal, 0.25f, 0.65f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    tabsList.forEachIndexed { index, label ->
-                        val on = detailTab == index
-                        Column(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
-                                .clickable { detailTab = index },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(label, style = ReelType.display(21f), color = if (on) c.ink else c.ink2)
-                            Spacer(Modifier.height(7.dp))
-                            Box(
-                                Modifier
-                                    .height(2.dp)
-                                    .fillMaxWidth()
-                                    .background(if (on) c.pri else Color.Transparent)
-                            )
+                ReelTabsRow(
+                    labels = tabsList,
+                    selected = detailTab,
+                    onSelect = { index ->
+                        if (index != detailTab) {
+                            haptics.tap()
+                            detailTab = index
                         }
-                    }
-                }
+                    },
+                    modifier = Modifier.padding(horizontal = 18.dp).padding(top = 10.dp),
+                )
                 ReelDivider()
             }
         }
@@ -769,7 +763,7 @@ fun ReelDetail(
             // Episodes header + season chips.
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 8.dp),
+                    modifier = Modifier.tabEnter(detailTab).fillMaxWidth().padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -789,7 +783,7 @@ fun ReelDetail(
                     val watched = seasonWatched(currentSeason)
                     val allWatched = seasonEpisodes.isNotEmpty() && seasonEpisodes.all { it.isWatched }
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        modifier = Modifier.tabEnter(detailTab).fillMaxWidth().padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -835,6 +829,7 @@ fun ReelDetail(
                 item {
                     Column(
                         modifier = Modifier
+                            .tabEnter(detailTab)
                             .padding(horizontal = 16.dp)
                             .padding(top = 10.dp)
                             .fillMaxWidth()
@@ -877,7 +872,7 @@ fun ReelDetail(
         // Overview.
         if (live.overview.isNotBlank()) {
             item {
-                Column(Modifier.stageAlpha(reveal, 0.35f, 1f).padding(horizontal = 18.dp).padding(top = 14.dp)) {
+                Column(Modifier.stageAlpha(reveal, 0.35f, 1f).tabEnter(detailTab).padding(horizontal = 18.dp).padding(top = 14.dp)) {
                     Text(
                         live.overview,
                         style = ReelType.body(12.5f),
@@ -921,6 +916,7 @@ fun ReelDetail(
                 Column(
                     modifier = Modifier
                         .stageAlpha(reveal, 0.35f, 1f)
+                        .tabEnter(detailTab)
                         .padding(horizontal = 16.dp)
                         .padding(top = 12.dp)
                         .fillMaxWidth()
@@ -1008,7 +1004,7 @@ fun ReelDetail(
         // Cast.
         if (cast.isNotEmpty()) {
             item {
-                Column(Modifier.stageAlpha(reveal, 0.35f, 1f).padding(top = 16.dp)) {
+                Column(Modifier.stageAlpha(reveal, 0.35f, 1f).tabEnter(detailTab).padding(top = 16.dp)) {
                     ReelKicker("Cast", modifier = Modifier.padding(horizontal = 18.dp))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -1031,11 +1027,12 @@ fun ReelDetail(
                 ReelSectionHead(
                     title = "More like this",
                     actionLabel = "TMDB recommends",
-                    modifier = Modifier.padding(horizontal = 18.dp).padding(top = 6.dp),
+                    modifier = Modifier.tabEnter(detailTab).padding(horizontal = 18.dp).padding(top = 6.dp),
                 )
             }
             item {
                 LazyRow(
+                    modifier = Modifier.tabEnter(detailTab),
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -1299,6 +1296,78 @@ private fun EpisodeRowItem(
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun ReelTabsRow(
+    labels: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = Reel.colors
+    val density = LocalDensity.current
+    var bounds by remember { mutableStateOf(listOf<Pair<Int, Int>>()) }
+    val indX by animateDpAsState(
+        targetValue = with(density) { (bounds.getOrNull(selected)?.first ?: 0).toDp() },
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 500f),
+        label = "tabX",
+    )
+    val indW by animateDpAsState(
+        targetValue = with(density) { (bounds.getOrNull(selected)?.second ?: 0).toDp() },
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 500f),
+        label = "tabW",
+    )
+    Box(modifier) {
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            labels.forEachIndexed { index, label ->
+                val on = index == selected
+                Box(
+                    modifier = Modifier
+                        .onGloballyPositioned { coords ->
+                            val x = coords.positionInParent().x.toInt()
+                            val w = coords.size.width
+                            val next = bounds.toMutableList()
+                            while (next.size <= index) next.add(0 to 0)
+                            if (next[index] != (x to w)) {
+                                next[index] = x to w
+                                bounds = next
+                            }
+                        }
+                        .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                        .clickable { onSelect(index) }
+                        .padding(bottom = 9.dp),
+                ) {
+                    Text(label, style = ReelType.display(21f), color = if (on) c.ink else c.ink2)
+                }
+            }
+        }
+        Box(
+            Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = indX)
+                .width(indW)
+                .height(2.dp)
+                .background(c.pri)
+        )
+    }
+}
+
+/** Fades and nudges a tab's content in when the selected tab changes. */
+@Composable
+private fun Modifier.tabEnter(tab: Int): Modifier {
+    val alpha = remember(tab) { Animatable(0f) }
+    val shift = remember(tab) { Animatable(14f) }
+    LaunchedEffect(tab) {
+        alpha.snapTo(0f)
+        shift.snapTo(14f)
+        launch { alpha.animateTo(1f, androidx.compose.animation.core.tween(200)) }
+        shift.animateTo(0f, androidx.compose.animation.core.tween(220))
+    }
+    return this.graphicsLayer {
+        this.alpha = alpha.value
+        translationY = shift.value
     }
 }
 
