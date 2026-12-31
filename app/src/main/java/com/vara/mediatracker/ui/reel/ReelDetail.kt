@@ -74,6 +74,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -551,6 +552,14 @@ fun ReelDetail(
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 val delta = available.y
                 if (delta == 0f || collapsePx <= 0f) return Offset.Zero
+                // Folding down (drag up) always works until the header is gone. Unfolding (drag
+                // down) waits until the list is back at its top, so reading down a long tab never
+                // drags the header over the content.
+                if (delta > 0f && collapse >= 1f) {
+                    val state = pageStates.getOrNull(pagerState.currentPage.coerceIn(0, pageStates.lastIndex))
+                    val atTop = state == null || (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0)
+                    if (!atTop) return Offset.Zero
+                }
                 val next = (collapse - delta / collapsePx).coerceIn(0f, 1f)
                 val used = (next - collapse) * collapsePx
                 collapse = next
@@ -577,6 +586,7 @@ fun ReelDetail(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clipToBounds()
                     .layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints.copy(minHeight = 0))
                         val height = (placeable.height * (1f - collapse)).roundToInt().coerceAtLeast(0)
@@ -799,6 +809,7 @@ fun ReelDetail(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clipToBounds()
                     .layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints)
                         val height = (placeable.height * barVisible).roundToInt()
@@ -853,12 +864,12 @@ fun ReelDetail(
 
             HorizontalPager(
                 state = pagerState,
-                modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(collapseConnection),
+                modifier = Modifier.fillMaxWidth().weight(1f),
             ) { page ->
                 val pageState = pageStates[page]
                 LazyColumn(
                     state = pageState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().nestedScroll(collapseConnection),
                     contentPadding = PaddingValues(bottom = 40.dp),
                 ) {
         if (isTv && page == 0) {
