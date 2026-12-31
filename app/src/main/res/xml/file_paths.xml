@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Backups are written to the cache directory and shared as a single URI. -->
+<!-- Backups and share cards are written to the cache directory and shared as a single URI. -->
 <paths>
     <cache-path name="backups" path="backups/" />
+    <cache-path name="share_cards" path="share-cards/" />
 </paths>

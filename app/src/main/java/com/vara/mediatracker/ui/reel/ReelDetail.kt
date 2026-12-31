@@ -77,6 +77,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -172,6 +173,7 @@ fun ReelDetail(
     var nextRelease by remember(item.id) { mutableStateOf<PlannedRelease?>(null) }
     var reminderRefresh by remember(item.id) { mutableIntStateOf(0) }
     var confirmRemove by remember(item.id) { mutableStateOf(false) }
+    var shareCardOpen by remember(item.id) { mutableStateOf(false) }
     val tabsList = if (isTv) listOf("Episodes", "About", "More") else listOf("About", "More")
     val pagerState = rememberPagerState(pageCount = { tabsList.size })
     val pageStates = if (tabsList.size == 3) {
@@ -191,21 +193,6 @@ fun ReelDetail(
     }
     LaunchedEffect(remindersOpen) {
         if (!remindersOpen) reminderRefresh++
-    }
-
-    fun shareTitle() {
-        val text = buildString {
-            append(live.title)
-            yearOf(live)?.let { append(" ($it)") }
-            if (live.overview.isNotBlank()) append("\n\n").append(live.overview)
-            append("\n\nTracked with MediaTracker")
-        }
-        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(android.content.Intent.EXTRA_SUBJECT, live.title)
-            putExtra(android.content.Intent.EXTRA_TEXT, text)
-        }
-        runCatching { context.startActivity(android.content.Intent.createChooser(intent, "Share ${live.title}")) }
     }
 
     fun removeFromLibrary() {
@@ -633,7 +620,7 @@ fun ReelDetail(
                                     .size(42.dp)
                                     .clip(CircleShape)
                                     .background(Color.Black.copy(alpha = 0.45f))
-                                    .clickable { shareTitle() },
+                                    .clickable { shareCardOpen = true },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(Icons.Outlined.Share, "Share", tint = Color.White, modifier = Modifier.size(20.dp))
@@ -675,10 +662,10 @@ fun ReelDetail(
                                     )
                                     OverflowItem(
                                         icon = Icons.Outlined.Share,
-                                        text = "Share",
+                                        text = "Share card",
                                         onClick = {
                                             overflowOpen = false
-                                            shareTitle()
+                                            shareCardOpen = true
                                         },
                                     )
                                     OverflowItem(
@@ -1217,6 +1204,35 @@ fun ReelDetail(
             }
         }
     }
+    if (shareCardOpen) {
+        val accent = remember(live.themeColorHex) {
+            parseShareCardColor(live.themeColorHex) ?: c.ter.toArgb()
+        }
+        val secondary = remember(live.themeSecondaryColorHex, live.themeMutedColorHex) {
+            parseShareCardColor(live.themeSecondaryColorHex) ?: parseShareCardColor(live.themeMutedColorHex) ?: c.pri.toArgb()
+        }
+        val shareData = remember(live, cast, creators, directors, genres, seasons, totalEpisodes, accent, secondary) {
+            ShareCardData(
+                itemId = live.id,
+                title = live.title,
+                isTv = isTv,
+                network = live.network?.split(",")?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() },
+                year = yearOf(live),
+                seasons = if (isTv) seasons.size else 0,
+                episodes = if (isTv) totalEpisodes else 0,
+                creditLabel = if (isTv) "Created by" else "Directed by",
+                credits = if (isTv) creators.ifEmpty { directors } else directors,
+                castNames = cast.take(3).map { it.name },
+                genres = genres,
+                taste = live.taste,
+                state = live.state,
+                accentColor = accent,
+                secondaryColor = secondary,
+                posterUrl = live.customPosterUrl?.takeIf { it.isNotBlank() } ?: live.posterUrl,
+            )
+        }
+        ShareCardSheet(data = shareData, onDismiss = { shareCardOpen = false })
+    }
     if (pickerOpen) {
         StatusTasteSheet(
             status = live.state,
@@ -1607,4 +1623,10 @@ private fun StatusTasteSheet(
             }
         }
     }
+}
+
+private fun parseShareCardColor(hex: String?): Int? {
+    val raw = hex?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val withHash = if (raw.startsWith("#")) raw else "#$raw"
+    return runCatching { android.graphics.Color.parseColor(withHash) }.getOrNull()
 }
