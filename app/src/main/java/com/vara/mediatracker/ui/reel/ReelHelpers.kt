@@ -1,9 +1,13 @@
 package com.vara.mediatracker.ui.reel
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import com.vara.mediatracker.data.model.EpisodeEntity
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** States in the order the Mac lists them. */
@@ -49,3 +53,27 @@ internal val ProviderRegions = listOf(
 
 internal fun regionDisplayName(code: String): String =
     Locale("", code).getDisplayCountry(Locale.ENGLISH)
+
+/** True while a full-screen overlay sits above the tab tree (matches the old shell's contract). */
+val LocalReelOverlayOpen = compositionLocalOf { false }
+
+/** Back handler for in-screen steps that yields to an open overlay (old OverlayAwareBackHandler). */
+@Composable
+internal fun ReelBackHandler(enabled: Boolean, onBack: () -> Unit) {
+    BackHandler(enabled = enabled && !LocalReelOverlayOpen.current, onBack = onBack)
+}
+
+private val indianDateFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
+
+/** "17 Feb 2022" for an ISO date or timestamp, or null when unparsable. */
+internal fun indianDate(iso: String?): String? {
+    val date = iso?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
+    return date.format(indianDateFmt)
+}
+
+internal fun tasteEmoji(taste: String?): String = when {
+    taste.equals("Love", ignoreCase = true) -> "\uD83D\uDE0D"
+    taste.equals("Like", ignoreCase = true) -> "\uD83D\uDC4D"
+    taste.equals("Dislike", ignoreCase = true) -> "\uD83D\uDC4E"
+    else -> "\uD83D\uDE10"
+}

@@ -62,6 +62,7 @@ fun ReelExplore(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var creating by remember { mutableStateOf(false) }
     var managing by remember { mutableStateOf<CollectionEntity?>(null) }
+    ReelBackHandler(enabled = tab == 1 && !creating && managing == null) { tab = 0 }
 
     val dao = container.database.collectionDao()
     val collections by dao.observeCollections().collectAsStateWithLifecycle(initialValue = emptyList())

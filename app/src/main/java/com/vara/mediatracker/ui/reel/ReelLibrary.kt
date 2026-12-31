@@ -117,6 +117,10 @@ fun ReelLibrary(
     var openFacet by remember { mutableStateOf<LibraryFacet?>(null) }
     var draft by remember { mutableStateOf(LibraryFilters()) }
 
+    ReelBackHandler(enabled = searchOpen) {
+        if (query.isNotEmpty()) query = "" else searchOpen = false
+    }
+
     val badgeLabels = remember(core.badges) { core.badges.mapValues { it.value.badge.label } }
     val visible = remember(core.items, filters, badgeLabels, query) {
         LibraryQuery.apply(core.items, query, filters, badgeLabels)

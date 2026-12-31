@@ -40,7 +40,15 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.background
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -230,6 +238,7 @@ fun ReelRoot(
             .background(Reel.colors.bg)
             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
     ) {
+        CompositionLocalProvider(LocalReelOverlayOpen provides (overlay != null)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val expanded = maxWidth >= 840.dp
             if (expanded) {
@@ -264,9 +273,29 @@ fun ReelRoot(
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
+            } else if (overlay is ReelOverlay.Detail) {
+                // Compact: detail arrives as a sheet over the dimmed screen it came from.
+                Box(Modifier.fillMaxSize()) {
+                    val below = stack.getOrNull(stack.size - 2)
+                    Box(Modifier.fillMaxSize().clearAndSetSemantics {}) {
+                        if (below != null) OverlayHost(below) else SectionHost(tab)
+                    }
+                    CompactDetailArrival(
+                        item = overlay.item,
+                        container = container,
+                        onBack = { stack = stack.dropLast(1) },
+                        onOpenMedia = { stack = stack + ReelOverlay.Detail(it) },
+                        onRemoved = { removed ->
+                            stack = stack.dropLast(1)
+                            undoRemoved = removed
+                            undoToken += 1
+                        },
+                    )
+                }
             } else {
                 OverlayHost(overlay)
             }
+        }
         }
 
         undoRemoved?.let { removed ->
@@ -338,6 +367,58 @@ fun ReelRoot(
 private fun nextEpisodeSubtitleCompat(item: MediaItemEntity, core: LibraryCore): String? {
     val ep = nextEpisode(item, core) ?: return null
     return episodeCode(ep)
+}
+
+@Composable
+private fun CompactDetailArrival(
+    item: MediaItemEntity,
+    container: AppContainer,
+    onBack: () -> Unit,
+    onOpenMedia: (MediaItemEntity) -> Unit,
+    onRemoved: (MediaItemEntity) -> Unit,
+) {
+    var landed by remember(item.id) { mutableStateOf(false) }
+    LaunchedEffect(item.id) { landed = true }
+    val rise by animateFloatAsState(
+        targetValue = if (landed) 1f else 0f,
+        animationSpec = tween(durationMillis = 320),
+        label = "detailRise",
+    )
+    val reveal = remember(item.id) { Animatable(0f) }
+    LaunchedEffect(item.id) {
+        reveal.snapTo(0f)
+        reveal.animateTo(1f, tween(durationMillis = 520, delayMillis = 140))
+    }
+    val sheetShape = ReelShapes.sheet
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Reel.colors.scrim)
+                .graphicsLayer { alpha = 0.55f * rise }
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationY = (1f - rise) * size.height
+                    if (rise < 1f) {
+                        shape = sheetShape
+                        clip = true
+                    }
+                }
+                .background(Reel.colors.bg)
+        ) {
+            ReelDetail(
+                item = item,
+                container = container,
+                onBack = onBack,
+                onOpenMedia = onOpenMedia,
+                onRemoved = onRemoved,
+                reveal = reveal.asState(),
+            )
+        }
+    }
 }
 
 @Composable

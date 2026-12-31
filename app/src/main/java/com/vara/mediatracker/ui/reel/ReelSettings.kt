@@ -103,6 +103,7 @@ fun ReelSettings(
     onOpenKeysHandled: () -> Unit = {},
 ) {
     var page by rememberSaveable { mutableIntStateOf(if (openKeys) 1 else 0) }
+    androidx.activity.compose.BackHandler(enabled = page == 1) { page = 0 }
     LaunchedEffect(openKeys) {
         if (openKeys) {
             page = 1

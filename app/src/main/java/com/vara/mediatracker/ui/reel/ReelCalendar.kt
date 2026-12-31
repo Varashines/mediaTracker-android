@@ -97,6 +97,8 @@ fun ReelCalendar(
     var listMode by rememberSaveable { mutableStateOf(false) }
     var reminderFor by remember { mutableStateOf<MediaItemEntity?>(null) }
 
+    ReelBackHandler(enabled = listMode && !sheetOpen) { listMode = false }
+
     val currentMonth = remember(month) { runCatching { YearMonth.parse(month) }.getOrDefault(YearMonth.from(today)) }
     val selected = remember(selectedIso) { runCatching { LocalDate.parse(selectedIso) }.getOrNull() }
     val releases = remember(core.items, core.episodesByShow) { buildReelReleases(core) }
