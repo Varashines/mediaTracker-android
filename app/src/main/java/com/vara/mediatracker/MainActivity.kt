@@ -111,8 +111,9 @@ class MainActivity : ComponentActivity() {
         pendingOpenMedia = intent?.getStringExtra(EXTRA_OPEN_MEDIA)
         pendingShortcut = intent?.getStringExtra(EXTRA_SHORTCUT)
         enableEdgeToEdge()
+        container.preferences.migrateThemeDirectionIfNeeded()
         setContent {
-            var currentThemePreset by remember { mutableIntStateOf(container.preferences.themePreset.takeIf { it in 0..6 } ?: 0) }
+            var currentThemePreset by remember { mutableIntStateOf(container.preferences.themePreset.takeIf { it in 0..3 } ?: 0) }
             var currentThemeMode by remember { mutableIntStateOf(container.preferences.themeMode) }
 
             ReelTheme(themeMode = currentThemeMode, directionIndex = currentThemePreset) {

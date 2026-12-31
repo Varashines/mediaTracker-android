@@ -91,7 +91,7 @@ private fun ComingSoonRow(
             .fillMaxWidth()
             .clip(ReelShapes.tile)
             .background(c.surface)
-            .clickable(onClick = onClick)
+            .reelClickable(pressScale = 0.98f, onClick = onClick)
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

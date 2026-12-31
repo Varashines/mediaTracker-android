@@ -129,30 +129,31 @@ object TrackingLogic {
     }
 
     /**
-     * Whether a Completed show should return to Active because an episode that aired
-     * after the completion arrived.
+     * Whether a Completed show should return to Active because an unwatched episode
+     * is scheduled after the completion.
      *
-     * Mirrors the Mac's `TVShowDetails.hasNewlyAiredUnwatchedEpisode`: only an
-     * unwatched episode whose air instant is after `lastStateChangeDate` and has
-     * already passed counts. A future-only season or an old backfilled gap keeps the
-     * show Completed.
+     * Mirrors the Mac's `TVShowDetails.hasUnwatchedEpisodeAfterCompletion`: any
+     * unwatched episode whose air instant is after `lastStateChangeDate` counts,
+     * whether it has aired already or belongs to an announced new season. A
+     * Completed show with progress below 100% is therefore never left Completed;
+     * only an old backfilled gap (aired before completion) keeps it there.
      */
     fun shouldReopenCompletedShow(
         show: MediaItemEntity,
         episodes: List<EpisodeEntity>,
-        now: Date = Date()
+        @Suppress("UNUSED_PARAMETER") now: Date = Date()
     ): Boolean {
         if (!show.state.equals("Completed", ignoreCase = true)) return false
         val completedAt = WireTime.parseExact(show.lastStateChangeDate) ?: return false
         return episodes.any { ep ->
             ep.seasonNumber > 0 && !ep.isWatched &&
-                episodeAirInstant(show, ep)?.let { air -> !air.after(now) && air.after(completedAt) } == true
+                episodeAirInstant(show, ep)?.after(completedAt) == true
         }
     }
 
     /**
-     * Reopens every Completed show that gained an aired unwatched episode after it
-     * was completed. `updateState` stamps the interaction/state-change dates and marks
+     * Reopens every Completed show that has an unwatched episode dated after it
+     * was completed (aired or upcoming). `updateState` stamps the interaction/state-change dates and marks
      * the row `syncDirty`, so the next cloud sync pushes the reopened state.
      */
     suspend fun reopenCompletedShowsIfNewEpisodeAired(

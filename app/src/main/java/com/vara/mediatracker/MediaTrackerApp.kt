@@ -86,6 +86,22 @@ class MediaTrackerApp : Application(), SingletonImageLoader.Factory {
                 }
             }
 
+            // Completed shows with a new/upcoming season dated after completion go back
+            // to Active, matching the Mac's completed-state reopen rule.
+            if (!container.preferences.completedShowReopenDone) {
+                val reopened = runCatching {
+                    val mediaDao = container.mediaDao
+                    val media = mediaDao.getAllMediaList()
+                    val byShow = mediaDao.getAllEpisodesList().groupBy { it.showId }
+                    TrackingLogic.reopenCompletedShowsIfNewEpisodeAired(mediaDao, media, byShow)
+                }
+                if (reopened.isSuccess) {
+                    container.preferences.completedShowReopenDone = true
+                    val count = reopened.getOrDefault(0)
+                    if (count > 0) android.util.Log.i("TrackingLogic", "Reopened $count completed shows with new episodes")
+                }
+            }
+
             // Tastes written before the canonical vocabulary was enforced: "Loved"/"Liked"/
             // "Disliked" are unreadable to the Mac's enum, so a like set here used to vanish
             // on the other side. Rewrite once; the next push carries the fix to the cloud.

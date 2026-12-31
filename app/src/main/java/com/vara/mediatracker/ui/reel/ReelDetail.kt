@@ -135,7 +135,6 @@ private fun episodesDateLabel(ep: EpisodeEntity): String? {
     return date.format(longDateFmt).uppercase(Locale.US)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReelDetail(
     item: MediaItemEntity,
@@ -145,6 +144,44 @@ fun ReelDetail(
     onOpenMedia: (MediaItemEntity) -> Unit,
     onRemoved: (MediaItemEntity) -> Unit = {},
     reveal: State<Float>? = null,
+) {
+    val base = Reel.colors
+    var poster by remember(item.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(item.id, item.themeColorHex, item.posterUrl, item.customPosterUrl) {
+        poster = null
+        if (item.themeColorHex.isNullOrBlank()) {
+            val url = item.customPosterUrl?.takeIf { it.isNotBlank() } ?: item.posterUrl
+            if (!url.isNullOrBlank()) {
+                poster = withContext(Dispatchers.IO) { ShareCardFiles.downloadBitmap(url) }
+            }
+        }
+    }
+    val colors = remember(base, item.themeColorHex, item.themeSecondaryColorHex, item.themeMutedColorHex, poster) {
+        posterReelColors(base, item.themeColorHex, item.themeSecondaryColorHex, item.themeMutedColorHex, poster)
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalReelColors provides colors) {
+        ReelDetailBody(
+            item = item,
+            container = container,
+            badge = badge,
+            onBack = onBack,
+            onOpenMedia = onOpenMedia,
+            onRemoved = onRemoved,
+            reveal = reveal,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReelDetailBody(
+    item: MediaItemEntity,
+    container: AppContainer,
+    badge: SmartBadge?,
+    onBack: () -> Unit,
+    onOpenMedia: (MediaItemEntity) -> Unit,
+    onRemoved: (MediaItemEntity) -> Unit,
+    reveal: State<Float>?,
 ) {
     val c = Reel.colors
     val context = LocalContext.current
@@ -606,7 +643,7 @@ fun ReelDetail(
                                 .size(42.dp)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.45f))
-                                .clickable(onClick = onBack),
+                                .reelClickable(pressScale = 0.86f, onClick = onBack),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(21.dp))
@@ -620,7 +657,7 @@ fun ReelDetail(
                                     .size(42.dp)
                                     .clip(CircleShape)
                                     .background(Color.Black.copy(alpha = 0.45f))
-                                    .clickable { shareCardOpen = true },
+                                    .reelClickable(pressScale = 0.86f) { shareCardOpen = true },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(Icons.Outlined.Share, "Share", tint = Color.White, modifier = Modifier.size(20.dp))
@@ -631,7 +668,7 @@ fun ReelDetail(
                                         .size(42.dp)
                                         .clip(CircleShape)
                                         .background(Color.Black.copy(alpha = 0.45f))
-                                        .clickable { overflowOpen = true },
+                                        .reelClickable(pressScale = 0.86f) { overflowOpen = true },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(Icons.Outlined.MoreVert, "More", tint = Color.White, modifier = Modifier.size(20.dp))
@@ -877,7 +914,7 @@ fun ReelDetail(
                             .weight(1f)
                             .clip(ReelShapes.field)
                             .background(c.s2)
-                            .clickable { seasonSheet = true }
+                            .reelClickable(pressScale = 0.98f) { seasonSheet = true }
                             .padding(start = 8.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(9.dp),
@@ -1072,7 +1109,7 @@ fun ReelDetail(
                         Row(
                             modifier = Modifier
                                 .clip(ReelShapes.small)
-                                .clickable {
+                                .reelClickable(pressScale = 0.94f) {
                                     val millis = runCatching {
                                         java.time.LocalDate.parse(releaseIso)
                                             .atStartOfDay(java.time.ZoneId.systemDefault())
@@ -1309,7 +1346,7 @@ private fun OverflowItem(
             .padding(horizontal = 4.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(if (highlighted && enabled) c.pc else Color.Transparent)
-            .clickable(enabled = enabled, onClick = onClick)
+            .reelClickable(enabled = enabled, pressScale = 0.96f, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1338,7 +1375,7 @@ private fun PillButton(
             .height(26.dp)
             .clip(RoundedCornerShape(13.dp))
             .background(bg)
-            .clickable(onClick = onClick)
+            .reelClickable(pressScale = 0.98f, onClick = onClick)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1423,7 +1460,7 @@ private fun EpisodeCardItem(
                 .then(
                     if (!done) Modifier.border(2.dp, if (isNext) c.onPc else c.outline, CircleShape) else Modifier
                 )
-                .clickable(onClick = onToggle),
+                .reelClickable(pressScale = 0.86f, onClick = onToggle),
             contentAlignment = Alignment.Center,
         ) {
             when {
@@ -1472,7 +1509,7 @@ private fun ReelTabsRow(
                             }
                         }
                         .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
-                        .clickable { onSelect(index) }
+                        .reelClickable(pressScale = 0.95f) { onSelect(index) }
                         .padding(bottom = 9.dp),
                 ) {
                     Text(label, style = ReelType.display(21f), color = if (on) c.ink else c.ink2)
@@ -1569,7 +1606,7 @@ private fun RelatedGridCard(result: TMDBSearchItem, modifier: Modifier = Modifie
     val title = result.title ?: result.name.orEmpty()
     val year = (result.release_date ?: result.first_air_date)?.take(4)?.takeIf { it.length == 4 }
     val kind = if (result.media_type == "movie") "FILM" else "TV"
-    Column(modifier = modifier.clickable(onClick = onClick)) {
+    Column(modifier = modifier.reelClickable(pressScale = 0.96f, onClick = onClick)) {
         Box(
             Modifier
                 .fillMaxWidth()

@@ -11,6 +11,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -22,14 +24,12 @@ import androidx.compose.ui.unit.sp
 import com.vara.mediatracker.R
 import com.vara.mediatracker.data.badge.SmartBadge
 
-/** The three visual directions from the redesign study. */
-const val REEL_DIRECTION = 0
-const val NEON_DIRECTION = 1
-const val MATINEE_DIRECTION = 2
-const val PROJECTION_DIRECTION = 3
-const val VELVET_DIRECTION = 4
-const val FESTIVAL_DIRECTION = 5
-const val NOIR_DIRECTION = 6
+/** The four visual themes: Ultraviolet (default), Daylight, Peony, Evergreen. */
+const val ULTRAVIOLET_DIRECTION = 0
+const val DAYLIGHT_DIRECTION = 1
+const val PEONY_DIRECTION = 2
+const val EVERGREEN_DIRECTION = 3
+const val LAST_REEL_DIRECTION = EVERGREEN_DIRECTION
 
 @Immutable
 data class ReelColors(
@@ -94,231 +94,131 @@ data class ReelColors(
 
 private fun css(hex: Long, alpha: Float = 1f) = Color(hex).copy(alpha = alpha)
 
-/** Reel — warm paper, ink, marquee gold and projector teal. */
-val ReelLight = ReelColors(
-    preset = REEL_DIRECTION, isDark = false,
-    bg = Color(0xFFF3EFE4), surface = Color(0xFFFDFAF2), s2 = Color(0xFFE9E3D4), s3 = Color(0xFFDCD4C2),
-    ink = Color(0xFF1B1812), ink2 = Color(0xFF5A5346), outline = Color(0xFF8A8272), line = css(0x1B1812, 0.12f),
-    pri = Color(0xFF8A5A00), onPri = Color.White, pc = Color(0xFFFFE0A0), onPc = Color(0xFF2C1F00),
-    sec = Color(0xFF00695E), onSec = Color.White, sc = Color(0xFFB4F1E6), onSc = Color(0xFF00201C),
-    ter = Color(0xFFB3261E), onTer = Color.White, tc = Color(0xFFFFDAD3), onTc = Color(0xFF410400),
+/** Ultraviolet — aubergine & electric violet with mint and solar amber; Space Grotesk, soft-plush corners. */
+val UltravioletLight = ReelColors(
+    preset = ULTRAVIOLET_DIRECTION, isDark = false,
+    bg = Color(0xFFF5F1FF), surface = Color(0xFFFFFFFF), s2 = Color(0xFFECE5FC), s3 = Color(0xFFDDD2F6),
+    ink = Color(0xFF1B1035), ink2 = Color(0xFF574A78), outline = Color(0xFF8678A8), line = css(0x1B1035, 0.12f),
+    pri = Color(0xFF6D28D9), onPri = Color.White, pc = Color(0xFFE9DCFF), onPc = Color(0xFF2A0A6B),
+    sec = Color(0xFF0E8F7E), onSec = Color.White, sc = Color(0xFFC2F3EA), onSc = Color(0xFF003A32),
+    ter = Color(0xFFFFB020), onTer = Color(0xFF3A1E00), tc = Color(0xFFFFE4B0), onTc = Color(0xFF3A1E00),
     err = Color(0xFFBA1A1A), onErr = Color.White, ec = Color(0xFFFFDAD6), onEc = Color(0xFF410002),
     good = Color(0xFF1B6B3A), gc = Color(0xFFCDEFD6), onGc = Color(0xFF052B13),
-    scrim = css(0x141008, 0.52f), dock = css(0xFDFAF2, 0.97f), bezel = Color(0xFF15130E), onBadge = Color.White,
-    bPremiere = Color(0xFFA21CAF), bFinale = Color(0xFFBE123C), bDrop = Color(0xFF0E7490), bNew = Color(0xFF047857),
-    bSoon = Color(0xFFB45309), bHooked = Color(0xFFD14A3E), bBehind = Color(0xFF4338CA), bBinge = Color(0xFF6D28D9),
-    seq1 = Color(0xFFF1E3BF), seq2 = Color(0xFFE4CA86), seq3 = Color(0xFFD4AC4C), seq4 = Color(0xFFB9852A), seq5 = Color(0xFF8A5A00),
+    scrim = css(0x120A26, 0.55f), dock = css(0xFFFFFF, 0.97f), bezel = Color(0xFF120A24), onBadge = Color.White,
+    bPremiere = Color(0xFF7C3AED), bFinale = Color(0xFFDB2777), bDrop = Color(0xFF0E7490), bNew = Color(0xFF059669),
+    bSoon = Color(0xFFD97706), bHooked = Color(0xFFE24E3E), bBehind = Color(0xFF4F46E5), bBinge = Color(0xFF9333EA),
+    seq1 = Color(0xFFEDE4FF), seq2 = Color(0xFFD6C4FF), seq3 = Color(0xFFB69CFF), seq4 = Color(0xFF8B5CF6), seq5 = Color(0xFF6D28D9),
 )
-
-val ReelDark = ReelColors(
-    preset = REEL_DIRECTION, isDark = true,
-    bg = Color(0xFF0B0C10), surface = Color(0xFF15161C), s2 = Color(0xFF1E2028), s3 = Color(0xFF2B2D38),
-    ink = Color(0xFFF5F0E4), ink2 = Color(0xFFB5AF9F), outline = Color(0xFF827D70), line = css(0xF5F0E4, 0.11f),
-    pri = Color(0xFFF2C14E), onPri = Color(0xFF2C1F00), pc = Color(0xFF4A3908), onPc = Color(0xFFFFE3A6),
-    sec = Color(0xFF74D9C6), onSec = Color(0xFF00382F), sc = Color(0xFF0E4B41), onSc = Color(0xFFA9F2E3),
-    ter = Color(0xFFFF7A6B), onTer = Color(0xFF4A0B05), tc = Color(0xFF7E2A20), onTc = Color(0xFFFFDAD3),
+val UltravioletDark = ReelColors(
+    preset = ULTRAVIOLET_DIRECTION, isDark = true,
+    bg = Color(0xFF0B0718), surface = Color(0xFF15102B), s2 = Color(0xFF1E173C), s3 = Color(0xFF2A2152),
+    ink = Color(0xFFF3EEFF), ink2 = Color(0xFFB9AEDB), outline = Color(0xFF8C80B0), line = css(0xF3EEFF, 0.12f),
+    pri = Color(0xFFC4A1FF), onPri = Color(0xFF2A0A6B), pc = Color(0xFF3A1C7A), onPc = Color(0xFFEADDFF),
+    sec = Color(0xFF5EEAD4), onSec = Color(0xFF00382F), sc = Color(0xFF0E4B44), onSc = Color(0xFFB5F2E8),
+    ter = Color(0xFFFFC857), onTer = Color(0xFF3A2800), tc = Color(0xFF4A3A10), onTc = Color(0xFFFFE7AD),
     err = Color(0xFFFFB4AB), onErr = Color(0xFF690005), ec = Color(0xFF93000A), onEc = Color(0xFFFFDAD6),
     good = Color(0xFF7FD99E), gc = Color(0xFF0F3D22), onGc = Color(0xFFA6F0BC),
-    scrim = css(0x040508, 0.66f), dock = css(0x181A21, 0.97f), bezel = Color(0xFF050608), onBadge = Color(0xFF111217),
-    bPremiere = Color(0xFFE879F9), bFinale = Color(0xFFFB7185), bDrop = Color(0xFF38BDF8), bNew = Color(0xFF34D399),
-    bSoon = Color(0xFFFBBF24), bHooked = Color(0xFFFD8A7A), bBehind = Color(0xFF818CF8), bBinge = Color(0xFFA78BFA),
-    seq1 = Color(0xFF2A2517), seq2 = Color(0xFF4A3E1C), seq3 = Color(0xFF7A5F20), seq4 = Color(0xFFB08A36), seq5 = Color(0xFFF2C14E),
+    scrim = css(0x04020C, 0.68f), dock = css(0x15102B, 0.97f), bezel = Color(0xFF04020C), onBadge = Color(0xFF0C0820),
+    bPremiere = Color(0xFFD8B4FE), bFinale = Color(0xFFFF8FB3), bDrop = Color(0xFF5CD6F5), bNew = Color(0xFF4CE0A5),
+    bSoon = Color(0xFFFFD166), bHooked = Color(0xFFFF9F8A), bBehind = Color(0xFFA5B4FF), bBinge = Color(0xFFCFA8FF),
+    seq1 = Color(0xFF241A44), seq2 = Color(0xFF35256A), seq3 = Color(0xFF4D3396), seq4 = Color(0xFF7A54E0), seq5 = Color(0xFFC4A1FF),
 )
 
-/** Neon — electric pink, cyan and lime, geometric grotesk display. */
-val NeonLight = ReelColors(
-    preset = NEON_DIRECTION, isDark = false,
-    bg = Color(0xFFF4F3FF), surface = Color(0xFFFFFFFF), s2 = Color(0xFFECEBFA), s3 = Color(0xFFDFDDF2),
-    ink = Color(0xFF12132B), ink2 = Color(0xFF4E4D6E), outline = Color(0xFF8583A6), line = css(0x12132B, 0.11f),
-    pri = Color(0xFFD61F7A), onPri = Color.White, pc = Color(0xFFFFD7E8), onPc = Color(0xFF4B0025),
-    sec = Color(0xFF007A8F), onSec = Color.White, sc = Color(0xFFBDF3FF), onSc = Color(0xFF00343D),
-    ter = Color(0xFF4F7A00), onTer = Color.White, tc = Color(0xFFE4FFAB), onTc = Color(0xFF233300),
-    err = Color(0xFFBA1A1A), onErr = Color.White, ec = Color(0xFFFFDAD6), onEc = Color(0xFF410002),
+/** Daylight — cobalt blue, teal and amber on cool white; Sora Bold, rounded 26px corners. */
+val DaylightLight = ReelColors(
+    preset = DAYLIGHT_DIRECTION, isDark = false,
+    bg = Color(0xFFF6F7F9), surface = Color(0xFFFFFFFF), s2 = Color(0xFFEDF0F4), s3 = Color(0xFFDEE3EA),
+    ink = Color(0xFF0F172A), ink2 = Color(0xFF475569), outline = Color(0xFF7C899C), line = Color(0x1E0F172A),
+    pri = Color(0xFF2563EB), onPri = Color(0xFFFFFFFF), pc = Color(0xFFDBEAFE), onPc = Color(0xFF0B2A6B),
+    sec = Color(0xFF0D9488), onSec = Color(0xFFFFFFFF), sc = Color(0xFFCCFBF1), onSc = Color(0xFF003D38),
+    ter = Color(0xFFD97706), onTer = Color(0xFF2E1A00), tc = Color(0xFFFEF3C7), onTc = Color(0xFF2E1A00),
+    err = Color(0xFFBA1A1A), onErr = Color(0xFFFFFFFF), ec = Color(0xFFFFDAD6), onEc = Color(0xFF410002),
     good = Color(0xFF1B6B3A), gc = Color(0xFFCDEFD6), onGc = Color(0xFF052B13),
-    scrim = css(0x0A0A1E, 0.55f), dock = css(0xFFFFFF, 0.97f), bezel = Color(0xFF0B0C1C), onBadge = Color.White,
-    bPremiere = Color(0xFFB026C4), bFinale = Color(0xFFD11D4C), bDrop = Color(0xFF0B7F9C), bNew = Color(0xFF0B8F62),
-    bSoon = Color(0xFFC25E00), bHooked = Color(0xFFE24E4A), bBehind = Color(0xFF4F46E5), bBinge = Color(0xFF7C3AED),
-    seq1 = Color(0xFFFBE0EE), seq2 = Color(0xFFF7BFDD), seq3 = Color(0xFFEF8CC1), seq4 = Color(0xFFE2529F), seq5 = Color(0xFFD61F7A),
+    scrim = Color(0x840F172A), dock = Color(0xF7FFFFFF), bezel = Color(0xFF0B1220), onBadge = Color(0xFFFFFFFF),
+    bPremiere = Color(0xFF7C3AED), bFinale = Color(0xFFDC2626), bDrop = Color(0xFF0284C7), bNew = Color(0xFF059669),
+    bSoon = Color(0xFFD97706), bHooked = Color(0xFFEA580C), bBehind = Color(0xFF4F46E5), bBinge = Color(0xFF9333EA),
+    seq1 = Color(0xFFDBEAFE), seq2 = Color(0xFFBFDBFE), seq3 = Color(0xFF93C5FD), seq4 = Color(0xFF60A5FA), seq5 = Color(0xFF2563EB),
 )
-
-val NeonDark = ReelColors(
-    preset = NEON_DIRECTION, isDark = true,
-    bg = Color(0xFF0A0B16), surface = Color(0xFF141630), s2 = Color(0xFF1D2040), s3 = Color(0xFF2A2E57),
-    ink = Color(0xFFF1F0FF), ink2 = Color(0xFFB4B3D6), outline = Color(0xFF8B89B5), line = css(0xF1F0FF, 0.12f),
-    pri = Color(0xFFFF5CA6), onPri = Color(0xFF3B0020), pc = Color(0xFF5E1040), onPc = Color(0xFFFFD7E8),
-    sec = Color(0xFF53E0FF), onSec = Color(0xFF00343D), sc = Color(0xFF0B4652), onSc = Color(0xFFBDF3FF),
-    ter = Color(0xFFC8FF4D), onTer = Color(0xFF233300), tc = Color(0xFF364D0C), onTc = Color(0xFFE4FFAB),
+val DaylightDark = ReelColors(
+    preset = DAYLIGHT_DIRECTION, isDark = true,
+    bg = Color(0xFF0B1220), surface = Color(0xFF111A2C), s2 = Color(0xFF18233A), s3 = Color(0xFF22304D),
+    ink = Color(0xFFF1F5FB), ink2 = Color(0xFFA9B7CC), outline = Color(0xFF7486A0), line = Color(0x1EF1F5FB),
+    pri = Color(0xFF7BA7FF), onPri = Color(0xFF08214F), pc = Color(0xFF15346B), onPc = Color(0xFFDBEAFE),
+    sec = Color(0xFF5EEAD4), onSec = Color(0xFF00382F), sc = Color(0xFF0F4B45), onSc = Color(0xFFCCFBF1),
+    ter = Color(0xFFFBBF24), onTer = Color(0xFF3A2800), tc = Color(0xFF4A3608), onTc = Color(0xFFFEF3C7),
     err = Color(0xFFFFB4AB), onErr = Color(0xFF690005), ec = Color(0xFF93000A), onEc = Color(0xFFFFDAD6),
     good = Color(0xFF7FD99E), gc = Color(0xFF0F3D22), onGc = Color(0xFFA6F0BC),
-    scrim = css(0x02020C, 0.66f), dock = css(0x161832, 0.97f), bezel = Color(0xFF04040D), onBadge = Color(0xFF0E0F22),
-    bPremiere = Color(0xFFF07CFF), bFinale = Color(0xFFFF7D9C), bDrop = Color(0xFF5CD6F5), bNew = Color(0xFF4CE0A5),
-    bSoon = Color(0xFFFFB84D), bHooked = Color(0xFFFF8C84), bBehind = Color(0xFF9BA0FF), bBinge = Color(0xFFB79CFF),
-    seq1 = Color(0xFF2C1540), seq2 = Color(0xFF4A1E5E), seq3 = Color(0xFF7A2680), seq4 = Color(0xFFC2368F), seq5 = Color(0xFFFF5CA6),
+    scrim = Color(0xAD04070E), dock = Color(0xF7111A2C), bezel = Color(0xFF04070E), onBadge = Color(0xFF0B1220),
+    bPremiere = Color(0xFFC4B5FD), bFinale = Color(0xFFFF8A80), bDrop = Color(0xFF5CD6F5), bNew = Color(0xFF4CE0A5),
+    bSoon = Color(0xFFFBBF24), bHooked = Color(0xFFFF9F8A), bBehind = Color(0xFF9BB4FF), bBinge = Color(0xFFC4B5FD),
+    seq1 = Color(0xFF12305F), seq2 = Color(0xFF17427F), seq3 = Color(0xFF1E5AA8), seq4 = Color(0xFF3B82F6), seq5 = Color(0xFF7BA7FF),
 )
-
-/** Matinee — tomato red, olive and paper, like a vintage playbill. */
-val MatineeLight = ReelColors(
-    preset = MATINEE_DIRECTION, isDark = false,
-    bg = Color(0xFFF5F0E6), surface = Color(0xFFFFFDF8), s2 = Color(0xFFECE6D8), s3 = Color(0xFFE0D8C6),
-    ink = Color(0xFF1D1A15), ink2 = Color(0xFF5C5548), outline = Color(0xFF8D8575), line = css(0x1D1A15, 0.13f),
-    pri = Color(0xFFC8402F), onPri = Color.White, pc = Color(0xFFFFDAD4), onPc = Color(0xFF400E07),
-    sec = Color(0xFF3E5F3B), onSec = Color.White, sc = Color(0xFFCBE8C5), onSc = Color(0xFF0D260B),
-    ter = Color(0xFF8A6400), onTer = Color.White, tc = Color(0xFFFFE29A), onTc = Color(0xFF2B1E00),
-    err = Color(0xFFBA1A1A), onErr = Color.White, ec = Color(0xFFFFDAD6), onEc = Color(0xFF410002),
+/** Peony — raspberry rose, teal and amber on blush white; Bricolage Grotesque Bold, rounded 28px corners. */
+val PeonyLight = ReelColors(
+    preset = PEONY_DIRECTION, isDark = false,
+    bg = Color(0xFFFFF5F7), surface = Color(0xFFFFFFFF), s2 = Color(0xFFFCE7EC), s3 = Color(0xFFF6D2DC),
+    ink = Color(0xFF2B1520), ink2 = Color(0xFF6E4A58), outline = Color(0xFF9C7683), line = Color(0x1E2B1520),
+    pri = Color(0xFFD6336C), onPri = Color(0xFFFFFFFF), pc = Color(0xFFFFD9E4), onPc = Color(0xFF4A0720),
+    sec = Color(0xFF0E7490), onSec = Color(0xFFFFFFFF), sc = Color(0xFFCFF5FA), onSc = Color(0xFF00323E),
+    ter = Color(0xFFB45309), onTer = Color(0xFFFFFFFF), tc = Color(0xFFFFE8C2), onTc = Color(0xFF3A1E00),
+    err = Color(0xFFBA1A1A), onErr = Color(0xFFFFFFFF), ec = Color(0xFFFFDAD6), onEc = Color(0xFF410002),
     good = Color(0xFF1B6B3A), gc = Color(0xFFCDEFD6), onGc = Color(0xFF052B13),
-    scrim = css(0x1D160C, 0.5f), dock = css(0xFFFDF8, 0.97f), bezel = Color(0xFF1C1812), onBadge = Color.White,
-    bPremiere = Color(0xFF9B2C8F), bFinale = Color(0xFFB3261E), bDrop = Color(0xFF0B6E7A), bNew = Color(0xFF2F6B3A),
-    bSoon = Color(0xFFA05A00), bHooked = Color(0xFFC0442E), bBehind = Color(0xFF3F4B8F), bBinge = Color(0xFF6A4B9C),
-    seq1 = Color(0xFFF3E4D8), seq2 = Color(0xFFE9C5B4), seq3 = Color(0xFFDB9E88), seq4 = Color(0xFFC76E5B), seq5 = Color(0xFFC8402F),
+    scrim = Color(0x841E0A12), dock = Color(0xF7FFFFFF), bezel = Color(0xFF221019), onBadge = Color(0xFFFFFFFF),
+    bPremiere = Color(0xFF7C3AED), bFinale = Color(0xFFD6336C), bDrop = Color(0xFF0E7490), bNew = Color(0xFF059669),
+    bSoon = Color(0xFFC25E00), bHooked = Color(0xFFE2462F), bBehind = Color(0xFF4F46E5), bBinge = Color(0xFF9333EA),
+    seq1 = Color(0xFFFFE3EB), seq2 = Color(0xFFFFC4D5), seq3 = Color(0xFFFF9FBB), seq4 = Color(0xFFF06994), seq5 = Color(0xFFD6336C),
 )
-
-val MatineeDark = ReelColors(
-    preset = MATINEE_DIRECTION, isDark = true,
-    bg = Color(0xFF16130F), surface = Color(0xFF201C16), s2 = Color(0xFF2B261E), s3 = Color(0xFF383227),
-    ink = Color(0xFFF2EADB), ink2 = Color(0xFFC4B9A5), outline = Color(0xFF938875), line = css(0xF2EADB, 0.12f),
-    pri = Color(0xFFFFB4A6), onPri = Color(0xFF5A1208), pc = Color(0xFF7C2A1E), onPc = Color(0xFFFFDAD4),
-    sec = Color(0xFFA9D3A4), onSec = Color(0xFF0D330B), sc = Color(0xFF284A26), onSc = Color(0xFFCBE8C5),
-    ter = Color(0xFFEBC45A), onTer = Color(0xFF3D2E00), tc = Color(0xFF584300), onTc = Color(0xFFFFE29A),
+val PeonyDark = ReelColors(
+    preset = PEONY_DIRECTION, isDark = true,
+    bg = Color(0xFF160D12), surface = Color(0xFF21151C), s2 = Color(0xFF2E1D27), s3 = Color(0xFF3F2936),
+    ink = Color(0xFFFCEFF3), ink2 = Color(0xFFD3B7C2), outline = Color(0xFFA38592), line = Color(0x1EFCEFF3),
+    pri = Color(0xFFFF7DA8), onPri = Color(0xFF4A0720), pc = Color(0xFF5E1834), onPc = Color(0xFFFFD9E4),
+    sec = Color(0xFF5ED9E8), onSec = Color(0xFF00323E), sc = Color(0xFF0E4650), onSc = Color(0xFFCFF5FA),
+    ter = Color(0xFFFFC857), onTer = Color(0xFF3A2800), tc = Color(0xFF4A3608), onTc = Color(0xFFFFE7AD),
     err = Color(0xFFFFB4AB), onErr = Color(0xFF690005), ec = Color(0xFF93000A), onEc = Color(0xFFFFDAD6),
     good = Color(0xFF7FD99E), gc = Color(0xFF0F3D22), onGc = Color(0xFFA6F0BC),
-    scrim = css(0x080604, 0.66f), dock = css(0x221D16, 0.97f), bezel = Color(0xFF0A0806), onBadge = Color(0xFF14110D),
-    bPremiere = Color(0xFFE58CDB), bFinale = Color(0xFFFF8A80), bDrop = Color(0xFF6BD3DE), bNew = Color(0xFF8FD69F),
-    bSoon = Color(0xFFF2B65A), bHooked = Color(0xFFFF9A82), bBehind = Color(0xFF98A4E8), bBinge = Color(0xFFC2A6EC),
-    seq1 = Color(0xFF3A2A20), seq2 = Color(0xFF5C3A2A), seq3 = Color(0xFF8A5038), seq4 = Color(0xFFC26E55), seq5 = Color(0xFFFFB4A6),
+    scrim = Color(0xB2070205), dock = Color(0xF721151C), bezel = Color(0xFF0A0508), onBadge = Color(0xFF160D12),
+    bPremiere = Color(0xFFD8B4FE), bFinale = Color(0xFFFF8FA8), bDrop = Color(0xFF5CD6F5), bNew = Color(0xFF4CE0A5),
+    bSoon = Color(0xFFFFD166), bHooked = Color(0xFFFF9F8A), bBehind = Color(0xFFA5B4FF), bBinge = Color(0xFFE0A8FF),
+    seq1 = Color(0xFF3A1828), seq2 = Color(0xFF5A203A), seq3 = Color(0xFF8A2A4E), seq4 = Color(0xFFC43A6C), seq5 = Color(0xFFFF7DA8),
 )
-
-
-/** Projection — cobalt & butter on ivory; Space Grotesk titles, ticket-tight corners. */
-val ProjectionLight = ReelColors(
-    preset = PROJECTION_DIRECTION, isDark = false,
-    bg = Color(0xFFFAF6EC), surface = Color(0xFFFFFFFF), s2 = Color(0xFFEEE9DE), s3 = Color(0xFFDFD8C8),
-    ink = Color(0xFF11184A), ink2 = Color(0xFF4C5270), outline = Color(0xFF7C82A0), line = css(0x11184A, 0.12f),
-    pri = Color(0xFF1D3FD6), onPri = Color.White, pc = Color(0xFFDCE4FF), onPc = Color(0xFF0A1466),
-    sec = Color(0xFFC2410C), onSec = Color.White, sc = Color(0xFFFFE1D1), onSc = Color(0xFF4A1400),
-    ter = Color(0xFF0F766E), onTer = Color.White, tc = Color(0xFFCDF5EE), onTc = Color(0xFF00332E),
-    err = Color(0xFFBA1A1A), onErr = Color.White, ec = Color(0xFFFFDAD6), onEc = Color(0xFF410002),
+/** Evergreen — forest green, coral and deep teal on soft white; Plus Jakarta Sans ExtraBold, rounded 28px corners. */
+val EvergreenLight = ReelColors(
+    preset = EVERGREEN_DIRECTION, isDark = false,
+    bg = Color(0xFFF3F7F2), surface = Color(0xFFFFFFFF), s2 = Color(0xFFE4EEE5), s3 = Color(0xFFCFDFD1),
+    ink = Color(0xFF0F2318), ink2 = Color(0xFF43584C), outline = Color(0xFF72887A), line = Color(0x1E0F2318),
+    pri = Color(0xFF166534), onPri = Color(0xFFFFFFFF), pc = Color(0xFFC9F0D4), onPc = Color(0xFF042B12),
+    sec = Color(0xFFD9480F), onSec = Color(0xFFFFFFFF), sc = Color(0xFFFFDBCB), onSc = Color(0xFF3E1200),
+    ter = Color(0xFF0F766E), onTer = Color(0xFFFFFFFF), tc = Color(0xFFC8F3EE), onTc = Color(0xFF00332E),
+    err = Color(0xFFBA1A1A), onErr = Color(0xFFFFFFFF), ec = Color(0xFFFFDAD6), onEc = Color(0xFF410002),
     good = Color(0xFF1B6B3A), gc = Color(0xFFCDEFD6), onGc = Color(0xFF052B13),
-    scrim = css(0x0A0E24, 0.55f), dock = css(0xFFFFFF, 0.97f), bezel = Color(0xFF0C1028), onBadge = Color.White,
-    bPremiere = Color(0xFF7C3AED), bFinale = Color(0xFFD92D4B), bDrop = Color(0xFF0E7490), bNew = Color(0xFF0B8F62),
-    bSoon = Color(0xFFB45309), bHooked = Color(0xFFE2553D), bBehind = Color(0xFF3B4CCA), bBinge = Color(0xFF6D28D9),
-    seq1 = Color(0xFFE3E9FF), seq2 = Color(0xFFC6D2FF), seq3 = Color(0xFF9FB4FF), seq4 = Color(0xFF5E7DFF), seq5 = Color(0xFF1D3FD6),
+    scrim = Color(0x8408160E), dock = Color(0xF7FFFFFF), bezel = Color(0xFF0A1B12), onBadge = Color(0xFFFFFFFF),
+    bPremiere = Color(0xFF7C3AED), bFinale = Color(0xFFBE123C), bDrop = Color(0xFF0E7490), bNew = Color(0xFF166534),
+    bSoon = Color(0xFFB45309), bHooked = Color(0xFFD9480F), bBehind = Color(0xFF4338CA), bBinge = Color(0xFF6D28D9),
+    seq1 = Color(0xFFD7F2E0), seq2 = Color(0xFFAEE5C4), seq3 = Color(0xFF7DD5A6), seq4 = Color(0xFF3FAF78), seq5 = Color(0xFF166534),
 )
-val ProjectionDark = ReelColors(
-    preset = PROJECTION_DIRECTION, isDark = true,
-    bg = Color(0xFF0A0E24), surface = Color(0xFF121838), s2 = Color(0xFF1B2248), s3 = Color(0xFF283060),
-    ink = Color(0xFFF4F1E6), ink2 = Color(0xFFAEB6D8), outline = Color(0xFF7E86B0), line = css(0xF4F1E6, 0.12f),
-    pri = Color(0xFFFFD166), onPri = Color(0xFF1A1400), pc = Color(0xFF4A3A0F), onPc = Color(0xFFFFE9B0),
-    sec = Color(0xFFFF8A5B), onSec = Color(0xFF3A1000), sc = Color(0xFF5A2412), onSc = Color(0xFFFFD9C8),
-    ter = Color(0xFF5EEAD4), onTer = Color(0xFF00382F), tc = Color(0xFF0E4A44), onTc = Color(0xFFB8F5EC),
+val EvergreenDark = ReelColors(
+    preset = EVERGREEN_DIRECTION, isDark = true,
+    bg = Color(0xFF08130D), surface = Color(0xFF0E1D14), s2 = Color(0xFF152A1D), s3 = Color(0xFF1F3A29),
+    ink = Color(0xFFEEF8F0), ink2 = Color(0xFFAFC8B8), outline = Color(0xFF7B9786), line = Color(0x1EEEF8F0),
+    pri = Color(0xFF5FD08A), onPri = Color(0xFF00351A), pc = Color(0xFF0F4A2A), onPc = Color(0xFFC9F0D4),
+    sec = Color(0xFFFF8F6B), onSec = Color(0xFF3E1200), sc = Color(0xFF5A2110), onSc = Color(0xFFFFDBCB),
+    ter = Color(0xFF5EEAD4), onTer = Color(0xFF00332E), tc = Color(0xFF0F4A44), onTc = Color(0xFFC8F3EE),
     err = Color(0xFFFFB4AB), onErr = Color(0xFF690005), ec = Color(0xFF93000A), onEc = Color(0xFFFFDAD6),
     good = Color(0xFF7FD99E), gc = Color(0xFF0F3D22), onGc = Color(0xFFA6F0BC),
-    scrim = css(0x030510, 0.68f), dock = css(0x121838, 0.97f), bezel = Color(0xFF04061A), onBadge = Color(0xFF0A0E24),
-    bPremiere = Color(0xFFC4A0FF), bFinale = Color(0xFFFF8FA3), bDrop = Color(0xFF5CD6F5), bNew = Color(0xFF4CE0A5),
-    bSoon = Color(0xFFFFD166), bHooked = Color(0xFFFF9A7A), bBehind = Color(0xFF9BA8FF), bBinge = Color(0xFFC4B5FD),
-    seq1 = Color(0xFF1A2450), seq2 = Color(0xFF24357A), seq3 = Color(0xFF3249B8), seq4 = Color(0xFF4E6BFF), seq5 = Color(0xFFFFD166),
+    scrim = Color(0xB2020704), dock = Color(0xF70E1D14), bezel = Color(0xFF020704), onBadge = Color(0xFF08130D),
+    bPremiere = Color(0xFFC4B5FD), bFinale = Color(0xFFFF8A90), bDrop = Color(0xFF5CD6F5), bNew = Color(0xFF4CE0A5),
+    bSoon = Color(0xFFFFD166), bHooked = Color(0xFFFF9F8A), bBehind = Color(0xFF9BB4FF), bBinge = Color(0xFFC4B5FD),
+    seq1 = Color(0xFF123021), seq2 = Color(0xFF1A4A31), seq3 = Color(0xFF256844), seq4 = Color(0xFF3A9F6B), seq5 = Color(0xFF5FD08A),
 )
-
-/** Velvet — aubergine & orchid with apricot; DM Serif Display titles, plush corners. */
-val VelvetLight = ReelColors(
-    preset = VELVET_DIRECTION, isDark = false,
-    bg = Color(0xFFFAF2EB), surface = Color(0xFFFFFCF8), s2 = Color(0xFFF1E6DC), s3 = Color(0xFFE4D4C7),
-    ink = Color(0xFF2D1633), ink2 = Color(0xFF6A5468), outline = Color(0xFF8F7A8C), line = css(0x2D1633, 0.12f),
-    pri = Color(0xFF8A2E6B), onPri = Color.White, pc = Color(0xFFFFD9E8), onPc = Color(0xFF3E0628),
-    sec = Color(0xFF0E7C6B), onSec = Color.White, sc = Color(0xFFC4F1E6), onSc = Color(0xFF00332C),
-    ter = Color(0xFFC75B39), onTer = Color.White, tc = Color(0xFFFFE0D2), onTc = Color(0xFF3F1100),
-    err = Color(0xFFBA1A1A), onErr = Color.White, ec = Color(0xFFFFDAD6), onEc = Color(0xFF410002),
-    good = Color(0xFF1B6B3A), gc = Color(0xFFCDEFD6), onGc = Color(0xFF052B13),
-    scrim = css(0x180A1A, 0.52f), dock = css(0xFFFCF8, 0.97f), bezel = Color(0xFF1B0E1F), onBadge = Color.White,
-    bPremiere = Color(0xFFA21CAF), bFinale = Color(0xFFC2185B), bDrop = Color(0xFF0E7490), bNew = Color(0xFF0B8F5A),
-    bSoon = Color(0xFFB45309), bHooked = Color(0xFFD14A3E), bBehind = Color(0xFF5B3FD9), bBinge = Color(0xFF7C3AED),
-    seq1 = Color(0xFFF6DDE8), seq2 = Color(0xFFEFBDD4), seq3 = Color(0xFFE49ABB), seq4 = Color(0xFFD2719E), seq5 = Color(0xFF8A2E6B),
-)
-val VelvetDark = ReelColors(
-    preset = VELVET_DIRECTION, isDark = true,
-    bg = Color(0xFF140E18), surface = Color(0xFF1D1524), s2 = Color(0xFF281E31), s3 = Color(0xFF372A43),
-    ink = Color(0xFFF6EDF4), ink2 = Color(0xFFBFAFC0), outline = Color(0xFF8C7A92), line = css(0xF6EDF4, 0.12f),
-    pri = Color(0xFFFFA8D2), onPri = Color(0xFF4A0A2C), pc = Color(0xFF5A1640), onPc = Color(0xFFFFD6EA),
-    sec = Color(0xFF64D9C4), onSec = Color(0xFF00382F), sc = Color(0xFF0D443C), onSc = Color(0xFFB5F2E8),
-    ter = Color(0xFFFFB38A), onTer = Color(0xFF4A1500), tc = Color(0xFF5A2A12), onTc = Color(0xFFFFD9C8),
-    err = Color(0xFFFFB4AB), onErr = Color(0xFF690005), ec = Color(0xFF93000A), onEc = Color(0xFFFFDAD6),
-    good = Color(0xFF7FD99E), gc = Color(0xFF0F3D22), onGc = Color(0xFFA6F0BC),
-    scrim = css(0x08040A, 0.68f), dock = css(0x1D1524, 0.97f), bezel = Color(0xFF07040A), onBadge = Color(0xFF160C1B),
-    bPremiere = Color(0xFFE58CDB), bFinale = Color(0xFFFF8A9E), bDrop = Color(0xFF5CD6F5), bNew = Color(0xFF4CE0A5),
-    bSoon = Color(0xFFFFB86B), bHooked = Color(0xFFFF9F8A), bBehind = Color(0xFFA8A0FF), bBinge = Color(0xFFC9A8FF),
-    seq1 = Color(0xFF2E1B36), seq2 = Color(0xFF4A2448), seq3 = Color(0xFF70305F), seq4 = Color(0xFFA64783), seq5 = Color(0xFFFFA8D2),
-)
-
-/** Festival — forest & saffron; Outfit titles, friendly radii. */
-val FestivalLight = ReelColors(
-    preset = FESTIVAL_DIRECTION, isDark = false,
-    bg = Color(0xFFF5F1E4), surface = Color(0xFFFFFDF6), s2 = Color(0xFFEBE4D0), s3 = Color(0xFFDDD3BA),
-    ink = Color(0xFF14261C), ink2 = Color(0xFF51604F), outline = Color(0xFF7F8C7E), line = css(0x14261C, 0.12f),
-    pri = Color(0xFF176B45), onPri = Color.White, pc = Color(0xFFCDEFD9), onPc = Color(0xFF04301B),
-    sec = Color(0xFF0E7490), onSec = Color.White, sc = Color(0xFFC6F1FA), onSc = Color(0xFF00323E),
-    ter = Color(0xFFB45309), onTer = Color.White, tc = Color(0xFFFFE5B8), onTc = Color(0xFF3D2400),
-    err = Color(0xFFBA1A1A), onErr = Color.White, ec = Color(0xFFFFDAD6), onEc = Color(0xFF410002),
-    good = Color(0xFF1B6B3A), gc = Color(0xFFCDEFD6), onGc = Color(0xFF052B13),
-    scrim = css(0x0A140E, 0.55f), dock = css(0xFFFDF6, 0.97f), bezel = Color(0xFF0B1710), onBadge = Color.White,
-    bPremiere = Color(0xFF9B2C8F), bFinale = Color(0xFFBE123C), bDrop = Color(0xFF0E7490), bNew = Color(0xFF047857),
-    bSoon = Color(0xFFB45309), bHooked = Color(0xFFD14A3E), bBehind = Color(0xFF4338CA), bBinge = Color(0xFF6D28D9),
-    seq1 = Color(0xFFE3EFD2), seq2 = Color(0xFFC8E4A8), seq3 = Color(0xFFA3CF7A), seq4 = Color(0xFF6FAE59), seq5 = Color(0xFF176B45),
-)
-val FestivalDark = ReelColors(
-    preset = FESTIVAL_DIRECTION, isDark = true,
-    bg = Color(0xFF0C1712), surface = Color(0xFF13241C), s2 = Color(0xFF1B3127), s3 = Color(0xFF264435),
-    ink = Color(0xFFF2EFE3), ink2 = Color(0xFFA9B8A9), outline = Color(0xFF7E9486), line = css(0xF2EFE3, 0.12f),
-    pri = Color(0xFFFFC857), onPri = Color(0xFF3A2800), pc = Color(0xFF4A3A10), onPc = Color(0xFFFFE7AD),
-    sec = Color(0xFF4AD9C0), onSec = Color(0xFF00382F), sc = Color(0xFF0E4B44), onSc = Color(0xFFA9F2E3),
-    ter = Color(0xFFFF9E6B), onTer = Color(0xFF4A1500), tc = Color(0xFF5A2A10), onTc = Color(0xFFFFDAC8),
-    err = Color(0xFFFFB4AB), onErr = Color(0xFF690005), ec = Color(0xFF93000A), onEc = Color(0xFFFFDAD6),
-    good = Color(0xFF7FD99E), gc = Color(0xFF0F3D22), onGc = Color(0xFFA6F0BC),
-    scrim = css(0x030805, 0.68f), dock = css(0x13241C, 0.97f), bezel = Color(0xFF050B08), onBadge = Color(0xFF0B1410),
-    bPremiere = Color(0xFFE58CDB), bFinale = Color(0xFFFF8A80), bDrop = Color(0xFF5CD6F5), bNew = Color(0xFF4CE0A5),
-    bSoon = Color(0xFFFFD166), bHooked = Color(0xFFFF9F8A), bBehind = Color(0xFF98A4E8), bBinge = Color(0xFFC2A6EC),
-    seq1 = Color(0xFF1E2F22), seq2 = Color(0xFF2F4A2F), seq3 = Color(0xFF46693C), seq4 = Color(0xFF7A9A4E), seq5 = Color(0xFFFFC857),
-)
-
-/** Noir — graphite & citrus; Space Grotesk titles, the sharpest corners. */
-val NoirLight = ReelColors(
-    preset = NOIR_DIRECTION, isDark = false,
-    bg = Color(0xFFF6F5F1), surface = Color(0xFFFFFFFF), s2 = Color(0xFFEBEAE4), s3 = Color(0xFFDAD8D0),
-    ink = Color(0xFF101112), ink2 = Color(0xFF55585C), outline = Color(0xFF7E8186), line = css(0x101112, 0.12f),
-    pri = Color(0xFF17181A), onPri = Color.White, pc = Color(0xFFE8FF9E), onPc = Color(0xFF1E2A00),
-    sec = Color(0xFF2D5BFF), onSec = Color.White, sc = Color(0xFFDCE4FF), onSc = Color(0xFF0A1466),
-    ter = Color(0xFFFF5C1A), onTer = Color.White, tc = Color(0xFFFFE0D2), onTc = Color(0xFF3F1100),
-    err = Color(0xFFBA1A1A), onErr = Color.White, ec = Color(0xFFFFDAD6), onEc = Color(0xFF410002),
-    good = Color(0xFF1B6B3A), gc = Color(0xFFCDEFD6), onGc = Color(0xFF052B13),
-    scrim = css(0x0A0A0C, 0.54f), dock = css(0xFFFFFF, 0.97f), bezel = Color(0xFF0B0B0C), onBadge = Color.White,
-    bPremiere = Color(0xFF9B2C8F), bFinale = Color(0xFFC2185B), bDrop = Color(0xFF0E7490), bNew = Color(0xFF0B8F62),
-    bSoon = Color(0xFFB45309), bHooked = Color(0xFFD14A3E), bBehind = Color(0xFF4338CA), bBinge = Color(0xFF6D28D9),
-    seq1 = Color(0xFFEFEFE9), seq2 = Color(0xFFD9D9D1), seq3 = Color(0xFFB8B8AF), seq4 = Color(0xFF7C7D77), seq5 = Color(0xFF17181A),
-)
-val NoirDark = ReelColors(
-    preset = NOIR_DIRECTION, isDark = true,
-    bg = Color(0xFF0A0A0B), surface = Color(0xFF131415), s2 = Color(0xFF1C1D1F), s3 = Color(0xFF292A2D),
-    ink = Color(0xFFF4F4F0), ink2 = Color(0xFFA6A8AB), outline = Color(0xFF7B7E82), line = css(0xF4F4F0, 0.12f),
-    pri = Color(0xFFD4FF3F), onPri = Color(0xFF1A2400), pc = Color(0xFF33400A), onPc = Color(0xFFE6FFA8),
-    sec = Color(0xFF7AA2FF), onSec = Color(0xFF06164A), sc = Color(0xFF1B2D66), onSc = Color(0xFFD6E0FF),
-    ter = Color(0xFFFF7A45), onTer = Color(0xFF3A1000), tc = Color(0xFF571F0B), onTc = Color(0xFFFFD9C8),
-    err = Color(0xFFFFB4AB), onErr = Color(0xFF690005), ec = Color(0xFF93000A), onEc = Color(0xFFFFDAD6),
-    good = Color(0xFF7FD99E), gc = Color(0xFF0F3D22), onGc = Color(0xFFA6F0BC),
-    scrim = css(0x000000, 0.7f), dock = css(0x131415, 0.97f), bezel = Color(0xFF000000), onBadge = Color(0xFF0B0B0C),
-    bPremiere = Color(0xFFE58CDB), bFinale = Color(0xFFFF8A80), bDrop = Color(0xFF5CD6F5), bNew = Color(0xFF4CE0A5),
-    bSoon = Color(0xFFFFD166), bHooked = Color(0xFFFF9F8A), bBehind = Color(0xFF98A4E8), bBinge = Color(0xFFC2A6EC),
-    seq1 = Color(0xFF1E1F21), seq2 = Color(0xFF2D2F32), seq3 = Color(0xFF4A4C50), seq4 = Color(0xFF8A8C90), seq5 = Color(0xFFD4FF3F),
-)
-
 fun reelColorsFor(direction: Int, dark: Boolean): ReelColors = when (direction) {
-    NEON_DIRECTION -> if (dark) NeonDark else NeonLight
-    MATINEE_DIRECTION -> if (dark) MatineeDark else MatineeLight
-    PROJECTION_DIRECTION -> if (dark) ProjectionDark else ProjectionLight
-    VELVET_DIRECTION -> if (dark) VelvetDark else VelvetLight
-    FESTIVAL_DIRECTION -> if (dark) FestivalDark else FestivalLight
-    NOIR_DIRECTION -> if (dark) NoirDark else NoirLight
-    else -> if (dark) ReelDark else ReelLight
+    DAYLIGHT_DIRECTION -> if (dark) DaylightDark else DaylightLight
+    PEONY_DIRECTION -> if (dark) PeonyDark else PeonyLight
+    EVERGREEN_DIRECTION -> if (dark) EvergreenDark else EvergreenLight
+    else -> if (dark) UltravioletDark else UltravioletLight
 }
 
-val LocalReelColors = staticCompositionLocalOf { ReelLight }
+val LocalReelColors = staticCompositionLocalOf { UltravioletLight }
 
 object Reel {
     val colors: ReelColors
@@ -343,64 +243,39 @@ data class ReelShapeSet(
     val small: RoundedCornerShape,
 )
 
-private val ReelShapeSetReel = ReelShapeSet(
-    card = RoundedCornerShape(24.dp), tile = RoundedCornerShape(16.dp), poster = RoundedCornerShape(16.dp),
-    button = RoundedCornerShape(22.dp), buttonSmall = RoundedCornerShape(16.dp), chip = RoundedCornerShape(12.dp),
-    field = RoundedCornerShape(14.dp), badge = RoundedCornerShape(6.dp),
-    sheet = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), small = RoundedCornerShape(12.dp),
-)
-
-private val ReelShapeSetNeon = ReelShapeSet(
+private val ReelShapeSetUltraviolet = ReelShapeSet(
     card = RoundedCornerShape(28.dp), tile = RoundedCornerShape(20.dp), poster = RoundedCornerShape(20.dp),
-    button = RoundedCornerShape(26.dp), buttonSmall = RoundedCornerShape(20.dp), chip = RoundedCornerShape(12.dp),
-    field = RoundedCornerShape(14.dp), badge = RoundedCornerShape(6.dp),
-    sheet = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), small = RoundedCornerShape(12.dp),
+    button = RoundedCornerShape(24.dp), buttonSmall = RoundedCornerShape(18.dp), chip = RoundedCornerShape(14.dp),
+    field = RoundedCornerShape(16.dp), badge = RoundedCornerShape(8.dp),
+    sheet = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), small = RoundedCornerShape(14.dp),
 )
-
-private val ReelShapeSetMatinee = ReelShapeSet(
-    card = RoundedCornerShape(18.dp), tile = RoundedCornerShape(12.dp), poster = RoundedCornerShape(10.dp),
-    button = RoundedCornerShape(14.dp), buttonSmall = RoundedCornerShape(8.dp), chip = RoundedCornerShape(12.dp),
-    field = RoundedCornerShape(14.dp), badge = RoundedCornerShape(6.dp),
-    sheet = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), small = RoundedCornerShape(12.dp),
+private val ReelShapeSetDaylight = ReelShapeSet(
+    card = RoundedCornerShape(26.dp), tile = RoundedCornerShape(18.dp), poster = RoundedCornerShape(18.dp),
+    button = RoundedCornerShape(22.dp), buttonSmall = RoundedCornerShape(16.dp), chip = RoundedCornerShape(12.dp),
+    field = RoundedCornerShape(14.dp), badge = RoundedCornerShape(7.dp),
+    sheet = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), small = RoundedCornerShape(12.dp),
 )
-
-
-private val ReelShapeSetProjection = ReelShapeSet(
-    card = RoundedCornerShape(20.dp), tile = RoundedCornerShape(14.dp), poster = RoundedCornerShape(12.dp),
-    button = RoundedCornerShape(18.dp), buttonSmall = RoundedCornerShape(12.dp), chip = RoundedCornerShape(12.dp),
-    field = RoundedCornerShape(14.dp), badge = RoundedCornerShape(6.dp),
-    sheet = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), small = RoundedCornerShape(12.dp),
+private val ReelShapeSetPeony = ReelShapeSet(
+    card = RoundedCornerShape(28.dp), tile = RoundedCornerShape(20.dp), poster = RoundedCornerShape(20.dp),
+    button = RoundedCornerShape(24.dp), buttonSmall = RoundedCornerShape(18.dp), chip = RoundedCornerShape(14.dp),
+    field = RoundedCornerShape(16.dp), badge = RoundedCornerShape(8.dp),
+    sheet = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), small = RoundedCornerShape(14.dp),
 )
-private val ReelShapeSetVelvet = ReelShapeSet(
-    card = RoundedCornerShape(30.dp), tile = RoundedCornerShape(22.dp), poster = RoundedCornerShape(22.dp),
-    button = RoundedCornerShape(28.dp), buttonSmall = RoundedCornerShape(22.dp), chip = RoundedCornerShape(12.dp),
-    field = RoundedCornerShape(14.dp), badge = RoundedCornerShape(6.dp),
-    sheet = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), small = RoundedCornerShape(12.dp),
-)
-private val ReelShapeSetFestival = ReelShapeSet(
-    card = RoundedCornerShape(22.dp), tile = RoundedCornerShape(16.dp), poster = RoundedCornerShape(16.dp),
-    button = RoundedCornerShape(20.dp), buttonSmall = RoundedCornerShape(14.dp), chip = RoundedCornerShape(12.dp),
-    field = RoundedCornerShape(14.dp), badge = RoundedCornerShape(6.dp),
-    sheet = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), small = RoundedCornerShape(12.dp),
-)
-private val ReelShapeSetNoir = ReelShapeSet(
-    card = RoundedCornerShape(14.dp), tile = RoundedCornerShape(10.dp), poster = RoundedCornerShape(8.dp),
-    button = RoundedCornerShape(12.dp), buttonSmall = RoundedCornerShape(6.dp), chip = RoundedCornerShape(12.dp),
-    field = RoundedCornerShape(14.dp), badge = RoundedCornerShape(6.dp),
-    sheet = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), small = RoundedCornerShape(12.dp),
+private val ReelShapeSetEvergreen = ReelShapeSet(
+    card = RoundedCornerShape(28.dp), tile = RoundedCornerShape(20.dp), poster = RoundedCornerShape(20.dp),
+    button = RoundedCornerShape(24.dp), buttonSmall = RoundedCornerShape(18.dp), chip = RoundedCornerShape(14.dp),
+    field = RoundedCornerShape(16.dp), badge = RoundedCornerShape(8.dp),
+    sheet = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), small = RoundedCornerShape(14.dp),
 )
 
 private fun reelShapeSetFor(direction: Int): ReelShapeSet = when (direction) {
-    NEON_DIRECTION -> ReelShapeSetNeon
-    MATINEE_DIRECTION -> ReelShapeSetMatinee
-    PROJECTION_DIRECTION -> ReelShapeSetProjection
-    VELVET_DIRECTION -> ReelShapeSetVelvet
-    FESTIVAL_DIRECTION -> ReelShapeSetFestival
-    NOIR_DIRECTION -> ReelShapeSetNoir
-    else -> ReelShapeSetReel
+    DAYLIGHT_DIRECTION -> ReelShapeSetDaylight
+    PEONY_DIRECTION -> ReelShapeSetPeony
+    EVERGREEN_DIRECTION -> ReelShapeSetEvergreen
+    else -> ReelShapeSetUltraviolet
 }
 
-val LocalReelShapes = staticCompositionLocalOf { ReelShapeSetReel }
+val LocalReelShapes = staticCompositionLocalOf { ReelShapeSetUltraviolet }
 
 object ReelShapes {
     val card: RoundedCornerShape @Composable get() = LocalReelShapes.current.card
@@ -452,11 +327,60 @@ val PlexMonoFamily = FontFamily(
     Font(R.font.ibm_plex_mono_semibold, FontWeight.W600),
 )
 
+val ArchivoFamily = FontFamily(
+    Font(R.font.archivo_extrabold, FontWeight.ExtraBold),
+)
+
+val BigShouldersFamily = FontFamily(
+    Font(R.font.big_shoulders_display_extrabold, FontWeight.ExtraBold),
+)
+
+val SoraFamily = FontFamily(
+    Font(R.font.sora_semibold, FontWeight.SemiBold),
+    Font(R.font.sora_bold, FontWeight.Bold),
+)
+
+val BricolageFamily = FontFamily(
+    Font(R.font.bricolage_grotesque_semibold, FontWeight.SemiBold),
+    Font(R.font.bricolage_grotesque_bold, FontWeight.Bold),
+)
+
+val PlusJakartaFamily = FontFamily(
+    Font(R.font.plus_jakarta_sans_extrabold, FontWeight.ExtraBold),
+)
+
 private val tightLine = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
 /** The display face for a direction, usable outside the composition (e.g. previews). */
 fun reelDisplayStyle(direction: Int, size: Float, italic: Boolean = false): TextStyle = when (direction) {
-    NEON_DIRECTION, PROJECTION_DIRECTION, NOIR_DIRECTION -> TextStyle(
+    DAYLIGHT_DIRECTION -> TextStyle(
+        fontFamily = SoraFamily,
+        fontWeight = FontWeight.Bold,
+        fontStyle = FontStyle.Normal,
+        fontSize = size.sp,
+        lineHeight = (size * 1.04f).sp,
+        letterSpacing = (-0.03f * size).sp,
+        lineHeightStyle = tightLine,
+    )
+    PEONY_DIRECTION -> TextStyle(
+        fontFamily = BricolageFamily,
+        fontWeight = FontWeight.Bold,
+        fontStyle = FontStyle.Normal,
+        fontSize = size.sp,
+        lineHeight = (size * 1.02f).sp,
+        letterSpacing = (-0.03f * size).sp,
+        lineHeightStyle = tightLine,
+    )
+    EVERGREEN_DIRECTION -> TextStyle(
+        fontFamily = PlusJakartaFamily,
+        fontWeight = FontWeight.ExtraBold,
+        fontStyle = FontStyle.Normal,
+        fontSize = size.sp,
+        lineHeight = (size * 1.04f).sp,
+        letterSpacing = (-0.03f * size).sp,
+        lineHeightStyle = tightLine,
+    )
+    else -> TextStyle(
         fontFamily = SpaceGroteskFamily,
         fontWeight = FontWeight.Bold,
         fontStyle = FontStyle.Normal,
@@ -465,46 +389,10 @@ fun reelDisplayStyle(direction: Int, size: Float, italic: Boolean = false): Text
         letterSpacing = (-0.035f * size).sp,
         lineHeightStyle = tightLine,
     )
-    MATINEE_DIRECTION -> TextStyle(
-        fontFamily = InstrumentSerifFamily,
-        fontWeight = FontWeight.Normal,
-        fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
-        fontSize = size.sp,
-        lineHeight = (size * 1.0f).sp,
-        letterSpacing = (-0.005f * size).sp,
-        lineHeightStyle = tightLine,
-    )
-    VELVET_DIRECTION -> TextStyle(
-        fontFamily = DmSerifFamily,
-        fontWeight = FontWeight.Normal,
-        fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
-        fontSize = size.sp,
-        lineHeight = (size * 1.04f).sp,
-        letterSpacing = (-0.005f * size).sp,
-        lineHeightStyle = tightLine,
-    )
-    FESTIVAL_DIRECTION -> TextStyle(
-        fontFamily = OutfitFamily,
-        fontWeight = FontWeight.Bold,
-        fontStyle = FontStyle.Normal,
-        fontSize = size.sp,
-        lineHeight = (size * 1.02f).sp,
-        letterSpacing = (-0.03f * size).sp,
-        lineHeightStyle = tightLine,
-    )
-    else -> TextStyle(
-        fontFamily = InstrumentSerifFamily,
-        fontWeight = FontWeight.Normal,
-        fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
-        fontSize = size.sp,
-        lineHeight = (size * 1.0f).sp,
-        letterSpacing = (-0.01f * size).sp,
-        lineHeightStyle = tightLine,
-    )
 }
 
 object ReelType {
-    /** Big editorial serif — page titles, detail names, hero figures. Matinee and Reel use the serif; Neon uses its geometric grotesk. */
+    /** Big display face — page titles, detail names, hero figures: Space Grotesk on Ultraviolet, Sora on Daylight, Bricolage on Peony, Plus Jakarta on Evergreen. */
     @Composable
     fun display(size: Float = 32f, italic: Boolean = false): TextStyle =
         reelDisplayStyle(Reel.colors.preset, size, italic)
@@ -547,24 +435,31 @@ private fun ReelColors.toScheme() = if (isDark) {
     )
 }
 
+private const val UI_SCALE = 1.07f
+
 /**
  * @param themeMode 0 = follow system, 1 = dark, 2 = light (the app's stored preference).
- * @param directionIndex 0 = Reel, 1 = Neon, 2 = Matinee.
+ * @param directionIndex 0 = Ultraviolet, 1 = Daylight, 2 = Peony, 3 = Evergreen.
  */
 @Composable
-fun ReelTheme(themeMode: Int, directionIndex: Int = REEL_DIRECTION, content: @Composable () -> Unit) {
+fun ReelTheme(themeMode: Int, directionIndex: Int = ULTRAVIOLET_DIRECTION, content: @Composable () -> Unit) {
     val dark = when (themeMode) {
         1 -> true
         2 -> false
         else -> isSystemInDarkTheme()
     }
-    val direction = directionIndex.coerceIn(REEL_DIRECTION, NOIR_DIRECTION)
+    val direction = directionIndex.coerceIn(ULTRAVIOLET_DIRECTION, LAST_REEL_DIRECTION)
     val colors = reelColorsFor(direction, dark)
     val shapes = reelShapeSetFor(direction)
     val scheme = colors.toScheme()
+    // Tighter than stock Android metrics: every dp/sp in the Reel UI renders ~7% smaller
+    // so more posters and controls fit on screen without changing the layout code.
+    val base = LocalDensity.current
+    val compact = Density(base.density * UI_SCALE, base.fontScale)
     CompositionLocalProvider(
         LocalReelColors provides colors,
         LocalReelShapes provides shapes,
+        LocalDensity provides compact,
     ) {
         val typography = Typography(
             bodyLarge = ReelType.body(15f),

@@ -565,7 +565,7 @@ private fun LibraryListRow(item: MediaItemEntity, core: LibraryCore, onClick: ()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .reelClickable(pressScale = 0.985f, onClick = onClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

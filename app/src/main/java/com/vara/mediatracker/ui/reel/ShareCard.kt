@@ -191,16 +191,16 @@ object ShareCardPalettes {
         )
     }
 
-    private fun parseHex(hex: String?): Int? {
+    internal fun parseHex(hex: String?): Int? {
         val raw = hex?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val withHash = if (raw.startsWith("#")) raw else "#$raw"
         return runCatching { Color.parseColor(withHash) }.getOrNull()
     }
 
-    private fun contrastOn(color: Int): Int =
+    internal fun contrastOn(color: Int): Int =
         if (ColorUtils.calculateLuminance(color) > 0.48) 0xFF1B1509.toInt() else 0xFFFFF7EC.toInt()
 
-    private fun deriveSecondary(primary: Int): Int {
+    internal fun deriveSecondary(primary: Int): Int {
         val hsl = FloatArray(3)
         ColorUtils.colorToHSL(primary, hsl)
         hsl[0] = (hsl[0] + 150f) % 360f
@@ -210,7 +210,7 @@ object ShareCardPalettes {
     }
 
     /** Most vibrant average colour of a poster, used when the Mac palette is missing. */
-    private fun colourFromPoster(bitmap: Bitmap?): Int? {
+    internal fun colourFromPoster(bitmap: Bitmap?): Int? {
         if (bitmap == null) return null
         val stepX = (bitmap.width / 28).coerceAtLeast(1)
         val stepY = (bitmap.height / 40).coerceAtLeast(1)
@@ -266,10 +266,10 @@ object ShareCardRenderer {
 
     private fun displayTypeface(context: Context, preset: Int, italic: Boolean = false): Typeface {
         val res = when (preset) {
-            VELVET_DIRECTION -> if (italic) R.font.dm_serif_display_italic else R.font.dm_serif_display_regular
-            FESTIVAL_DIRECTION -> R.font.outfit_bold
-            NEON_DIRECTION, PROJECTION_DIRECTION, NOIR_DIRECTION -> R.font.space_grotesk_bold
-            else -> if (italic) R.font.instrument_serif_italic else R.font.instrument_serif_regular
+            DAYLIGHT_DIRECTION -> R.font.sora_bold
+            PEONY_DIRECTION -> R.font.bricolage_grotesque_bold
+            EVERGREEN_DIRECTION -> R.font.plus_jakarta_sans_extrabold
+            else -> R.font.space_grotesk_bold
         }
         return ResourcesCompat.getFont(context, res) ?: Typeface.SERIF
     }

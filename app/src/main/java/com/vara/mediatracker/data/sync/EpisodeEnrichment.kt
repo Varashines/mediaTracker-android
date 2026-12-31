@@ -220,8 +220,8 @@ object EpisodeEnrichment {
             }
             if (seasonRows.isNotEmpty()) db.seasonDao().upsertSeasons(seasonRows)
 
-            // A Completed show that gains an episode airing after its completion is
-            // resuming, not still finished — mirror the Mac's reopen rule.
+            // A Completed show that gains a new/upcoming episode dated after its
+            // completion is resuming, not still finished — mirror the Mac's reopen rule.
             val refreshedShow = db.mediaDao().getMediaById(show.id)
             if (refreshedShow != null) {
                 val allEpisodes = db.mediaDao().getEpisodesListForShow(showId)

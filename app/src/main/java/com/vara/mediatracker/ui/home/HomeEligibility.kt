@@ -253,6 +253,25 @@ object HomeEligibility {
     }
 
     /**
+     * When a title should appear in Coming Soon, or null if it has nothing upcoming.
+     *
+     * Uses the same first-unwatched anchor as macOS `cachedNextAiringDate`. If that anchor
+     * exists but already aired (a backlog show like Matlock with S2 unwatched and S3 next
+     * month), the show is resumable, not upcoming — it must NOT fall through to a future
+     * season date. Season dates are only a fallback when no episode row carries an airing.
+     */
+    fun comingSoonInstant(
+        item: MediaItemEntity,
+        episodes: List<EpisodeEntity>,
+        seasonAirDates: List<Date> = emptyList(),
+        now: Date = Date()
+    ): Date? {
+        val direct = nextAiringInstant(item, episodes, now)
+        if (direct != null) return direct.takeIf { it.after(now) }
+        return seasonAirDates.filter { it.after(now) }.minByOrNull { it.time }
+    }
+
+    /**
      * Port of macOS `cachedNextAiringDate` (MediaItem+Sync.swift:233):
      * the air date of the FIRST UNWATCHED episode, falling back to the next
      * unaired one only when that episode has no air date.

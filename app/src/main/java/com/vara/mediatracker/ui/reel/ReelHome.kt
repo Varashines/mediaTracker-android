@@ -131,7 +131,7 @@ fun ReelHome(
                             .size(42.dp)
                             .clip(CircleShape)
                             .background(c.s2)
-                            .clickable(enabled = !syncing) { syncNow() },
+                            .reelClickable(enabled = !syncing, pressScale = 0.88f) { syncNow() },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (syncing) {
@@ -157,7 +157,7 @@ fun ReelHome(
 
         if (featured != null) {
             item {
-                Box(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp)) {
+                Box(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) {
                     TicketCard(
                         item = featured,
                         episodeTitle = featuredEpisode?.name?.takeIf { it.isNotBlank() },
@@ -174,7 +174,7 @@ fun ReelHome(
                     )
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -235,12 +235,12 @@ fun ReelHome(
                     title = "Continue watching",
                     actionLabel = "See all ${home.resumeItems.size}",
                     onAction = { onSeeAll("Continue watching", home.resumeItems) },
-                    modifier = Modifier.padding(horizontal = 18.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp).padding(top = 16.dp),
                 )
             }
             item {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(rail, key = { it.id }) { item ->
@@ -262,7 +262,7 @@ fun ReelHome(
                     title = "Coming soon",
                     actionLabel = if (home.comingSoonItems.isNotEmpty()) "See all ${home.comingSoonItems.size}" else null,
                     onAction = if (home.comingSoonItems.isNotEmpty()) onSeeComingSoon else null,
-                    modifier = Modifier.padding(horizontal = 18.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp).padding(top = 18.dp),
                 )
             }
             if (home.comingSoonItems.isNotEmpty()) {
@@ -340,7 +340,7 @@ private fun TicketCard(
             .fillMaxWidth()
             .clip(ReelShapes.card)
             .background(c.surface)
-            .clickable(onClick = onClick)
+            .reelClickable(pressScale = 0.975f, onClick = onClick)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(14.dp),

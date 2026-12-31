@@ -41,9 +41,8 @@ object BadgeComputer {
         val episodes = mediaDao.getAllEpisodesList()
         val byShow = episodes.groupBy { it.showId }
 
-        // Time-driven state repair: an episode can start airing without a new
-        // metadata fetch (its row already had a future air date). Reopen a Completed
-        // show when an unwatched episode has now aired after its completion.
+        // State repair: reopen a Completed show when it has an unwatched episode
+        // dated after its completion (aired or an upcoming new season).
         TrackingLogic.reopenCompletedShowsIfNewEpisodeAired(mediaDao, media, byShow, now)
 
         // TMDB's declared season lengths, so FINALE does not depend on how many

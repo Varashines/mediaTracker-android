@@ -42,6 +42,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -180,6 +193,23 @@ fun ReelRoot(
         }
     }
 
+    // Smooth tab changes: a short fade with a small horizontal drift.
+    @Composable
+    fun SectionSwitcher(current: Int) {
+        AnimatedContent(
+            targetState = current,
+            transitionSpec = {
+                (fadeIn(tween(240)) + slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it / 16 })
+                    .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 16 })
+                    .using(SizeTransform(clip = false))
+            },
+            label = "sectionTabs",
+            modifier = Modifier.fillMaxSize(),
+        ) { targetTab ->
+            SectionHost(targetTab)
+        }
+    }
+
     @Composable
     fun OverlayHost(current: ReelOverlay) {
         when (current) {
@@ -255,48 +285,114 @@ fun ReelRoot(
                     )
                     if (overlay is ReelOverlay.Detail) {
                         // List-detail: the section stays as the primary pane beside the title.
-                        Box(Modifier.weight(1f).fillMaxHeight()) { SectionHost(tab) }
-                        Box(Modifier.weight(1.25f).fillMaxHeight()) { OverlayHost(overlay) }
+                        Box(Modifier.weight(1f).fillMaxHeight()) { SectionSwitcher(tab) }
+                        Box(Modifier.weight(1.25f).fillMaxHeight()) {
+                            AnimatedContent(
+                                targetState = overlay,
+                                transitionSpec = {
+                                    (fadeIn(tween(240)) + slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it / 8 })
+                                        .togetherWith(fadeOut(tween(200)))
+                                        .using(SizeTransform(clip = false))
+                                },
+                                label = "detailPane",
+                                modifier = Modifier.fillMaxSize(),
+                            ) { current -> OverlayHost(current) }
+                        }
                     } else {
                         Box(Modifier.weight(1f).fillMaxHeight()) {
-                            if (overlay == null) SectionHost(tab) else OverlayHost(overlay)
+                            AnimatedContent(
+                                targetState = overlay,
+                                transitionSpec = {
+                                    val target = targetState
+                                    val enter = if (target == null) {
+                                        fadeIn(tween(220)) + slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it / 16 }
+                                    } else {
+                                        fadeIn(tween(220)) + slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it / 8 }
+                                    }
+                                    val exit = fadeOut(tween(180))
+                                    (enter togetherWith exit).using(SizeTransform(clip = false))
+                                },
+                                label = "paneOverlay",
+                                modifier = Modifier.fillMaxSize(),
+                            ) { current ->
+                                if (current == null) SectionSwitcher(tab) else OverlayHost(current)
+                            }
                         }
                     }
                 }
-            } else if (overlay == null) {
-                Box(Modifier.fillMaxSize()) {
-                    SectionHost(tab)
-                    ReelNavBar(
-                        selected = tab,
-                        onSelect = {
-                            stack = emptyList()
-                            tab = it
-                        },
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    )
-                }
-            } else if (overlay is ReelOverlay.Detail) {
-                // Compact: detail arrives as a sheet over the dimmed screen it came from.
-                Box(Modifier.fillMaxSize()) {
-                    val below = stack.getOrNull(stack.size - 2)
-                    Box(Modifier.fillMaxSize().clearAndSetSemantics {}) {
-                        if (below != null) OverlayHost(below) else SectionHost(tab)
-                    }
-                    CompactDetailArrival(
-                        item = overlay.item,
-                        container = container,
-                        badge = core.badges[overlay.item.id]?.badge,
-                        onBack = { stack = stack.dropLast(1) },
-                        onOpenMedia = { stack = stack + ReelOverlay.Detail(it) },
-                        onRemoved = { removed ->
-                            stack = stack.dropLast(1)
-                            undoRemoved = removed
-                            undoToken += 1
-                        },
-                    )
-                }
             } else {
-                OverlayHost(overlay)
+                // Compact: the section stays composed underneath; overlays animate above it,
+                // and the bottom nav slides away while an overlay is open.
+                Box(Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .then(if (overlay != null) Modifier.clearAndSetSemantics {} else Modifier)
+                    ) {
+                        SectionSwitcher(tab)
+                    }
+                    AnimatedVisibility(
+                        visible = overlay == null,
+                        enter = fadeIn(tween(200)) + slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 3 },
+                        exit = fadeOut(tween(160)) + slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 3 },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    ) {
+                        ReelNavBar(
+                            selected = tab,
+                            onSelect = {
+                                stack = emptyList()
+                                tab = it
+                            },
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                    AnimatedContent(
+                        targetState = overlay,
+                        transitionSpec = {
+                            val target = targetState
+                            val from = initialState
+                            when {
+                                target is ReelOverlay.Detail -> EnterTransition.None togetherWith ExitTransition.None
+                                target == null -> {
+                                    val exit = if (from is ReelOverlay.Detail) {
+                                        slideOutVertically(tween(280, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(220))
+                                    } else {
+                                        slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 5 } + fadeOut(tween(180))
+                                    }
+                                    EnterTransition.None togetherWith exit
+                                }
+                                else -> {
+                                    val enter = fadeIn(tween(220)) + slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 5 }
+                                    val exit = if (from is ReelOverlay.Detail) {
+                                        fadeOut(tween(180))
+                                    } else {
+                                        fadeOut(tween(140))
+                                    }
+                                    (enter togetherWith exit).using(SizeTransform(clip = false))
+                                }
+                            }
+                        },
+                        label = "compactOverlay",
+                        modifier = Modifier.fillMaxSize(),
+                    ) { current ->
+                        when (current) {
+                            null -> Box(Modifier.fillMaxSize())
+                            is ReelOverlay.Detail -> CompactDetailArrival(
+                                item = current.item,
+                                container = container,
+                                badge = core.badges[current.item.id]?.badge,
+                                onBack = { stack = stack.dropLast(1) },
+                                onOpenMedia = { stack = stack + ReelOverlay.Detail(it) },
+                                onRemoved = { removed ->
+                                    stack = stack.dropLast(1)
+                                    undoRemoved = removed
+                                    undoToken += 1
+                                },
+                            )
+                            else -> OverlayHost(current)
+                        }
+                    }
+                }
             }
         }
         }
@@ -325,7 +421,7 @@ fun ReelRoot(
                     "Undo",
                     style = ReelType.body(13f, androidx.compose.ui.text.font.FontWeight.W700),
                     color = Reel.colors.pri,
-                    modifier = Modifier.clickable {
+                    modifier = Modifier.reelClickable(pressScale = 0.9f) {
                         undoRemoved = null
                         val restoredAt = TrackingLogic.isoNow()
                         container.appScope.launch {
@@ -456,6 +552,7 @@ private fun ReelTitlesScreen(
                             .fillMaxWidth()
                             .clip(ReelShapes.tile)
                             .background(Reel.colors.surface)
+                            .reelClickable(pressScale = 0.985f) { onOpen(item) }
                             .padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),

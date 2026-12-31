@@ -233,7 +233,7 @@ private fun ExploreTab(
                                         .weight(1f)
                                         .clip(ReelShapes.tile)
                                         .background(c.s2)
-                                        .clickable {
+                                        .reelClickable(pressScale = 0.96f) {
                                             onOpenList(name, items.filter { item ->
                                                 item.network?.split(",")?.any { it.trim().equals(name, ignoreCase = true) } == true ||
                                                     providerNames(item).any { it.equals(name, ignoreCase = true) }
@@ -314,7 +314,7 @@ private fun ExploreTab(
                                         .weight(1f)
                                         .clip(ReelShapes.tile)
                                         .background(bg)
-                                        .clickable {
+                                        .reelClickable(pressScale = 0.96f) {
                                             onOpenList(name, items.filter { item ->
                                                 item.genres?.split(",")?.any { it.trim().equals(name, ignoreCase = true) } == true
                                             })
@@ -378,7 +378,7 @@ private fun ShelfTile(
         modifier = modifier
             .clip(ReelShapes.card)
             .background(bg)
-            .clickable(onClick = onClick)
+            .reelClickable(pressScale = 0.96f, onClick = onClick)
             .padding(14.dp),
     ) {
         Text(label, style = ReelType.display(22f), color = fg, maxLines = 1)
@@ -426,7 +426,7 @@ private fun CollectionsTab(
                             modifier = Modifier
                                 .clip(ReelShapes.card)
                                 .background(bg)
-                                .clickable { onOpenList(collection.name, membership[collection.id].orEmpty()) }
+                                .reelClickable(pressScale = 0.97f) { onOpenList(collection.name, membership[collection.id].orEmpty()) }
                                 .padding(12.dp)
                                 .widthIn(min = 140.dp, max = 190.dp),
                         ) {
@@ -544,7 +544,7 @@ private fun CollectionRow(
 ) {
     val c = Reel.colors
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().reelClickable(pressScale = 0.98f, onClick = onClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

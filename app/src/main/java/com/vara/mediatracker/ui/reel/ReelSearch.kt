@@ -219,7 +219,7 @@ fun ReelSearch(
                         Icons.Outlined.Close,
                         "Clear",
                         tint = c.ink2,
-                        modifier = Modifier.size(18.dp).clickable { query = "" },
+                        modifier = Modifier.size(18.dp).reelClickable(pressScale = 0.85f) { query = "" },
                     )
                 }
             }
@@ -363,7 +363,7 @@ private fun remoteMeta(result: TMDBSearchItem): String {
 private fun SearchOwnedRow(item: MediaItemEntity, core: com.vara.mediatracker.ui.common.LibraryCore?, onClick: () -> Unit) {
     val c = Reel.colors
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().reelClickable(pressScale = 0.985f, onClick = onClick).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -395,7 +395,7 @@ private fun SearchRow(
 ) {
     val c = Reel.colors
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = if (owned) onOpen else onAdd).padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().reelClickable(pressScale = 0.985f, onClick = if (owned) onOpen else onAdd).padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

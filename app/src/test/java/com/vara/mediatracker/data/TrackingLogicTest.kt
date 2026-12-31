@@ -214,11 +214,24 @@ class TrackingLogicTest {
     }
 
     @Test
-    fun shouldReopenCompletedShow_futureEpisodeStaysCompleted() {
+    fun shouldReopenCompletedShow_futureNewSeasonEpisodeReopens() {
+        val show = completedShow(lastStateChangeDate = "2026-08-01T11:20:56Z")
+        val eps = listOf(
+            episodeAired(1, watched = true, "2026-07-01T20:00:00+07:00"),
+            episodeAired(2, watched = false, "2027-01-02T20:00:00+07:00")
+        )
+
+        assertTrue(
+            TrackingLogic.shouldReopenCompletedShow(show, eps, parse("2026-12-26T18:00:00Z"))
+        )
+    }
+
+    @Test
+    fun shouldReopenCompletedShow_unwatchedEpisodeWithNoAirDateStaysCompleted() {
         val show = completedShow(lastStateChangeDate = "2026-12-19T17:20:01Z")
         val eps = listOf(
             episodeAired(1, watched = true, "2026-12-18T20:00:00+07:00"),
-            episodeAired(2, watched = false, "2027-01-02T20:00:00+07:00")
+            episodeAired(2, watched = false, null)
         )
 
         assertFalse(
@@ -254,13 +267,13 @@ class TrackingLogicTest {
         lastStateChangeDate = lastStateChangeDate
     )
 
-    private fun episodeAired(number: Int, watched: Boolean, airstamp: String) = EpisodeEntity(
+    private fun episodeAired(number: Int, watched: Boolean, airstamp: String?) = EpisodeEntity(
         uniqueId = "tv_1_s1_e$number",
         showId = "tv_1",
         seasonNumber = 1,
         episodeNumber = number,
         isWatched = watched,
-        airDate = airstamp.take(10),
+        airDate = airstamp?.take(10),
         airstamp = airstamp
     )
 

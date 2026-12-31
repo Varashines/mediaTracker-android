@@ -83,6 +83,26 @@ internal fun buildReelReleases(core: LibraryCore): Map<LocalDate, List<ReelRelea
     }
 }
 
+/** One row in the agenda: a title and every episode of it releasing the same day. */
+internal data class ReelReleaseGroup(
+    val item: MediaItemEntity,
+    val date: LocalDate,
+    val episodes: List<EpisodeEntity>,
+)
+
+internal fun groupReelReleases(events: List<ReelRelease>): List<ReelReleaseGroup> =
+    events.groupBy { it.item.id }
+        .map { (_, list) ->
+            val first = list.first()
+            ReelReleaseGroup(
+                item = first.item,
+                date = first.date,
+                episodes = list.mapNotNull { it.episode }
+                    .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber })),
+            )
+        }
+        .sortedBy { it.item.title.lowercase() }
+
 @Composable
 fun ReelCalendar(
     container: AppContainer,
@@ -93,17 +113,17 @@ fun ReelCalendar(
     val today = remember { LocalDate.now() }
     var month by rememberSaveable { mutableStateOf(YearMonth.from(LocalDate.now()).toString()) }
     var selectedIso by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
-    var sheetOpen by remember { mutableStateOf(false) }
     var listMode by rememberSaveable { mutableStateOf(false) }
     var reminderFor by remember { mutableStateOf<MediaItemEntity?>(null) }
 
-    ReelBackHandler(enabled = listMode && !sheetOpen) { listMode = false }
+    ReelBackHandler(enabled = listMode) { listMode = false }
 
     val currentMonth = remember(month) { runCatching { YearMonth.parse(month) }.getOrDefault(YearMonth.from(today)) }
     val selected = remember(selectedIso) { runCatching { LocalDate.parse(selectedIso) }.getOrNull() }
     val releases = remember(core.items, core.episodesByShow) { buildReelReleases(core) }
     val cells = remember(currentMonth) { monthCells(currentMonth) }
     val dayEvents = selected?.let { releases[it] }.orEmpty()
+    val dayGroups = remember(dayEvents) { groupReelReleases(dayEvents) }
     val monthEvents = remember(releases, currentMonth) {
         releases.entries
             .filter { (date, _) -> YearMonth.from(date) == currentMonth }
@@ -199,10 +219,7 @@ fun ReelCalendar(
                                         inMonth = YearMonth.from(date) == currentMonth,
                                         selected = date == selected,
                                         today = date == today,
-                                        onClick = {
-                                            selectedIso = date.toString()
-                                            if (YearMonth.from(date) == currentMonth) sheetOpen = true
-                                        },
+                                        onClick = { selectedIso = date.toString() },
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
@@ -237,12 +254,12 @@ fun ReelCalendar(
                     )
                 }
             } else {
-                items(dayEvents.size) { index ->
-                    val release = dayEvents[index]
+                items(dayGroups.size, key = { idx -> "day_${dayGroups[idx].item.id}" }) { index ->
+                    val group = dayGroups[index]
                     ReleaseRow(
-                        release = release,
-                        onClick = { onOpen(release.item) },
-                        onRemind = { reminderFor = release.item },
+                        group = group,
+                        onClick = { onOpen(group.item) },
+                        onRemind = { reminderFor = group.item },
                         modifier = Modifier.padding(horizontal = 18.dp),
                     )
                 }
@@ -283,54 +300,16 @@ fun ReelCalendar(
                             Text("${events.size}", style = ReelType.mono(10f), color = c.ink2)
                         }
                     }
-                    items(events.size, key = { idx ->
-                        val rel = events[idx]
-                        "list_ev_${date}_${rel.item.id}_${rel.episode?.uniqueId ?: "film"}"
-                    }) { idx ->
-                        val release = events[idx]
+                    val groups = groupReelReleases(events)
+                    items(groups.size, key = { idx -> "list_ev_${date}_${groups[idx].item.id}" }) { idx ->
+                        val group = groups[idx]
                         ReleaseRow(
-                            release = release,
-                            onClick = { onOpen(release.item) },
-                            onRemind = { reminderFor = release.item },
+                            group = group,
+                            onClick = { onOpen(group.item) },
+                            onRemind = { reminderFor = group.item },
                             modifier = Modifier.padding(horizontal = 18.dp),
                         )
                     }
-                }
-            }
-        }
-    }
-
-    if (sheetOpen && selected != null) {
-        val events = releases[selected].orEmpty()
-        ReelSheet(
-            onDismiss = { sheetOpen = false },
-            title = dayTitle(selected),
-            subtitle = when (events.size) {
-                0 -> "No releases"
-                1 -> "1 release"
-                else -> "${events.size} releases"
-            },
-        ) {
-            if (events.isEmpty()) {
-                Text(
-                    "Nothing opens or airs this day.",
-                    style = ReelType.body(13f),
-                    color = c.ink2,
-                    modifier = Modifier.padding(vertical = 10.dp),
-                )
-            } else {
-                events.forEach { release ->
-                    ReleaseRow(
-                        release = release,
-                        onClick = {
-                            sheetOpen = false
-                            onOpen(release.item)
-                        },
-                        onRemind = {
-                            sheetOpen = false
-                            reminderFor = release.item
-                        },
-                    )
                 }
             }
         }
@@ -380,7 +359,7 @@ private fun CalendarDayCell(
             .clip(RoundedCornerShape10)
             .background(bg)
             .then(if (today) Modifier.border(2.dp, if (selected) c.onPri else c.ink, RoundedCornerShape10) else Modifier)
-            .clickable(onClick = onClick),
+            .reelClickable(pressScale = 0.9f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -405,31 +384,54 @@ private fun CalendarDayCell(
     }
 }
 
+/** Compact code list for a grouped drop, e.g. "S2 E1–E3"; splits if several seasons. */
+private fun groupedEpisodeSummary(episodes: List<EpisodeEntity>): String =
+    episodes.groupBy { it.seasonNumber }.toSortedMap().entries.joinToString(" · ") { (season, list) ->
+        val numbers = list.map { it.episodeNumber }.sorted()
+        val consecutive = numbers.size > 1 && numbers.zipWithNext().all { (a, b) -> b == a + 1 }
+        val codes = when {
+            numbers.size == 1 -> "E${numbers[0]}"
+            consecutive -> "E${numbers.first()}–E${numbers.last()}"
+            else -> numbers.joinToString(", ") { "E$it" }
+        }
+        "S$season $codes"
+    }
+
 @Composable
 internal fun ReleaseRow(
-    release: ReelRelease,
+    group: ReelReleaseGroup,
     onClick: () -> Unit,
     onRemind: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val c = Reel.colors
-    val item = release.item
-    val ep = release.episode
-    val title = if (ep != null) ep.name.takeIf { it.isNotBlank() } ?: "Episode ${ep.episodeNumber}" else item.title
-    val heading = if (ep != null) item.title else item.title
-    val meta = if (ep != null) {
-        listOfNotNull(
+    val item = group.item
+    val episodes = group.episodes
+    val ep = episodes.singleOrNull()
+    val grouped = episodes.size > 1
+    val title = when {
+        grouped -> item.title
+        ep != null -> ep.name.takeIf { it.isNotBlank() } ?: "Episode ${ep.episodeNumber}"
+        else -> item.title
+    }
+    val heading = if (ep != null && !grouped) item.title else null
+    val meta = when {
+        grouped -> listOfNotNull(
+            groupedEpisodeSummary(episodes),
+            "${episodes.size} episodes",
+            episodes.first().airTime?.let { airTimeLabel(it) },
+        ).joinToString(" · ")
+        ep != null -> listOfNotNull(
             "S${ep.seasonNumber} E${ep.episodeNumber}",
             runtimeText(ep.runtime),
             airTimeLabel(ep.airTime),
         ).joinToString(" · ")
-    } else {
-        listOfNotNull("Film", yearOf(item)).joinToString(" · ")
+        else -> listOfNotNull("Film", yearOf(item)).joinToString(" · ")
     }
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .reelClickable(pressScale = 0.98f, onClick = onClick)
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -444,7 +446,7 @@ internal fun ReleaseRow(
             PosterArtwork(item, Modifier.fillMaxSize())
         }
         Column(Modifier.weight(1f)) {
-            if (ep != null) {
+            if (heading != null) {
                 Text(
                     heading,
                     style = ReelType.body(11.5f, FontWeight.W600),
@@ -468,6 +470,9 @@ internal fun ReleaseRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
             )
+        }
+        if (grouped) {
+            ReelBadge("${episodes.size} EPS", c.pc, c.onPc)
         }
         if (onRemind != null) {
             ReelIconBtn(

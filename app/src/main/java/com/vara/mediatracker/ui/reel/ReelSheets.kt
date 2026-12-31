@@ -70,7 +70,7 @@ fun ReelAvatar(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
             .size(38.dp)
             .clip(CircleShape)
             .background(c.ter)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+            .then(if (onClick != null) Modifier.reelClickable(pressScale = 0.98f, onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Text("M", style = ReelType.display(19f), color = c.onTer)
@@ -325,7 +325,7 @@ fun NewCollectionSheet(
                         .clip(CircleShape)
                         .background(if (on) c.pc else c.s2)
                         .then(if (on) Modifier.border(2.dp, c.pri, CircleShape) else Modifier)
-                        .clickable { glyph = key },
+                        .reelClickable(pressScale = 0.9f) { glyph = key },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(icon, key, tint = if (on) c.onPc else c.ink2, modifier = Modifier.size(20.dp))

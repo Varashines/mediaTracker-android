@@ -323,6 +323,29 @@ class HomeEligibilityTest {
     }
 
     @Test
+    fun `backlog show does not fall back to a future season date for coming soon`() {
+        // Matlock: S2 E1 (unwatched) aired long ago, S3 E1 airs next month. The show is
+        // resumable, not upcoming, so it must stay out of Coming Soon.
+        val season3 = Date(now.time + 30 * 86_400_000L)
+        val eps = listOf(
+            ep(2, 1, watched = false, airDate = day(-300)),
+            ep(3, 1, watched = false, airDate = day(30))
+        )
+        assertNull(HomeEligibility.comingSoonInstant(item(), eps, listOf(season3), now))
+    }
+
+    @Test
+    fun `coming soon uses a season date only when no episode row carries an airing`() {
+        val futureSeason = Date(now.time + 20 * 86_400_000L)
+        // Caught-up show, no stored next-airing and no future row: season date is the fallback.
+        val watched = listOf(ep(1, 1, watched = true, airDate = day(-20)))
+        assertEquals(futureSeason.time, HomeEligibility.comingSoonInstant(item(), watched, listOf(futureSeason), now)!!.time)
+        // Past season dates are never coming soon.
+        val pastSeason = Date(now.time - 86_400_000L)
+        assertNull(HomeEligibility.comingSoonInstant(item(), watched, listOf(pastSeason), now))
+    }
+
+    @Test
     fun `unwatched aired detection ignores future episodes`() {
         val eps = listOf(
             ep(1, 1, watched = false, airDate = day(-5)),

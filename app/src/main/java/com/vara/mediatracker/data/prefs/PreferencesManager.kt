@@ -286,6 +286,28 @@ class PreferencesManager private constructor(
         set(value) = prefs.edit().putBoolean("completed_show_repair_done", value).apply()
 
     /**
+     * Maps any earlier direction value onto the current 0 Ultraviolet / 1 Daylight /
+     * 2 Peony / 3 Evergreen set: Ultraviolet is the default for everyone.
+     */
+    var themeDirectionMigrated: Boolean
+        get() = prefs.getBoolean("theme_direction_v5", false)
+        set(value) = prefs.edit().putBoolean("theme_direction_v5", value).apply()
+
+    fun migrateThemeDirectionIfNeeded() {
+        if (themeDirectionMigrated) return
+        themePreset = 0
+        themeDirectionMigrated = true
+    }
+
+    /**
+     * Set once Completed shows with unwatched episodes dated after completion
+     * (new or upcoming seasons) have been reopened to Active. Idempotent.
+     */
+    var completedShowReopenDone: Boolean
+        get() = prefs.getBoolean("completed_show_reopen_done", false)
+        set(value) = prefs.edit().putBoolean("completed_show_reopen_done", value).apply()
+
+    /**
      * Set once legacy taste spellings ("Loved"/"Liked"/"Disliked") have been rewritten to the
      * canonical "Love"/"Like"/"Dislike" the macOS enum understands. Idempotent if it re-runs.
      */

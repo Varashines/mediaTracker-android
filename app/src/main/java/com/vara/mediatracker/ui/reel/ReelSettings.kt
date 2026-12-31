@@ -743,7 +743,7 @@ private fun RevealIcon(revealed: Boolean, onToggle: () -> Unit) {
         if (revealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
         if (revealed) "Hide" else "Show",
         tint = Reel.colors.ink2,
-        modifier = Modifier.size(20.dp).clip(ReelShapes.small).clickable(onClick = onToggle),
+        modifier = Modifier.size(20.dp).clip(ReelShapes.small).reelClickable(pressScale = 0.85f, onClick = onToggle),
     )
 }
 
@@ -751,16 +751,13 @@ private fun RevealIcon(revealed: Boolean, onToggle: () -> Unit) {
 private fun DirectionPicker(selected: Int, dark: Boolean, onSelect: (Int) -> Unit) {
     val c = Reel.colors
     val entries = listOf(
-        Triple("Reel", "Paper & marquee serif", REEL_DIRECTION),
-        Triple("Projection", "Cobalt, butter, Space Grotesk", PROJECTION_DIRECTION),
-        Triple("Velvet", "Plum & orchid, didone", VELVET_DIRECTION),
-        Triple("Festival", "Forest & marigold, Outfit", FESTIVAL_DIRECTION),
-        Triple("Noir", "Graphite & citrus, sharp", NOIR_DIRECTION),
-        Triple("Neon", "Hot pink & Space Grotesk", NEON_DIRECTION),
-        Triple("Matinee", "Playbill red & olive", MATINEE_DIRECTION),
+        Triple("Ultraviolet", "Aubergine, violet, mint", ULTRAVIOLET_DIRECTION),
+        Triple("Daylight", "Cobalt, teal, amber", DAYLIGHT_DIRECTION),
+        Triple("Peony", "Raspberry rose, teal, amber", PEONY_DIRECTION),
+        Triple("Evergreen", "Forest green, coral, deep teal", EVERGREEN_DIRECTION),
     )
-    // A vertical, stretched two-column grid: every tile takes the same width and the
-    // page itself scrolls vertically, so nothing hides off the side.
+    // A vertical two-column grid of stretched tiles: every theme gets an "Aa"
+    // specimen in its own palette and typeface, and the page scrolls vertically.
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         entries.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -774,34 +771,43 @@ private fun DirectionPicker(selected: Int, dark: Boolean, onSelect: (Int) -> Uni
                             .clip(shape)
                             .background(if (on) c.pc else c.s2)
                             .then(if (on) Modifier.border(2.dp, c.pri, shape) else Modifier)
-                            .clickable { onSelect(direction) }
+                            .reelClickable(pressScale = 0.95f) { onSelect(direction) }
                             .padding(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(70.dp)
+                                .height(62.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(pal.bg),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("Aa", style = reelDisplayStyle(direction, 30f, italic = direction == REEL_DIRECTION), color = pal.ink)
+                            Text(
+                                "Aa",
+                                style = reelDisplayStyle(
+                                    direction,
+                                    30f,
+                                    italic = false,
+                                ),
+                                color = pal.ink,
+                                maxLines = 1,
+                            )
                         }
-                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             listOf(pal.pri, pal.pc, pal.sc, pal.ter).forEach { color ->
-                                Box(Modifier.size(11.dp).clip(CircleShape).background(color))
+                                Box(Modifier.size(9.dp).clip(CircleShape).background(color))
                             }
                         }
                         Text(
                             name,
-                            style = ReelType.body(13f, FontWeight.W600),
+                            style = ReelType.body(13f, FontWeight.W700),
                             color = if (on) c.onPc else c.ink,
-                            modifier = Modifier.padding(top = 6.dp),
+                            modifier = Modifier.padding(top = 5.dp),
                         )
                         Text(
                             blurb,
-                            style = ReelType.body(10.5f),
+                            style = ReelType.body(10f),
                             color = if (on) c.onPc.copy(alpha = 0.8f) else c.ink2,
                             maxLines = 2,
                             textAlign = TextAlign.Center,

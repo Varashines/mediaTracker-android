@@ -225,9 +225,12 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
             .mapNotNull { item ->
                 val key = if (item.type.contains("TV", ignoreCase = true)) MediaIds.tvShowKey(item.id) else null
                 val episodes = key?.let { episodesByShow[it] }.orEmpty()
-                val direct = HomeEligibility.nextAiringInstant(item, episodes, now)
-                val instant = direct?.takeIf { it.after(now) }
-                    ?: key?.let { k -> seasonAirByShow[k]?.minByOrNull { it.time } }
+                val instant = HomeEligibility.comingSoonInstant(
+                    item = item,
+                    episodes = episodes,
+                    seasonAirDates = key?.let { seasonAirByShow[it] }.orEmpty(),
+                    now = now,
+                )
                 // macOS parity: the Home pool drops Completed, Dropped and Disliked titles;
                 // everything else with a future airing belongs in Coming soon.
                 if (HomeEligibility.isComingSoonAt(item, instant, now)) instant to item else null

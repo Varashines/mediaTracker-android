@@ -1,6 +1,16 @@
 package com.vara.mediatracker.ui.reel
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -41,9 +51,12 @@ import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ripple
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -65,6 +79,44 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.vara.mediatracker.data.badge.SmartBadge
 import com.vara.mediatracker.data.model.MediaItemEntity
+
+// ---------------------------------------------------------------------------
+// Touch feedback
+// ---------------------------------------------------------------------------
+
+/**
+ * Clickable with tactile feedback: a springy press-down scale plus the theme ripple.
+ * Used by every interactive Reel element so taps visibly answer on the element itself.
+ */
+@Composable
+fun Modifier.reelClickable(
+    enabled: Boolean = true,
+    pressScale: Float = 0.96f,
+    role: Role? = null,
+    onClick: () -> Unit,
+): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) pressScale else 1f,
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow),
+        label = "reelPressScale",
+    )
+    val indication = ripple(color = Reel.colors.ink.copy(alpha = 0.22f))
+    return this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = TransformOrigin.Center
+        }
+        .clickable(
+            interactionSource = interaction,
+            indication = indication,
+            enabled = enabled,
+            role = role,
+            onClick = onClick,
+        )
+}
 
 // ---------------------------------------------------------------------------
 // Small labels and tags
@@ -81,11 +133,11 @@ fun ReelBadge(text: String, background: Color, foreground: Color, modifier: Modi
         modifier = modifier
             .clip(ReelShapes.badge)
             .background(background)
-            .padding(horizontal = 7.dp)
-            .height(20.dp),
+            .padding(horizontal = 6.dp)
+            .height(18.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = ReelType.mono(9.5f, FontWeight.W600), color = foreground, maxLines = 1)
+        Text(text, style = ReelType.mono(9f, FontWeight.W600), color = foreground, maxLines = 1)
     }
 }
 
@@ -105,23 +157,23 @@ fun ReelChip(
     onClick: (() -> Unit)? = null,
 ) {
     val c = Reel.colors
-    val shape = if (small) RoundedCornerShape(10.dp) else ReelShapes.chip
+    val shape = if (small) RoundedCornerShape(9.dp) else ReelShapes.chip
     val bg = if (selected) c.pc else c.s2
     val fg = if (selected) c.onPc else c.ink
     Row(
         modifier = modifier
-            .height(if (small) 30.dp else 36.dp)
+            .height(if (small) 26.dp else 31.dp)
             .clip(shape)
             .background(bg)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = if (small) 10.dp else 13.dp),
+            .then(if (onClick != null) Modifier.reelClickable(pressScale = 0.94f, onClick = onClick) else Modifier)
+            .padding(horizontal = if (small) 9.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(16.dp))
+        if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(14.dp))
         Text(
             text,
-            style = ReelType.body(if (small) 11.5f else 12.5f, FontWeight.W600),
+            style = ReelType.body(if (small) 11f else 12f, FontWeight.W600),
             color = fg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -150,21 +202,25 @@ fun ReelSegmented(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(32.dp)
-                    .clip(RoundedCornerShape(9.dp))
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(
-                        when {
-                            !on -> Color.Transparent
-                            primary -> c.pri
-                            else -> c.surface
-                        }
+                        animateColorAsState(
+                            targetValue = when {
+                                !on -> Color.Transparent
+                                primary -> c.pri
+                                else -> c.surface
+                            },
+                            animationSpec = tween(180),
+                            label = "segmentedBg",
+                        ).value
                     )
-                    .clickable { onSelect(index) },
+                    .reelClickable(pressScale = 0.95f) { onSelect(index) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label,
-                    style = ReelType.body(12f, FontWeight.W600),
+                    style = ReelType.body(11.5f, FontWeight.W600),
                     color = when {
                         on && primary -> c.onPri
                         on -> c.ink
@@ -195,7 +251,7 @@ fun ReelButton(
     icon: ImageVector? = null,
 ) {
     val c = Reel.colors
-    val height = if (small) 38.dp else 50.dp
+    val height = if (small) 34.dp else 44.dp
     val shape = if (small) ReelShapes.buttonSmall else ReelShapes.button
     val bg = when (style) {
         ReelButtonStyle.Primary -> c.pri
@@ -219,18 +275,18 @@ fun ReelButton(
                     Modifier.border(1.5.dp, c.outline.copy(alpha = if (enabled) 1f else 0.45f), shape)
                 } else Modifier
             )
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = if (small) 14.dp else 20.dp),
+            .reelClickable(enabled = enabled, pressScale = if (small) 0.94f else 0.965f, onClick = onClick)
+            .padding(horizontal = if (small) 12.dp else 17.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         if (icon != null) {
-            Icon(icon, null, tint = fg, modifier = Modifier.size(if (small) 17.dp else 19.dp))
-            Spacer(Modifier.width(8.dp))
+            Icon(icon, null, tint = fg, modifier = Modifier.size(if (small) 15.dp else 17.dp))
+            Spacer(Modifier.width(6.dp))
         }
         Text(
             text,
-            style = ReelType.body(if (small) 12.5f else 14.5f, FontWeight.W700),
+            style = ReelType.body(if (small) 12f else 13.5f, FontWeight.W700),
             color = fg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -246,7 +302,7 @@ fun ReelIconBtn(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     style: IconBtnStyle = IconBtnStyle.Soft,
-    size: Dp = 42.dp,
+    size: Dp = 36.dp,
     contentDescription: String? = null,
 ) {
     val c = Reel.colors
@@ -267,14 +323,14 @@ fun ReelIconBtn(
             .size(size)
             .clip(CircleShape)
             .background(bg)
-            .clickable(onClick = onClick),
+            .reelClickable(pressScale = 0.86f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription, tint = fg, modifier = Modifier.size(size * 0.5f))
     }
 }
 
-/** A 38dp circle with a self-drawn glyph, used for episode check toggles. */
+/** A compact circle with a self-drawn glyph, used for episode check toggles. */
 @Composable
 fun ReelCheckCircle(
     checked: Boolean,
@@ -283,7 +339,7 @@ fun ReelCheckCircle(
     upcoming: Boolean = false,
 ) {
     val c = Reel.colors
-    val bg = if (checked) c.pri else Color.Transparent
+    val bg by animateColorAsState(if (checked) c.pri else Color.Transparent, tween(200), label = "checkBg")
     val fg = when {
         checked -> c.onPri
         upcoming -> c.pri
@@ -292,14 +348,14 @@ fun ReelCheckCircle(
     val borderColor = if (upcoming) c.pri else c.outline
     Box(
         modifier = modifier
-            .size(26.dp)
+            .size(24.dp)
             .clip(CircleShape)
             .background(bg)
-            .then(if (!checked) Modifier.border(2.dp, borderColor, CircleShape) else Modifier)
-            .clickable(onClick = onClick),
+            .then(if (!checked) Modifier.border(1.5.dp, borderColor, CircleShape) else Modifier)
+            .reelClickable(pressScale = 0.82f, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (checked) Icon(Icons.Outlined.Check, "Watched", tint = fg, modifier = Modifier.size(15.dp))
+        if (checked) Icon(Icons.Outlined.Check, "Watched", tint = fg, modifier = Modifier.size(13.dp))
         else if (upcoming) Box(Modifier.size(8.dp).clip(CircleShape).background(fg))
     }
 }
@@ -325,20 +381,25 @@ fun ReelMeter(progress: Float, modifier: Modifier = Modifier, track: Color, fill
 @Composable
 fun ReelSwitch(checked: Boolean, modifier: Modifier = Modifier, onCheckedChange: (Boolean) -> Unit) {
     val c = Reel.colors
+    val track by animateColorAsState(if (checked) c.pri else c.s3, tween(200), label = "switchTrack")
+    val knob by animateColorAsState(if (checked) c.onPri else c.outline, tween(200), label = "switchKnob")
+    val pos by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "switchPos")
+    val travel = with(LocalDensity.current) { (42.dp - 6.dp - 18.dp).toPx() }
     Box(
         modifier = modifier
-            .size(width = 48.dp, height = 28.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (checked) c.pri else c.s3)
-            .clickable { onCheckedChange(!checked) }
-            .padding(4.dp),
-        contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
+            .size(width = 42.dp, height = 24.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(track)
+            .reelClickable(pressScale = 0.9f) { onCheckedChange(!checked) }
+            .padding(3.dp),
+        contentAlignment = Alignment.CenterStart,
     ) {
         Box(
             Modifier
-                .size(20.dp)
+                .size(18.dp)
+                .graphicsLayer { translationX = pos * travel }
                 .clip(CircleShape)
-                .background(if (checked) c.onPri else c.outline)
+                .background(knob)
         )
     }
 }
@@ -358,18 +419,18 @@ fun ReelSectionHead(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 18.dp, bottom = 9.dp),
+            .padding(top = 14.dp, bottom = 7.dp),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(title, style = ReelType.display(24f), color = c.ink, maxLines = 1)
+        Text(title, style = ReelType.display(21f), color = c.ink, maxLines = 1)
         if (actionLabel != null && onAction != null) {
             Row(
                 modifier = Modifier.clickable(onClick = onAction),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(actionLabel, style = ReelType.mono(10.5f, FontWeight.W500), color = c.ink2)
+                Text(actionLabel, style = ReelType.mono(10f, FontWeight.W500), color = c.ink2)
                 Icon(
                     Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                     null,
@@ -393,8 +454,8 @@ fun ReelTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
-            .padding(horizontal = 10.dp),
+            .height(46.dp)
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -432,20 +493,20 @@ fun ReelRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(vertical = 10.dp),
+            .then(if (onClick != null) Modifier.reelClickable(pressScale = 0.985f, onClick = onClick) else Modifier)
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (leading != null) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(32.dp)
                     .clip(RoundedCornerShape(11.dp))
                     .background(leadingBg ?: c.s2),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(leading, null, tint = if (leadingBg != null) c.ink else c.ink2, modifier = Modifier.size(19.dp))
+                Icon(leading, null, tint = if (leadingBg != null) c.ink else c.ink2, modifier = Modifier.size(17.dp))
             }
         }
         Column(Modifier.weight(1f)) {
@@ -502,7 +563,7 @@ fun ReelGroup(
                 .fillMaxWidth()
                 .clip(ReelShapes.card)
                 .background(c.surface)
-                .padding(horizontal = 14.dp, vertical = 4.dp),
+                .padding(horizontal = 12.dp, vertical = 2.dp),
             content = content,
         )
     }
@@ -547,7 +608,7 @@ fun ReelField(
             .then(if (focused) Modifier.border(2.dp, c.pri, shape) else Modifier),
         decorationBox = { inner ->
             Column(
-                modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
             ) {
                 Text(label.uppercase(), style = ReelType.mono(9.5f, FontWeight.W500), color = c.ink2)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -579,7 +640,7 @@ fun ReelPosterCard(
     subtitle: String? = null,
     badge: SmartBadge? = null,
     progress: Float? = null,
-    width: Dp? = 106.dp,
+    width: Dp? = 98.dp,
     titleInside: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
@@ -587,7 +648,7 @@ fun ReelPosterCard(
     Column(
         modifier = modifier
             .then(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth())
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.reelClickable(pressScale = 0.96f, onClick = onClick) else Modifier)
     ) {
         Box(
             modifier = Modifier
@@ -726,8 +787,8 @@ fun ReelSheet(
         dragHandle = {
             Box(
                 Modifier
-                    .padding(top = 10.dp, bottom = 10.dp)
-                    .size(width = 34.dp, height = 4.dp)
+                    .padding(top = 8.dp, bottom = 8.dp)
+                    .size(width = 32.dp, height = 4.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(c.outline.copy(alpha = 0.5f))
             )
@@ -737,9 +798,9 @@ fun ReelSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp)
+                .padding(horizontal = 16.dp)
                 .navigationBarsPadding()
-                .padding(bottom = 18.dp),
+                .padding(bottom = 14.dp),
         ) {
             if (title != null) {
                 Row(
@@ -748,7 +809,7 @@ fun ReelSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(title, style = ReelType.display(26f), color = c.ink)
+                        Text(title, style = ReelType.display(23f), color = c.ink)
                         if (subtitle != null) {
                             Text(subtitle, style = ReelType.body(12f), color = c.ink2, modifier = Modifier.padding(top = 3.dp))
                         }
@@ -791,7 +852,7 @@ fun ReelNavBar(
             .fillMaxWidth()
             .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
             .background(c.dock)
-            .padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 4.dp)
+            .padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 2.dp)
             .navigationBarsPadding(),
         horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically,
@@ -801,32 +862,29 @@ fun ReelNavBar(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { onSelect(index) }
-                    .padding(vertical = 4.dp),
+                    .reelClickable(pressScale = 0.92f) { onSelect(index) }
+                    .padding(vertical = 3.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .width(56.dp)
-                        .height(30.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(if (on) c.pc else Color.Transparent),
+                        .width(48.dp)
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(animateColorAsState(if (on) c.pc else Color.Transparent, tween(180), label = "navPill").value),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         item.icon,
                         contentDescription = item.label,
                         tint = if (on) c.onPc else c.ink2,
-                        modifier = Modifier.size(21.dp),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
                 Text(
                     item.label,
-                    style = ReelType.body(10.5f, FontWeight.W600),
+                    style = ReelType.body(10f, FontWeight.W600),
                     color = if (on) c.ink else c.ink2,
                 )
             }
@@ -843,9 +901,9 @@ fun ReelNavRail(
     val c = Reel.colors
     Column(
         modifier = modifier
-            .width(88.dp)
+            .width(76.dp)
             .background(c.dock)
-            .padding(horizontal = 8.dp, vertical = 14.dp),
+            .padding(horizontal = 6.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -855,32 +913,29 @@ fun ReelNavRail(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) { onSelect(index) }
-                    .padding(vertical = 8.dp),
+                    .reelClickable(pressScale = 0.93f) { onSelect(index) }
+                    .padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .width(56.dp)
-                        .height(32.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (on) c.pc else Color.Transparent),
+                        .width(46.dp)
+                        .height(27.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(animateColorAsState(if (on) c.pc else Color.Transparent, tween(180), label = "railPill").value),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         item.icon,
                         contentDescription = item.label,
                         tint = if (on) c.onPc else c.ink2,
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
                 Text(
                     item.label,
-                    style = ReelType.body(10.5f, FontWeight.W600),
+                    style = ReelType.body(10f, FontWeight.W600),
                     color = if (on) c.ink else c.ink2,
                 )
             }
@@ -909,24 +964,24 @@ fun ReelSearchField(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(46.dp)
-            .clip(RoundedCornerShape(23.dp))
+            .height(40.dp)
+            .clip(RoundedCornerShape(20.dp))
             .background(c.s2)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Icons.Outlined.Search, null, tint = c.ink2, modifier = Modifier.size(19.dp))
+        Icon(Icons.Outlined.Search, null, tint = c.ink2, modifier = Modifier.size(17.dp))
         BasicTextField(
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
-            textStyle = ReelType.body(13.5f, FontWeight.W500).copy(color = c.ink),
+            textStyle = ReelType.body(13f, FontWeight.W500).copy(color = c.ink),
             cursorBrush = SolidColor(c.pri),
             modifier = Modifier.weight(1f),
             decorationBox = { inner ->
                 Box {
-                    if (query.isEmpty()) Text(placeholder, style = ReelType.body(13.5f, FontWeight.W500), color = c.ink2)
+                    if (query.isEmpty()) Text(placeholder, style = ReelType.body(13f, FontWeight.W500), color = c.ink2)
                     inner()
                 }
             },
@@ -956,7 +1011,7 @@ fun ReelBackHeader(title: String, onBack: () -> Unit, actions: @Composable RowSc
 
 @Composable
 fun ReelCloseButton(onClick: () -> Unit) {
-    ReelIconBtn(Icons.Outlined.Close, onClick, size = 36.dp, contentDescription = "Close")
+    ReelIconBtn(Icons.Outlined.Close, onClick, size = 32.dp, contentDescription = "Close")
 }
 
 /**
@@ -973,7 +1028,7 @@ fun ReelPageHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 26.dp, end = 10.dp, top = 6.dp, bottom = 4.dp),
+            .padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -981,11 +1036,11 @@ fun ReelPageHeader(
             ReelKicker(kicker)
             Text(
                 title,
-                style = ReelType.display(32f),
+                style = ReelType.display(28f),
                 color = c.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = 2.dp),
             )
         }
         actions()
@@ -996,11 +1051,11 @@ fun ReelPageHeader(
 fun ReelEmptyState(title: String, body: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     val c = Reel.colors
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(title, style = ReelType.display(26f), color = c.ink)
+        Text(title, style = ReelType.display(23f), color = c.ink)
         Text(body, style = ReelType.body(13f), color = c.ink2)
         if (action != null) Box(Modifier.padding(top = 6.dp)) { action() }
     }
