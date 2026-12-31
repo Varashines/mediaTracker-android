@@ -1,6 +1,7 @@
 package com.vara.mediatracker.ui.reel
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,8 +22,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,10 +44,14 @@ import com.vara.mediatracker.ui.common.rememberCountdownText
 import java.util.Date
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.di.AppContainer
+import com.vara.mediatracker.ui.common.AppToast
 import com.vara.mediatracker.ui.common.HomeData
+import com.vara.mediatracker.ui.common.ManualSync
 import com.vara.mediatracker.ui.common.LibraryCore
 import com.vara.mediatracker.ui.common.rememberHaptics
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ReelHome(
@@ -61,6 +68,27 @@ fun ReelHome(
     val c = Reel.colors
     val haptics = rememberHaptics()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = container.preferences
+    val cloudConnected = prefs.supabaseUrl.startsWith("https://") &&
+        prefs.supabaseAnonKey.isNotBlank() && prefs.syncKey.isNotBlank()
+    var syncing by remember { mutableStateOf(false) }
+
+    fun syncNow() {
+        if (syncing) return
+        syncing = true
+        haptics.tap()
+        scope.launch {
+            val summary = ManualSync.run(container, context)
+            withContext(Dispatchers.Main) {
+                syncing = false
+                AppToast.show(
+                    if (summary == null) "Sync failed"
+                    else "Synced · ${summary.outgoing} up, ${summary.incoming} down"
+                )
+            }
+        }
+    }
     var reminderFor by remember { mutableStateOf<MediaItemEntity?>(null) }
     var collectionFor by remember { mutableStateOf<MediaItemEntity?>(null) }
 
@@ -97,6 +125,32 @@ fun ReelHome(
                 }
                 ReelIconBtn(Icons.Outlined.Search, onSearch, contentDescription = "Search")
                 Spacer(Modifier.width(6.dp))
+                if (cloudConnected) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(c.s2)
+                            .clickable(enabled = !syncing) { syncNow() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (syncing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.2.dp,
+                                color = c.pri,
+                            )
+                        } else {
+                            Icon(
+                                Icons.Outlined.Cloud,
+                                contentDescription = "Sync with cloud",
+                                tint = c.ink,
+                                modifier = Modifier.size(21.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
                 ReelAvatar(onClick = onSettings)
             }
         }
