@@ -26,7 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,6 +78,7 @@ fun ReelSearch(
     var adding by remember { mutableStateOf<String?>(null) }
     var retryToken by remember { mutableStateOf(0) }
     var recent by remember { mutableStateOf(listOf<String>()) }
+    var typeFilter by rememberSaveable { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
@@ -91,6 +94,19 @@ fun ReelSearch(
     val local = remember(library, query) {
         if (query.isBlank()) emptyList()
         else library.filter { it.title.contains(query.trim(), ignoreCase = true) }.take(12)
+    }
+    fun typeAccepts(isTv: Boolean): Boolean = when (typeFilter) {
+        1 -> !isTv
+        2 -> isTv
+        else -> true
+    }
+    val visibleLocal = remember(local, typeFilter) { local.filter { typeAccepts(it.isTv()) } }
+    val visibleRemote = remember(remote, typeFilter) { remote.filter { typeAccepts(it.media_type == "tv") } }
+    val visibleTrending = remember(trending, typeFilter) { trending.filter { typeAccepts(it.media_type == "tv") } }
+    val typeLabel = when (typeFilter) {
+        1 -> "films"
+        2 -> "TV"
+        else -> "titles"
     }
 
     LaunchedEffect(query, retryToken) {
@@ -209,6 +225,15 @@ fun ReelSearch(
             }
         }
 
+        Box(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 2.dp)) {
+            ReelSegmented(
+                options = listOf("All", "Films", "TV"),
+                selected = typeFilter,
+                onSelect = { typeFilter = it },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
         when (state) {
             SearchState.NeedsKey -> {
                 ReelEmptyState(
@@ -235,11 +260,11 @@ fun ReelSearch(
                             }
                         }
                     }
-                    if (trending.isNotEmpty()) {
+                    if (visibleTrending.isNotEmpty()) {
                         item {
                             ReelKicker("Trending this week", modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
                         }
-                        items(trending, key = { "t_${it.media_type}_${it.id}" }) { result ->
+                        items(visibleTrending, key = { "t_${it.media_type}_${it.id}" }) { result ->
                             SearchRow(
                                 title = result.title ?: result.name.orEmpty(),
                                 meta = remoteMeta(result),
@@ -278,30 +303,39 @@ fun ReelSearch(
                 }
             }
             SearchState.NoMatches -> {
-                if (local.isEmpty()) {
+                if (visibleLocal.isEmpty()) {
                     ReelEmptyState(
                         title = "No matches",
-                        body = "Nothing in your library or on TMDB matches “${query.trim()}”.",
+                        body = "Nothing in your library or on TMDB matches “${query.trim()}” among $typeLabel.",
                     )
                 }
             }
             SearchState.Results -> Unit
         }
 
-        if (state == SearchState.Results || (state == SearchState.NoMatches && local.isNotEmpty())) {
+        val showResults = state == SearchState.Results || (state == SearchState.NoMatches && visibleLocal.isNotEmpty())
+        if (showResults && visibleLocal.isEmpty() && visibleRemote.isEmpty()) {
+            Text(
+                "No $typeLabel in these results — try All or the other type.",
+                style = ReelType.body(13f),
+                color = c.ink2,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+            )
+        }
+        if (showResults && (visibleLocal.isNotEmpty() || visibleRemote.isNotEmpty())) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 30.dp),
             ) {
-                if (local.isNotEmpty()) {
+                if (visibleLocal.isNotEmpty()) {
                     item { ReelKicker("In your library", modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)) }
-                    items(local, key = { "l_${it.id}" }) { item ->
+                    items(visibleLocal, key = { "l_${it.id}" }) { item ->
                         SearchOwnedRow(item, core = null, onClick = { onOpen(item) })
                     }
                 }
-                if (remote.isNotEmpty()) {
+                if (visibleRemote.isNotEmpty()) {
                     item { ReelKicker("From TMDB", modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)) }
-                    items(remote, key = { "r_${it.media_type}_${it.id}" }) { result ->
+                    items(visibleRemote, key = { "r_${it.media_type}_${it.id}" }) { result ->
                         val id = remoteId(result)
                         SearchRow(
                             title = result.title ?: result.name.orEmpty(),

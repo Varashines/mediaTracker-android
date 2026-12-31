@@ -6,6 +6,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,10 +20,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.FilterList
@@ -31,7 +36,6 @@ import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -45,16 +49,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.ui.common.LibraryCore
-
-private val reelSorts = listOf("Recent", "Title", "Year")
-
-private val reelStatuses = listOf(
-    "" to "All",
-    "Watching" to "Watching",
-    "Wishlist" to "Wishlist",
-    "On Hold" to "On hold",
-    "Completed" to "Finished",
-)
+import com.vara.mediatracker.ui.library.LibraryFacet
+import com.vara.mediatracker.ui.library.LibraryFilters
+import com.vara.mediatracker.ui.library.LibraryFiltersSaver
+import com.vara.mediatracker.ui.library.LibraryQuery
 
 internal fun stateLabel(state: String): String = when (state) {
     "Active", "Re-watching" -> "Watching"
@@ -63,12 +61,6 @@ internal fun stateLabel(state: String): String = when (state) {
     "Wishlist" -> "Wishlist"
     "Dropped" -> "Dropped"
     else -> state
-}
-
-private fun matchesStatus(item: MediaItemEntity, status: String): Boolean = when (status) {
-    "" -> true
-    "Watching" -> item.state == "Active" || item.state == "Re-watching"
-    else -> item.state.equals(status, ignoreCase = true)
 }
 
 @Composable
@@ -84,26 +76,30 @@ internal fun statusColors(state: String): Pair<Color, Color> {
     }
 }
 
-internal fun sortAndFilterLibrary(
-    items: List<MediaItemEntity>,
-    typeSel: Int,
-    statusSel: String,
-    sortSel: Int,
-): List<MediaItemEntity> {
-    val filtered = items.filter { item ->
-        when (typeSel) {
-            1 -> !item.isTv()
-            2 -> item.isTv()
-            else -> true
-        }
-    }.filter { matchesStatus(it, statusSel) }
-    return when (sortSel) {
-        1 -> filtered.sortedBy { it.title.lowercase() }
-        2 -> filtered.sortedByDescending { it.releaseDate ?: "" }
-        else -> filtered.sortedByDescending { it.lastInteractionDate ?: it.dateAdded ?: "" }
-    }
+private val typeValues = listOf(LibraryFilters.TYPE_ALL, "Movies", "TV Shows")
+
+private val sortOptions = listOf(
+    "Recent" to LibraryFilters.SORT_RECENT,
+    "Title" to LibraryFilters.SORT_TITLE,
+    "Release" to LibraryFilters.SORT_RELEASE,
+    "Watched" to LibraryFilters.SORT_WATCHED,
+)
+
+private val tasteOptions = listOf(
+    "Loved" to "Love",
+    "Liked" to "Like",
+    "Disliked" to "Dislike",
+)
+
+private fun sortShortLabel(sort: String): String =
+    sortOptions.firstOrNull { it.second == sort }?.first ?: "Recent"
+
+private fun stateChipLabel(state: String): String = when (state) {
+    "On Hold" -> "On hold"
+    else -> state
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReelLibrary(
     core: LibraryCore,
@@ -111,15 +107,17 @@ fun ReelLibrary(
     onSearch: () -> Unit,
 ) {
     val c = Reel.colors
-    var typeSel by rememberSaveable { mutableIntStateOf(0) }
-    var statusSel by rememberSaveable { mutableStateOf("") }
-    var sortSel by rememberSaveable { mutableIntStateOf(0) }
+    var filters by rememberSaveable(stateSaver = LibraryFiltersSaver) { mutableStateOf(LibraryFilters()) }
     var grid by rememberSaveable { mutableStateOf(true) }
-    var filtersOpen by remember { mutableStateOf(false) }
+    var sheetOpen by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf(LibraryFilters()) }
 
-    val visible = remember(core.items, typeSel, statusSel, sortSel) {
-        sortAndFilterLibrary(core.items, typeSel, statusSel, sortSel)
+    val badgeLabels = remember(core.badges) { core.badges.mapValues { it.value.badge.label } }
+    val visible = remember(core.items, filters, badgeLabels) {
+        LibraryQuery.apply(core.items, "", filters, badgeLabels)
     }
+    val groups = remember(visible, filters.groupBy) { LibraryQuery.group(visible, filters.groupBy) }
+    val grouped = filters.groupBy != LibraryFilters.GROUP_NONE
     val finished = remember(core.items) { core.items.count { it.state.equals("Completed", ignoreCase = true) } }
 
     Column(Modifier.fillMaxSize().background(c.bg)) {
@@ -128,7 +126,33 @@ fun ReelLibrary(
             title = "Library",
         ) {
             ReelIconBtn(Icons.Outlined.Search, onSearch, contentDescription = "Search")
-            ReelIconBtn(Icons.Outlined.FilterList, { filtersOpen = true }, contentDescription = "Filters")
+            Box {
+                ReelIconBtn(
+                    Icons.Outlined.FilterList,
+                    {
+                        draft = filters
+                        sheetOpen = true
+                    },
+                    style = if (filters.activeCount > 0) IconBtnStyle.Tonal else IconBtnStyle.Soft,
+                    contentDescription = "Filters",
+                )
+                if (filters.activeCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .size(17.dp)
+                            .clip(CircleShape)
+                            .background(c.ter),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            filters.activeCount.toString(),
+                            style = ReelType.mono(8.5f, FontWeight.W600),
+                            color = c.onTer,
+                        )
+                    }
+                }
+            }
             ReelIconBtn(
                 if (grid) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.GridView,
                 { grid = !grid },
@@ -140,8 +164,8 @@ fun ReelLibrary(
         Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
             ReelSegmented(
                 options = listOf("All", "Films", "TV"),
-                selected = typeSel,
-                onSelect = { typeSel = it },
+                selected = typeValues.indexOf(filters.type).coerceAtLeast(0),
+                onSelect = { filters = filters.copy(type = typeValues[it]) },
                 primary = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -156,17 +180,33 @@ fun ReelLibrary(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ReelChip(
-                text = reelSorts[sortSel],
+                text = sortShortLabel(filters.sort),
                 small = true,
                 icon = Icons.Outlined.Sort,
-                onClick = { sortSel = (sortSel + 1) % reelSorts.size },
+                onClick = {
+                    draft = filters
+                    sheetOpen = true
+                },
             )
-            reelStatuses.drop(1).forEach { (value, label) ->
+            listOf("Watching", "Wishlist", "On Hold", "Completed").forEach { value ->
                 ReelChip(
-                    text = label,
+                    text = if (value == "Completed") "Finished" else value,
                     small = true,
-                    selected = statusSel == value,
-                    onClick = { statusSel = if (statusSel == value) "" else value },
+                    selected = filters.state == value,
+                    onClick = {
+                        filters = filters.copy(state = if (filters.state == value) LibraryFilters.STATE_ALL else value)
+                    },
+                )
+            }
+            if (filters.groupBy != LibraryFilters.GROUP_NONE) {
+                ReelChip(
+                    text = "By ${filters.groupBy}",
+                    small = true,
+                    selected = true,
+                    onClick = {
+                        draft = filters
+                        sheetOpen = true
+                    },
                 )
             }
         }
@@ -181,11 +221,11 @@ fun ReelLibrary(
         } else if (visible.isEmpty()) {
             ReelEmptyState(
                 title = "Nothing matches",
-                body = "No titles match these filters. Try clearing the status or type.",
+                body = "No titles match these filters. Try clearing them or widening the type.",
             ) {
                 ReelButton(
                     "Clear filters",
-                    onClick = { statusSel = ""; typeSel = 0 },
+                    onClick = { filters = LibraryFilters() },
                     style = ReelButtonStyle.Soft,
                     small = true,
                 )
@@ -198,15 +238,22 @@ fun ReelLibrary(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                items(visible, key = { it.id }) { item ->
-                    ReelPosterCard(
-                        item = item,
-                        width = null,
-                        subtitle = posterSubtitle(item, core),
-                        badge = core.badges[item.id]?.badge,
-                        progress = watchProgress(item, core),
-                        onClick = { onOpen(item) },
-                    )
+                groups.forEach { (groupName, groupItems) ->
+                    if (grouped) {
+                        item(span = { GridItemSpan(maxLineSpan) }, key = "grp_$groupName") {
+                            GroupHeader(groupName, groupItems.size)
+                        }
+                    }
+                    items(groupItems, key = { "${groupName}_${it.id}" }) { item ->
+                        ReelPosterCard(
+                            item = item,
+                            width = null,
+                            subtitle = posterSubtitle(item, core),
+                            badge = core.badges[item.id]?.badge,
+                            progress = watchProgress(item, core),
+                            onClick = { onOpen(item) },
+                        )
+                    }
                 }
             }
         } else {
@@ -215,73 +262,195 @@ fun ReelLibrary(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                items(visible, key = { it.id }) { item ->
-                    LibraryListRow(item = item, core = core, onClick = { onOpen(item) })
+                groups.forEach { (groupName, groupItems) ->
+                    if (grouped) {
+                        item(key = "grp_$groupName") { GroupHeader(groupName, groupItems.size) }
+                    }
+                    items(groupItems, key = { "${groupName}_${it.id}" }) { item ->
+                        LibraryListRow(item = item, core = core, onClick = { onOpen(item) })
+                    }
                 }
             }
         }
     }
 
-    if (filtersOpen) {
+    if (sheetOpen) {
+        val draftCount = remember(draft, core.items, badgeLabels) {
+            LibraryQuery.apply(core.items, "", draft, badgeLabels).size
+        }
         ReelSheet(
-            onDismiss = { filtersOpen = false },
+            onDismiss = { sheetOpen = false },
             title = "Filters",
-            subtitle = "${visible.size} of ${core.items.size} titles",
+            subtitle = "$draftCount of ${core.items.size} titles",
+            headerAction = {
+                ReelChip("Reset", small = true, onClick = { draft = LibraryFilters() })
+            },
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Column {
+                    ReelKicker("Status")
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        LibraryFilters.STATES.forEach { value ->
+                            ReelChip(
+                                text = stateChipLabel(value),
+                                small = true,
+                                selected = draft.state == value,
+                                onClick = { draft = draft.copy(state = value) },
+                            )
+                        }
+                    }
+                }
+
                 Column {
                     ReelKicker("Type")
                     Spacer(Modifier.height(6.dp))
                     ReelSegmented(
                         options = listOf("All", "Films", "TV"),
-                        selected = typeSel,
-                        onSelect = { typeSel = it },
+                        selected = typeValues.indexOf(draft.type).coerceAtLeast(0),
+                        onSelect = { draft = draft.copy(type = typeValues[it]) },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+
                 Column {
-                    ReelKicker("Status")
+                    ReelKicker("Sort by")
                     Spacer(Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        reelStatuses.forEach { (value, label) ->
+                        sortOptions.forEach { (label, value) ->
                             ReelChip(
                                 text = label,
                                 small = true,
-                                selected = statusSel == value,
-                                onClick = { statusSel = value },
+                                selected = draft.sort == value,
+                                onClick = { draft = draft.copy(sort = value) },
                             )
                         }
                     }
                 }
+
                 Column {
-                    ReelKicker("Sort")
+                    ReelKicker("Group by")
                     Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        reelSorts.forEachIndexed { index, label ->
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        LibraryFilters.GROUPS.forEach { value ->
                             ReelChip(
-                                text = label,
+                                text = value,
                                 small = true,
-                                selected = sortSel == index,
-                                onClick = { sortSel = index },
+                                selected = draft.groupBy == value,
+                                onClick = { draft = draft.copy(groupBy = value) },
                             )
                         }
                     }
                 }
-                Spacer(Modifier.height(2.dp))
+
+                Column {
+                    ReelKicker("Taste")
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        tasteOptions.forEach { (label, value) ->
+                            val on = value in draft.tastes
+                            ReelChip(
+                                text = label,
+                                small = true,
+                                selected = on,
+                                onClick = {
+                                    draft = draft.copy(
+                                        tastes = if (on) draft.tastes - value else draft.tastes + value
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+
+                val facetSections = listOf(
+                    LibraryFacet.GENRE,
+                    LibraryFacet.NETWORK,
+                    LibraryFacet.YEAR,
+                    LibraryFacet.LANGUAGE,
+                    LibraryFacet.PROVIDER,
+                )
+                facetSections.forEach { facet ->
+                    val counts = LibraryQuery.facetCounts(core.items, facet)
+                    if (counts.isNotEmpty()) {
+                        Column {
+                            ReelKicker(facet.title)
+                            Spacer(Modifier.height(6.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                counts.take(18).forEach { (value, count) ->
+                                    val label = if (facet == LibraryFacet.LANGUAGE) LibraryQuery.languageLabel(value) else value
+                                    val on = value in draft.selection(facet)
+                                    ReelChip(
+                                        text = "$label · $count",
+                                        small = true,
+                                        selected = on,
+                                        onClick = { draft = draft.toggle(facet, value) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ReelButton(
-                        "Reset",
-                        onClick = { typeSel = 0; statusSel = ""; sortSel = 0 },
+                        "Clear all",
+                        onClick = { draft = LibraryFilters() },
                         style = ReelButtonStyle.Soft,
                         modifier = Modifier.weight(1f),
                     )
-                    ReelButton("Done", onClick = { filtersOpen = false }, modifier = Modifier.weight(1.4f))
+                    ReelButton(
+                        "Show $draftCount ${if (draftCount == 1) "title" else "titles"}",
+                        onClick = {
+                            filters = draft
+                            sheetOpen = false
+                        },
+                        modifier = Modifier.weight(1.5f),
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GroupHeader(name: String, count: Int) {
+    val c = Reel.colors
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            name,
+            style = ReelType.display(20f),
+            color = c.ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Text("$count", style = ReelType.mono(10f), color = c.ink2, modifier = Modifier.padding(bottom = 2.dp))
     }
 }
 
@@ -324,7 +493,7 @@ private fun LibraryListRow(item: MediaItemEntity, core: LibraryCore, onClick: ()
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                sub.uppercase().replace(" · ", " · "),
+                sub.uppercase(),
                 style = ReelType.mono(10.5f),
                 color = c.ink2,
                 maxLines = 1,

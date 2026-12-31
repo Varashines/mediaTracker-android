@@ -21,6 +21,8 @@ import java.util.Locale
 data class LibraryFilters(
     val type: String = TYPE_ALL,
     val state: String = STATE_ALL,
+    /** Canonical taste values ("Love", "Like", "Dislike"); empty means any. */
+    val tastes: Set<String> = emptySet(),
     val badges: Set<String> = emptySet(),
     val genres: Set<String> = emptySet(),
     val languages: Set<String> = emptySet(),
@@ -33,7 +35,7 @@ data class LibraryFilters(
     /** Number of active facet selections, for the Filters button badge. */
     val activeCount: Int
         get() = badges.size + genres.size + languages.size +
-            networks.size + years.size + providers.size
+            networks.size + years.size + providers.size + tastes.size
 
     /** The selected values for one multi-select facet. */
     fun selection(facet: LibraryFacet): Set<String> = when (facet) {
@@ -61,6 +63,7 @@ data class LibraryFilters(
 
     /** Drops every facet selection but keeps type, state, sort and grouping. */
     fun clearedFacets(): LibraryFilters = copy(
+        tastes = emptySet(),
         badges = emptySet(),
         genres = emptySet(),
         languages = emptySet(),
@@ -79,6 +82,7 @@ data class LibraryFilters(
         const val SORT_WATCHED = "Recently watched"
 
         const val GROUP_NONE = "None"
+        const val GROUP_STATUS = "Status"
         const val GROUP_GENRE = "Genre"
         const val GROUP_DECADE = "Decade"
         const val GROUP_NETWORK = "Network"
@@ -87,9 +91,11 @@ data class LibraryFilters(
 
         val SORTS = listOf(SORT_RECENT, SORT_TITLE, SORT_RELEASE, SORT_WATCHED)
         val GROUPS = listOf(
-            GROUP_NONE, GROUP_GENRE, GROUP_DECADE, GROUP_NETWORK, GROUP_YEAR, GROUP_LANGUAGE
+            GROUP_NONE, GROUP_STATUS, GROUP_GENRE, GROUP_DECADE, GROUP_NETWORK, GROUP_YEAR, GROUP_LANGUAGE
         )
-        val STATES = listOf(STATE_ALL, "Watching", "Wishlist", "Completed", "Loved")
+        val STATES = listOf(
+            STATE_ALL, "Watching", "Wishlist", "On Hold", "Completed", "Dropped", "Re-watching", "Loved"
+        )
     }
 }
 
@@ -112,7 +118,8 @@ val LibraryFiltersSaver: Saver<LibraryFilters, Any> = listSaver(
             f.languages.joinToString(SEP),
             f.networks.joinToString(SEP),
             f.years.joinToString(SEP),
-            f.providers.joinToString(SEP)
+            f.providers.joinToString(SEP),
+            f.tastes.joinToString(SEP)
         )
     },
     restore = { values ->
@@ -123,6 +130,7 @@ val LibraryFiltersSaver: Saver<LibraryFilters, Any> = listSaver(
             state = values[1],
             sort = values[2],
             groupBy = values[3],
+            tastes = if (values.size > 10) saved(10) else emptySet(),
             badges = saved(4),
             genres = saved(5),
             languages = saved(6),
@@ -159,6 +167,7 @@ object LibraryQuery {
             (q.isEmpty() || item.title.contains(q, ignoreCase = true)) &&
                 matchesType(item, filters.type) &&
                 matchesState(item, filters.state) &&
+                (filters.tastes.isEmpty() || filters.tastes.any { it.equals(item.taste, ignoreCase = true) }) &&
                 (filters.badges.isEmpty() || badgeLabels[item.id] in filters.badges) &&
                 (filters.genres.isEmpty() || filters.genres.any { csvContains(item.genres, it) }) &&
                 (filters.languages.isEmpty() || filters.languages.any { it.equals(item.language, ignoreCase = true) }) &&
@@ -183,6 +192,7 @@ object LibraryQuery {
     fun group(items: List<MediaItemEntity>, groupBy: String): List<Pair<String, List<MediaItemEntity>>> {
         if (groupBy == LibraryFilters.GROUP_NONE) return listOf("" to items)
         val grouped = when (groupBy) {
+            LibraryFilters.GROUP_STATUS -> items.groupBy { stateGroupLabel(it.state) }
             LibraryFilters.GROUP_GENRE -> items.groupBy { firstCsv(it.genres) ?: "Unknown genre" }
             LibraryFilters.GROUP_DECADE -> items.groupBy { decadeOf(it.releaseDate) }
             LibraryFilters.GROUP_NETWORK -> items.groupBy { it.network ?: "Unknown network" }
@@ -231,8 +241,23 @@ object LibraryQuery {
         "Watching" -> item.state.equals("Watching", true) || item.state.equals("Active", true)
         "Wishlist" -> item.state.equals("Wishlist", true)
         "Completed" -> item.state.equals("Completed", true)
+        "On Hold" -> item.state.equals("On Hold", true)
+        "Dropped" -> item.state.equals("Dropped", true)
+        "Re-watching" -> item.state.equals("Re-watching", true)
         "Loved" -> Taste.isLove(item.taste)
         else -> true
+    }
+
+    /** The state a title reads as in a Status group or status chip. */
+    fun stateGroupLabel(state: String?): String = when {
+        state.equals("Active", true) || state.equals("Watching", true) -> "Watching"
+        state.equals("On Hold", true) -> "On hold"
+        state.equals("Completed", true) -> "Completed"
+        state.equals("Wishlist", true) -> "Wishlist"
+        state.equals("Dropped", true) -> "Dropped"
+        state.equals("Re-watching", true) -> "Re-watching"
+        state.isNullOrBlank() -> "Other"
+        else -> state
     }
 
     private fun csvContains(csv: String?, value: String): Boolean =
