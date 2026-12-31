@@ -759,52 +759,57 @@ private fun DirectionPicker(selected: Int, dark: Boolean, onSelect: (Int) -> Uni
         Triple("Neon", "Hot pink & Space Grotesk", NEON_DIRECTION),
         Triple("Matinee", "Playbill red & olive", MATINEE_DIRECTION),
     )
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        entries.forEach { (name, blurb, direction) ->
-            val pal = reelColorsFor(direction, dark)
-            val on = direction == selected
-            val shape = ReelShapes.tile
-            Column(
-                modifier = Modifier
-                    .width(104.dp)
-                    .clip(shape)
-                    .background(if (on) c.pc else c.s2)
-                    .then(if (on) Modifier.border(2.dp, c.pri, shape) else Modifier)
-                    .clickable { onSelect(direction) }
-                    .padding(6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(pal.bg),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("Aa", style = reelDisplayStyle(direction, 26f, italic = direction == REEL_DIRECTION), color = pal.ink)
-                }
-                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    listOf(pal.pri, pal.pc, pal.sc, pal.ter).forEach { color ->
-                        Box(Modifier.size(10.dp).clip(CircleShape).background(color))
+    // A vertical, stretched two-column grid: every tile takes the same width and the
+    // page itself scrolls vertically, so nothing hides off the side.
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        entries.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (name, blurb, direction) ->
+                    val pal = reelColorsFor(direction, dark)
+                    val on = direction == selected
+                    val shape = ReelShapes.tile
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(shape)
+                            .background(if (on) c.pc else c.s2)
+                            .then(if (on) Modifier.border(2.dp, c.pri, shape) else Modifier)
+                            .clickable { onSelect(direction) }
+                            .padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(70.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(pal.bg),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("Aa", style = reelDisplayStyle(direction, 30f, italic = direction == REEL_DIRECTION), color = pal.ink)
+                        }
+                        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf(pal.pri, pal.pc, pal.sc, pal.ter).forEach { color ->
+                                Box(Modifier.size(11.dp).clip(CircleShape).background(color))
+                            }
+                        }
+                        Text(
+                            name,
+                            style = ReelType.body(13f, FontWeight.W600),
+                            color = if (on) c.onPc else c.ink,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        Text(
+                            blurb,
+                            style = ReelType.body(10.5f),
+                            color = if (on) c.onPc.copy(alpha = 0.8f) else c.ink2,
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(top = 1.dp),
+                        )
                     }
                 }
-                Text(
-                    name,
-                    style = ReelType.body(12f, FontWeight.W600),
-                    color = if (on) c.onPc else c.ink,
-                    modifier = Modifier.padding(top = 5.dp),
-                )
-                Text(
-                    blurb,
-                    style = ReelType.body(9.5f),
-                    color = if (on) c.onPc.copy(alpha = 0.8f) else c.ink2,
-                    maxLines = 2,
-                    textAlign = TextAlign.Center,
-                )
+                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
