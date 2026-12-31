@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.vara.mediatracker.R
 
 /**
  * Every notification the app posts, in one place.
@@ -81,7 +82,10 @@ object Notify {
         }
 
         val builder = NotificationCompat.Builder(context, channel)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            // The Reel brand mark (the film-strip glyph from the adaptive icon).
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setColor(0xFFB3261E.toInt())
+            .setSubText("MediaTracker")
             .setContentTitle(title)
             .setContentText(text)
             .setAutoCancel(true)

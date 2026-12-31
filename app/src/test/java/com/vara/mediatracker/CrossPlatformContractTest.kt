@@ -3,7 +3,7 @@ package com.vara.mediatracker
 import com.vara.mediatracker.data.badge.SmartBadge
 import com.vara.mediatracker.data.model.MediaIds
 import com.vara.mediatracker.data.model.Taste
-import com.vara.mediatracker.ui.detail.TrackingStatuses
+import com.vara.mediatracker.ui.reel.TrackingStatuses
 import com.vara.mediatracker.ui.theme.ThemePresets
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject

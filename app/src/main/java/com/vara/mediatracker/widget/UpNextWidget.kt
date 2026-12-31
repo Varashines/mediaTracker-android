@@ -2,6 +2,7 @@ package com.vara.mediatracker.widget
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -86,67 +87,98 @@ fun UpNextWidgetContent() {
     val subtitle = prefs[UpNextWidgetState.subtitle].orEmpty()
     val dateLabel = prefs[UpNextWidgetState.dateLabel].orEmpty()
     val posterPath = prefs[UpNextWidgetState.posterPath]
-    val accentHex = prefs[UpNextWidgetState.accent] ?: "#0A84FF"
+    val accentHex = prefs[UpNextWidgetState.accent] ?: "#B3261E"
     val compact = size.width < 220.dp
+
+    // The Reel palette, chosen by the launcher's night mode.
+    val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
+    val bg = Color(if (night) 0xFF15161C.toInt() else 0xFFFDFAF2.toInt())
+    val ink = Color(if (night) 0xFFF5F0E4.toInt() else 0xFF1B1812.toInt())
+    val ink2 = Color(if (night) 0xFFB5AF9F.toInt() else 0xFF5A5346.toInt())
+    val accent = Color(if (night) 0xFFF2C14E.toInt() else 0xFF8A5A00.toInt())
+    val badgeBg = Color(if (night) 0xFF4A3908.toInt() else 0xFFFFE0A0.toInt())
+    val badgeFg = Color(if (night) 0xFFFFE3A6.toInt() else 0xFF2C1F00.toInt())
 
     val openIntent = Intent(context, MainActivity::class.java).apply {
         mediaId?.let { putExtra(EXTRA_OPEN_MEDIA, it) }
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
 
-    GlanceTheme {
-        Box(
+    Box(
+        modifier = GlanceModifier
+            .appWidgetBackground()
+            .cornerRadius(26.dp)
+            .background(ColorProvider(bg))
+            .fillMaxSize()
+            .clickable(actionStartActivity(openIntent)),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
             modifier = GlanceModifier
-                .appWidgetBackground()
-                .cornerRadius(24.dp)
                 .fillMaxSize()
-                .clickable(actionStartActivity(openIntent)),
-            contentAlignment = Alignment.CenterStart
+                .padding(if (compact) 10.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = GlanceModifier
-                    .fillMaxSize()
-                    .padding(if (compact) 10.dp else 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PosterView(
-                    posterPath = posterPath,
-                    accentHex = accentHex,
-                    width = if (compact) 48.dp else 64.dp,
-                    height = if (compact) 72.dp else 96.dp
+            PosterView(
+                posterPath = posterPath,
+                accentHex = accentHex,
+                width = if (compact) 50.dp else 64.dp,
+                height = if (compact) 75.dp else 96.dp
+            )
+            Spacer(GlanceModifier.width(if (compact) 9.dp else 12.dp))
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                if (hasData) {
+                    Box(
+                        modifier = GlanceModifier
+                            .cornerRadius(6.dp)
+                            .background(ColorProvider(badgeBg))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "UP NEXT",
+                            style = TextStyle(
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ColorProvider(badgeFg)
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                    Spacer(GlanceModifier.height(4.dp))
+                }
+                Text(
+                    text = title,
+                    style = TextStyle(
+                        fontSize = if (compact) 14.sp else 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ColorProvider(ink)
+                    ),
+                    maxLines = 2
                 )
-                Spacer(GlanceModifier.width(if (compact) 8.dp else 12.dp))
-                Column(modifier = GlanceModifier.defaultWeight()) {
+                if (hasData && subtitle.isNotBlank()) {
+                    Spacer(GlanceModifier.height(2.dp))
                     Text(
-                        text = title,
+                        text = subtitle,
                         style = TextStyle(
-                            fontSize = if (compact) 13.sp else 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = GlanceTheme.colors.onSurface
+                            fontSize = if (compact) 10.sp else 11.5.sp,
+                            color = ColorProvider(ink2)
                         ),
-                        maxLines = 2
+                        maxLines = 1
                     )
-                    if (hasData && subtitle.isNotBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = TextStyle(
-                                fontSize = if (compact) 11.sp else 12.sp,
-                                color = GlanceTheme.colors.onSurfaceVariant
-                            ),
-                            maxLines = 1
-                        )
-                    }
-                    val trailing = if (hasData) dateLabel else "Open MediaTracker"
-                    if (trailing.isNotBlank()) {
-                        Text(
-                            text = trailing,
-                            style = TextStyle(
-                                fontSize = if (compact) 11.sp else 12.sp,
-                                color = GlanceTheme.colors.primary
-                            ),
-                            maxLines = 1
-                        )
-                    }
+                }
+                val trailing = if (hasData) dateLabel.ifBlank { "MediaTracker" } else "Open MediaTracker"
+                if (trailing.isNotBlank()) {
+                    Spacer(GlanceModifier.height(4.dp))
+                    Text(
+                        text = trailing,
+                        style = TextStyle(
+                            fontSize = if (compact) 10.sp else 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ColorProvider(if (hasData) accent else ink2)
+                        ),
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -172,17 +204,17 @@ private fun PosterView(
             modifier = GlanceModifier
                 .width(width)
                 .height(height)
-                .cornerRadius(8.dp)
+                .cornerRadius(14.dp)
         )
     } else {
         val accent = runCatching {
             Color(android.graphics.Color.parseColor(accentHex))
-        }.getOrDefault(Color(0xFF0A84FF))
+        }.getOrDefault(Color(0xFFB3261E.toInt()))
         Box(
             modifier = GlanceModifier
                 .width(width)
                 .height(height)
-                .cornerRadius(8.dp)
+                .cornerRadius(14.dp)
                 .background(ColorProvider(accent)),
             contentAlignment = Alignment.Center
         ) {

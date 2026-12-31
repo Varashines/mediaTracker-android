@@ -2,8 +2,12 @@ package com.vara.mediatracker.ui.reel
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,6 +32,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
+import com.vara.mediatracker.R
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -37,6 +45,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,7 +65,12 @@ import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.common.LibraryCore
 import com.vara.mediatracker.ui.common.LibraryViewModel
 import com.vara.mediatracker.ui.common.UpNextShortcut
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.vara.mediatracker.data.TrackingLogic
+import com.vara.mediatracker.ui.common.AppToast
 
 private sealed interface ReelOverlay {
     data class Detail(val item: MediaItemEntity) : ReelOverlay
@@ -116,10 +131,97 @@ fun ReelRoot(
     BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
     BackHandler(enabled = stack.isEmpty() && tab != REEL_TAB_HOME) { tab = REEL_TAB_HOME }
 
+    val scope = rememberCoroutineScope()
+    var undoRemoved by remember { mutableStateOf<MediaItemEntity?>(null) }
+    var undoToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(undoToken) {
+        if (undoToken > 0) {
+            delay(6000)
+            undoRemoved = null
+        }
+    }
+
     val openDetail: (MediaItemEntity) -> Unit = { stack = stack + ReelOverlay.Detail(it) }
     val openSearch: () -> Unit = { stack = stack + ReelOverlay.Search }
     val openTitles: (String, List<MediaItemEntity>) -> Unit = { title, items ->
         stack = stack + ReelOverlay.Titles(title, items)
+    }
+
+    val sectionHolder = rememberSaveableStateHolder()
+
+    @Composable
+    fun SectionHost(current: Int) {
+        sectionHolder.SaveableStateProvider("section_$current") {
+            when (current) {
+                REEL_TAB_HOME -> ReelHome(
+                    container = container,
+                    core = core,
+                    home = home,
+                    onOpen = openDetail,
+                    onSeeAll = openTitles,
+                    onSearch = openSearch,
+                    onSettings = { stack = listOf(ReelOverlay.Settings()) },
+                    onCalendar = { tab = REEL_TAB_CALENDAR },
+                    onSeeComingSoon = { stack = stack + ReelOverlay.ComingSoon(home.comingSoonItems) },
+                )
+                REEL_TAB_LIBRARY -> ReelLibrary(core = core, onOpen = openDetail, onSearch = openSearch)
+                REEL_TAB_CALENDAR -> ReelCalendar(container = container, core = core, onOpen = openDetail)
+                else -> ReelExplore(container = container, core = core, onOpenList = openTitles)
+            }
+        }
+    }
+
+    @Composable
+    fun OverlayHost(current: ReelOverlay) {
+        when (current) {
+            is ReelOverlay.Detail -> ReelDetail(
+                item = current.item,
+                container = container,
+                onBack = { stack = stack.dropLast(1) },
+                onOpenMedia = { stack = stack + ReelOverlay.Detail(it) },
+                onRemoved = { removed ->
+                    stack = stack.dropLast(1)
+                    undoRemoved = removed
+                    undoToken += 1
+                },
+            )
+            is ReelOverlay.Titles -> ReelTitlesScreen(
+                title = current.title,
+                items = current.items,
+                core = core,
+                onBack = { stack = stack.dropLast(1) },
+                onOpen = openDetail,
+            )
+            is ReelOverlay.ComingSoon -> ReelComingSoon(
+                items = current.items,
+                core = core,
+                onBack = { stack = stack.dropLast(1) },
+                onOpen = openDetail,
+            )
+            ReelOverlay.Search -> ReelSearch(
+                container = container,
+                library = library,
+                onOpen = { stack = stack + ReelOverlay.Detail(it) },
+                onBack = { stack = stack.dropLast(1) },
+                onOpenSettings = { stack = listOf(ReelOverlay.Settings(openKeys = true)) },
+            )
+            ReelOverlay.History -> ReelHistory(
+                container = container,
+                core = core,
+                onOpen = openDetail,
+                onBack = { stack = stack.dropLast(1) },
+            )
+            is ReelOverlay.Settings -> ReelSettings(
+                container = container,
+                themeMode = themeMode,
+                onThemeModeChanged = onThemeModeChanged,
+                directionIndex = directionIndex,
+                onDirectionChanged = onDirectionChanged,
+                onBack = { stack = stack.dropLast(1) },
+                onOpenHistory = { stack = stack + ReelOverlay.History },
+                openKeys = current.openKeys,
+            )
+        }
     }
 
     Box(
@@ -128,73 +230,90 @@ fun ReelRoot(
             .background(Reel.colors.bg)
             .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
     ) {
-        if (overlay == null) {
-            Box(Modifier.fillMaxSize()) {
-                when (tab) {
-                    REEL_TAB_HOME -> ReelHome(
-                        container = container,
-                        core = core,
-                        home = home,
-                        onOpen = openDetail,
-                        onSeeAll = openTitles,
-                        onSearch = openSearch,
-                        onSettings = { stack = listOf(ReelOverlay.Settings()) },
-                        onCalendar = { tab = REEL_TAB_CALENDAR },
-                        onSeeComingSoon = { stack = stack + ReelOverlay.ComingSoon(home.comingSoonItems) },
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val expanded = maxWidth >= 840.dp
+            if (expanded) {
+                Row(Modifier.fillMaxSize()) {
+                    ReelNavRail(
+                        selected = if (overlay == null) tab else -1,
+                        onSelect = {
+                            stack = emptyList()
+                            tab = it
+                        },
+                        modifier = Modifier.fillMaxHeight(),
                     )
-                    REEL_TAB_LIBRARY -> ReelLibrary(core = core, onOpen = openDetail, onSearch = openSearch)
-                    REEL_TAB_CALENDAR -> ReelCalendar(container = container, core = core, onOpen = openDetail)
-                    else -> ReelExplore(container = container, core = core, onOpenList = openTitles)
+                    if (overlay is ReelOverlay.Detail) {
+                        // List-detail: the section stays as the primary pane beside the title.
+                        Box(Modifier.weight(1f).fillMaxHeight()) { SectionHost(tab) }
+                        Box(Modifier.weight(1.25f).fillMaxHeight()) { OverlayHost(overlay) }
+                    } else {
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            if (overlay == null) SectionHost(tab) else OverlayHost(overlay)
+                        }
+                    }
                 }
-                ReelNavBar(
-                    selected = tab,
-                    onSelect = { tab = it },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
+            } else if (overlay == null) {
+                Box(Modifier.fillMaxSize()) {
+                    SectionHost(tab)
+                    ReelNavBar(
+                        selected = tab,
+                        onSelect = {
+                            stack = emptyList()
+                            tab = it
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            } else {
+                OverlayHost(overlay)
             }
-        } else {
-            when (overlay) {
-                is ReelOverlay.Detail -> ReelDetail(
-                    item = overlay.item,
-                    container = container,
-                    onBack = { stack = stack.dropLast(1) },
-                    onOpenMedia = { stack = stack + ReelOverlay.Detail(it) },
+        }
+
+        undoRemoved?.let { removed ->
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 96.dp)
+                    .fillMaxWidth()
+                    .clip(ReelShapes.buttonSmall)
+                    .background(Reel.colors.ink)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    "Removed \"${removed.title}\"",
+                    style = ReelType.body(13f, androidx.compose.ui.text.font.FontWeight.W600),
+                    color = Reel.colors.bg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-                is ReelOverlay.Titles -> ReelTitlesScreen(
-                    title = overlay.title,
-                    items = overlay.items,
-                    core = core,
-                    onBack = { stack = stack.dropLast(1) },
-                    onOpen = openDetail,
-                )
-                is ReelOverlay.ComingSoon -> ReelComingSoon(
-                    items = overlay.items,
-                    core = core,
-                    onBack = { stack = stack.dropLast(1) },
-                    onOpen = openDetail,
-                )
-                ReelOverlay.Search -> ReelSearch(
-                    container = container,
-                    library = library,
-                    onOpen = { stack = stack + ReelOverlay.Detail(it) },
-                    onBack = { stack = stack.dropLast(1) },
-                    onOpenSettings = { stack = listOf(ReelOverlay.Settings(openKeys = true)) },
-                )
-                ReelOverlay.History -> ReelHistory(
-                    container = container,
-                    core = core,
-                    onOpen = openDetail,
-                    onBack = { stack = stack.dropLast(1) },
-                )
-                is ReelOverlay.Settings -> ReelSettings(
-                    container = container,
-                    themeMode = themeMode,
-                    onThemeModeChanged = onThemeModeChanged,
-                    directionIndex = directionIndex,
-                    onDirectionChanged = onDirectionChanged,
-                    onBack = { stack = stack.dropLast(1) },
-                    onOpenHistory = { stack = stack + ReelOverlay.History },
-                    openKeys = overlay.openKeys,
+                Text(
+                    "Undo",
+                    style = ReelType.body(13f, androidx.compose.ui.text.font.FontWeight.W700),
+                    color = Reel.colors.pri,
+                    modifier = Modifier.clickable {
+                        undoRemoved = null
+                        val restoredAt = TrackingLogic.isoNow()
+                        container.appScope.launch {
+                            container.database.mediaDao().restore(removed.id, restoredAt)
+                            runCatching {
+                                container.syncManager().pushMediaBatch(
+                                    listOf(
+                                        removed.copy(
+                                            isSoftDeleted = false,
+                                            lastInteractionDate = restoredAt,
+                                            lastStateChangeDate = restoredAt,
+                                        )
+                                    )
+                                )
+                            }
+                            withContext(Dispatchers.Main) {
+                                AppToast.show("Restored \"${removed.title}\"")
+                            }
+                        }
+                    },
                 )
             }
         }
@@ -307,7 +426,12 @@ private fun ReelWelcome(onFindSomething: () -> Unit, onLookAround: () -> Unit) {
                 .background(c.ter),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Outlined.Movie, null, tint = c.onTer, modifier = Modifier.size(28.dp))
+            Image(
+                painter = painterResource(R.drawable.ic_launcher_foreground),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(c.onTer),
+                modifier = Modifier.size(38.dp),
+            )
         }
         Spacer(Modifier.height(18.dp))
         ReelKicker("MediaTracker")

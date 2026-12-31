@@ -25,9 +25,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import com.vara.mediatracker.ui.common.AppToastHost
 import com.vara.mediatracker.ui.common.LibraryViewModel
-import com.vara.mediatracker.ui.m3e.M3ERoughScreen
-import com.vara.mediatracker.ui.m3e.M3ESpacing
-import com.vara.mediatracker.ui.theme.AppMotion as motion
 import com.vara.mediatracker.widget.UpNextWidgetUpdater
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -149,7 +146,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .statusBarsPadding()
-                                .padding(top = M3ESpacing.tightGap)
+                                .padding(top = 12.dp)
                         )
                     }
                 }

@@ -835,6 +835,60 @@ fun ReelNavBar(
 }
 
 @Composable
+fun ReelNavRail(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = Reel.colors
+    Column(
+        modifier = modifier
+            .width(88.dp)
+            .background(c.dock)
+            .padding(horizontal = 8.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        navItems.forEachIndexed { index, item ->
+            val on = index == selected
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { onSelect(index) }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(56.dp)
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (on) c.pc else Color.Transparent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        item.icon,
+                        contentDescription = item.label,
+                        tint = if (on) c.onPc else c.ink2,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Text(
+                    item.label,
+                    style = ReelType.body(10.5f, FontWeight.W600),
+                    color = if (on) c.ink else c.ink2,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun ReelStar(value: Float?, modifier: Modifier = Modifier) {
     if (value == null || value <= 0f) return
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {

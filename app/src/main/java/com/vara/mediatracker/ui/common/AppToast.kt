@@ -28,7 +28,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.vara.mediatracker.ui.m3e.M3ESpacing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -80,7 +79,7 @@ fun AppToastHost(modifier: Modifier = Modifier) {
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = M3ESpacing.cardGap, vertical = M3ESpacing.rowGap),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -89,7 +88,7 @@ fun AppToastHost(modifier: Modifier = Modifier) {
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(16.dp)
                 )
-                Spacer(Modifier.width(M3ESpacing.tightGap))
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = message.orEmpty(),
                     style = MaterialTheme.typography.labelMedium,

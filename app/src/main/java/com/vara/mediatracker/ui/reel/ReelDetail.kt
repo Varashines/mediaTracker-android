@@ -33,6 +33,9 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Icon
@@ -50,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,13 +72,9 @@ import com.vara.mediatracker.data.model.Taste
 import com.vara.mediatracker.data.model.TVSeasonEntity
 import com.vara.mediatracker.data.sync.EpisodeEnrichment
 import com.vara.mediatracker.di.AppContainer
+import com.vara.mediatracker.ui.common.AppToast
 import com.vara.mediatracker.ui.common.rememberHaptics
 import com.vara.mediatracker.ui.home.HomeEligibility
-import com.vara.mediatracker.ui.detail.availableStatuses
-import com.vara.mediatracker.ui.detail.indianDate
-import com.vara.mediatracker.ui.detail.isoDay
-import com.vara.mediatracker.ui.detail.openingSeasonFor
-import com.vara.mediatracker.ui.detail.themeColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -99,8 +99,10 @@ fun ReelDetail(
     container: AppContainer,
     onBack: () -> Unit,
     onOpenMedia: (MediaItemEntity) -> Unit,
+    onRemoved: (MediaItemEntity) -> Unit = {},
 ) {
     val c = Reel.colors
+    val context = LocalContext.current
     val db = container.database
     val uiScope = rememberCoroutineScope()
     val haptics = rememberHaptics()
@@ -121,6 +123,37 @@ fun ReelDetail(
     var seasonSheet by remember(item.id) { mutableStateOf(false) }
     var remindersOpen by remember(item.id) { mutableStateOf(false) }
     var collectionsOpen by remember(item.id) { mutableStateOf(false) }
+    var moreOpen by remember(item.id) { mutableStateOf(false) }
+    var confirmRemove by remember(item.id) { mutableStateOf(false) }
+    var upNextExpanded by remember(item.id) { mutableStateOf(true) }
+
+    fun shareTitle() {
+        val text = buildString {
+            append(live.title)
+            yearOf(live)?.let { append(" ($it)") }
+            if (live.overview.isNotBlank()) append("\n\n").append(live.overview)
+            append("\n\nTracked with MediaTracker")
+        }
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_SUBJECT, live.title)
+            putExtra(android.content.Intent.EXTRA_TEXT, text)
+        }
+        runCatching { context.startActivity(android.content.Intent.createChooser(intent, "Share ${live.title}")) }
+    }
+
+    fun removeFromLibrary() {
+        val target = live
+        val removedAt = TrackingLogic.isoNow()
+        container.appScope.launch {
+            db.mediaDao().softDelete(target.id, removedAt)
+            runCatching { container.syncManager().pushMediaDeletes(listOf(target)) }
+            withContext(Dispatchers.Main) {
+                AppToast.show("Removed \"${target.title}\"")
+                onRemoved(target)
+            }
+        }
+    }
 
     // Re-read the stored row, then fill what TMDB knows.
     LaunchedEffect(item.id) {
@@ -455,6 +488,31 @@ fun ReelDetail(
                     ) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(21.dp))
                     }
+                    Row(
+                        modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.45f))
+                                .clickable { shareTitle() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Outlined.Share, "Share", tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.45f))
+                                .clickable { moreOpen = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Outlined.MoreVert, "More", tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                    }
                 }
                 Row(
                     modifier = Modifier
@@ -535,6 +593,18 @@ fun ReelDetail(
                 ReelIconBtn(
                     Icons.Outlined.Folder, { collectionsOpen = true },
                     style = IconBtnStyle.Soft, size = 48.dp, contentDescription = "Add to collection"
+                )
+            }
+        }
+
+        if (isTv && nextTrackable != null) {
+            item {
+                UpNextCard(
+                    ep = nextTrackable,
+                    aired = nextHasAired,
+                    expanded = upNextExpanded,
+                    onToggle = { upNextExpanded = !upNextExpanded },
+                    onMark = { setEpisodeWatched(nextTrackable, true) },
                 )
             }
         }
@@ -796,6 +866,57 @@ fun ReelDetail(
             }
         }
     }
+    if (moreOpen) {
+        ReelSheet(onDismiss = { moreOpen = false }, title = live.title) {
+            ReelRow(
+                title = "Share",
+                subtitle = "Send the title and overview as text",
+                leading = Icons.Outlined.Share,
+                onClick = {
+                    moreOpen = false
+                    shareTitle()
+                },
+                chevron = true,
+            )
+            ReelDivider()
+            ReelRow(
+                title = "Remove from library",
+                subtitle = "Removes it from this device and every synced device",
+                leading = Icons.Outlined.Folder,
+                onClick = {
+                    moreOpen = false
+                    confirmRemove = true
+                },
+                chevron = true,
+            )
+        }
+    }
+    if (confirmRemove) {
+        ReelSheet(onDismiss = { confirmRemove = false }, title = "Remove ${live.title}?") {
+            Text(
+                "It leaves your library, progress and watch history on this device and on the Mac. You can undo straight after.",
+                style = ReelType.body(13f),
+                color = c.ink2,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReelButton(
+                    "Keep",
+                    onClick = { confirmRemove = false },
+                    style = ReelButtonStyle.Soft,
+                    modifier = Modifier.weight(1f),
+                )
+                ReelButton(
+                    "Remove",
+                    onClick = {
+                        confirmRemove = false
+                        removeFromLibrary()
+                    },
+                    modifier = Modifier.weight(1.2f),
+                )
+            }
+        }
+    }
     if (pickerOpen) {
         StatusTasteSheet(
             status = live.state,
@@ -919,6 +1040,119 @@ private fun EpisodeRowItem(
                 color = subFg,
                 modifier = Modifier.padding(top = 4.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun UpNextCard(
+    ep: EpisodeEntity,
+    aired: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onMark: () -> Unit,
+) {
+    val c = Reel.colors
+    val stillUrl = ep.stillPath?.takeIf { it.isNotBlank() }?.let { path ->
+        if (path.startsWith("http")) path else "https://image.tmdb.org/t/p/w780$path"
+    }
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 16.dp)
+            .padding(top = 14.dp)
+            .fillMaxWidth()
+            .clip(ReelShapes.card)
+            .background(c.pc),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        if (stillUrl != null) {
+            Box(Modifier.fillMaxWidth().height(140.dp)) {
+                AsyncImage(
+                    model = stillUrl,
+                    contentDescription = ep.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.28f),
+                            1f to Color.Black.copy(alpha = 0.05f),
+                        )
+                    )
+                )
+                ReelBadge(
+                    if (aired) "UP NEXT" else "NEXT UP",
+                    c.pri,
+                    c.onPri,
+                    modifier = Modifier.align(Alignment.TopStart).padding(10.dp),
+                )
+                Text(
+                    listOfNotNull(
+                        episodeCode(ep),
+                        runtimeText(ep.runtime),
+                        episodesDateLabel(ep),
+                    ).joinToString(" · "),
+                    style = ReelType.mono(9.5f, FontWeight.W600),
+                    color = Color.White,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                )
+            }
+        }
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (stillUrl == null) {
+                    ReelBadge(if (aired) "UP NEXT" else "NEXT UP", c.pri, c.onPri)
+                }
+                Text(
+                    ep.name.takeIf { it.isNotBlank() } ?: "Episode ${ep.episodeNumber}",
+                    style = ReelType.display(24f),
+                    color = c.onPc,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    if (expanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                    if (expanded) "Collapse" else "Expand",
+                    tint = c.onPc,
+                    modifier = Modifier.size(22.dp).clickable(onClick = onToggle),
+                )
+            }
+            if (expanded) {
+                if (ep.overview.isNotBlank()) {
+                    Text(
+                        ep.overview,
+                        style = ReelType.body(12.5f),
+                        color = c.onPc.copy(alpha = 0.86f),
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                if (stillUrl == null) {
+                    Text(
+                        listOfNotNull(episodeCode(ep), runtimeText(ep.runtime), episodesDateLabel(ep)).joinToString(" · "),
+                        style = ReelType.mono(10f),
+                        color = c.onPc.copy(alpha = 0.75f),
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ReelButton(
+                        text = if (aired) "Mark ${episodeCode(ep)} watched" else "Airs ${episodesDateLabel(ep) ?: "soon"}",
+                        onClick = onMark,
+                        enabled = aired,
+                        small = true,
+                        icon = Icons.Outlined.Check,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
     }
 }

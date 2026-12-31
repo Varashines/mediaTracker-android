@@ -225,6 +225,7 @@ object TrackingLogic {
         var updatedShow: MediaItemEntity? = null
         var pushedState: String? = null
         var message = ""
+        val extraMarked = mutableListOf<EpisodeEntity>()
 
         // Projection, history, and automatic show state are one durable local edit.
         container.database.withTransaction {
@@ -280,6 +281,26 @@ object TrackingLogic {
                 } else {
                     message = "Marked S${episode.seasonNumber} E${episode.episodeNumber} ${if (watched) "watched" else "unwatched"}"
                 }
+
+                // Mac auto-mark: once the show is Completed, finish any remaining aired episodes.
+                val completedNow = nextState == "Completed" || show.state.equals("Completed", ignoreCase = true)
+                if (watched && completedNow && container.preferences.autoMarkEpisodesWatched) {
+                    val today = localToday()
+                    for (ep in allEpisodes) {
+                        if (ep.seasonNumber > 0 && !ep.isWatched && ep.hasAired(today)) {
+                            dao.setEpisodeWatched(ep.uniqueId, true, now)
+                            WatchHistoryRecorder.recordWatch(
+                                dao = historyDao,
+                                mediaId = episode.showId,
+                                kind = WatchHistoryRecorder.KIND_TV,
+                                episodeId = ep.uniqueId,
+                                watchedAt = now,
+                                runtimeMinutes = ep.runtime
+                            )
+                            extraMarked += ep
+                        }
+                    }
+                }
             }
         }
 
@@ -287,6 +308,7 @@ object TrackingLogic {
         val syncManager = container.syncManager()
         val showTmdbId = MediaIds.tmdbIdOf(episode.showId).toString()
         syncManager.pushEpisodeWatch(showTmdbId, episode.seasonNumber, episode.episodeNumber, watched)
+        extraMarked.forEach { ep -> syncManager.pushEpisodeWatch(showTmdbId, ep.seasonNumber, ep.episodeNumber, true) }
         val stateToPush = pushedState
         val showToPush = updatedShow
         if (stateToPush != null && showToPush != null) {
@@ -315,6 +337,7 @@ object TrackingLogic {
         var updatedShow: MediaItemEntity? = null
         var pushedState: String? = null
         var message = ""
+        val extraMarked = mutableListOf<EpisodeEntity>()
 
         // Episodes, ledger, and auto show state are one durable local edit.
         container.database.withTransaction {
@@ -371,6 +394,24 @@ object TrackingLogic {
                 } else {
                     message = "Season $seasonNumber marked as ${if (watched) "watched" else "unwatched"}"
                 }
+
+                val completedNow = nextState == "Completed" || show.state.equals("Completed", ignoreCase = true)
+                if (watched && completedNow && container.preferences.autoMarkEpisodesWatched) {
+                    for (ep in allEpisodes) {
+                        if (ep.seasonNumber > 0 && !ep.isWatched && ep.hasAired(today)) {
+                            dao.setEpisodeWatched(ep.uniqueId, true, now)
+                            WatchHistoryRecorder.recordWatch(
+                                dao = historyDao,
+                                mediaId = showId,
+                                kind = WatchHistoryRecorder.KIND_TV,
+                                episodeId = ep.uniqueId,
+                                watchedAt = now,
+                                runtimeMinutes = ep.runtime
+                            )
+                            extraMarked += ep
+                        }
+                    }
+                }
             }
         }
 
@@ -380,6 +421,7 @@ object TrackingLogic {
         for (ep in affected) {
             syncManager.pushEpisodeWatch(showTmdbId, ep.seasonNumber, ep.episodeNumber, watched)
         }
+        extraMarked.forEach { ep -> syncManager.pushEpisodeWatch(showTmdbId, ep.seasonNumber, ep.episodeNumber, true) }
         val stateToPush = pushedState
         val showToPush = updatedShow
         if (stateToPush != null && showToPush != null) {

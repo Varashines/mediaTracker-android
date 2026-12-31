@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,13 +111,15 @@ fun ReelLibrary(
     val c = Reel.colors
     var filters by rememberSaveable(stateSaver = LibraryFiltersSaver) { mutableStateOf(LibraryFilters()) }
     var grid by rememberSaveable { mutableStateOf(true) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     var sheetOpen by remember { mutableStateOf(false) }
     var openFacet by remember { mutableStateOf<LibraryFacet?>(null) }
     var draft by remember { mutableStateOf(LibraryFilters()) }
 
     val badgeLabels = remember(core.badges) { core.badges.mapValues { it.value.badge.label } }
-    val visible = remember(core.items, filters, badgeLabels) {
-        LibraryQuery.apply(core.items, "", filters, badgeLabels)
+    val visible = remember(core.items, filters, badgeLabels, query) {
+        LibraryQuery.apply(core.items, query, filters, badgeLabels)
     }
     val groups = remember(visible, filters.groupBy) { LibraryQuery.group(visible, filters.groupBy) }
     val grouped = filters.groupBy != LibraryFilters.GROUP_NONE
@@ -126,7 +130,18 @@ fun ReelLibrary(
             kicker = "${core.items.size} titles · $finished finished",
             title = "Library",
         ) {
-            ReelIconBtn(Icons.Outlined.Search, onSearch, contentDescription = "Search")
+            ReelIconBtn(
+                if (searchOpen) Icons.Outlined.Close else Icons.Outlined.Search,
+                {
+                    if (searchOpen) {
+                        searchOpen = false
+                        query = ""
+                    } else {
+                        searchOpen = true
+                    }
+                },
+                contentDescription = if (searchOpen) "Close library search" else "Search library",
+            )
             Box {
                 ReelIconBtn(
                     Icons.Outlined.FilterList,
@@ -160,6 +175,15 @@ fun ReelLibrary(
                 { grid = !grid },
                 style = IconBtnStyle.Tonal,
                 contentDescription = if (grid) "List view" else "Grid view",
+            )
+        }
+
+        if (searchOpen) {
+            ReelSearchField(
+                query = query,
+                onQueryChange = { query = it.take(60) },
+                placeholder = "Search your library",
+                modifier = Modifier.padding(horizontal = 16.dp).padding(top = 4.dp),
             )
         }
 

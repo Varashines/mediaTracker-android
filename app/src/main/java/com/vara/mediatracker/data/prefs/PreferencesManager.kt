@@ -270,6 +270,14 @@ class PreferencesManager private constructor(
         set(value) = prefs.edit().putBoolean("episode_key_migration_v3_done", value).apply()
 
     /**
+     * Mac parity: when a show reaches Completed, tick any remaining episodes that have
+     * already aired. Off by default, same as the Mac preference.
+     */
+    var autoMarkEpisodesWatched: Boolean
+        get() = prefs.getBoolean("auto_mark_episodes_watched", false)
+        set(value) = prefs.edit().putBoolean("auto_mark_episodes_watched", value).apply()
+
+    /**
      * Set once the one-time reopen of shows the old auto-complete rule marked Completed
      * too early has run. Idempotent, so a stale false only costs one cheap scan.
      */

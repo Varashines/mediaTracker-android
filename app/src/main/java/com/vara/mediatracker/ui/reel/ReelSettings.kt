@@ -29,7 +29,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Key
@@ -54,6 +56,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -75,8 +79,6 @@ import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.common.AppToast
 import com.vara.mediatracker.ui.common.ManualSync
 import com.vara.mediatracker.ui.common.rememberHaptics
-import com.vara.mediatracker.ui.settings.ProviderRegions
-import com.vara.mediatracker.ui.settings.regionDisplayName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -144,6 +146,11 @@ private fun ReelSettingsRoot(
     var notificationsMovies by remember { mutableStateOf(prefs.notificationsMovies) }
     var notificationsTv by remember { mutableStateOf(prefs.notificationsTv) }
     var digestEnabled by remember { mutableStateOf(prefs.digestEnabled) }
+    var digestWeekday by remember { mutableStateOf(prefs.digestWeekday) }
+    var digestTime by remember { mutableStateOf(prefs.digestTime) }
+    var digestSheet by remember { mutableStateOf<String?>(null) }
+    var autoMark by remember { mutableStateOf(prefs.autoMarkEpisodesWatched) }
+    var licensesOpen by remember { mutableStateOf(false) }
     var providerRegion by remember { mutableStateOf(prefs.providerRegion) }
     var regionSheet by remember { mutableStateOf(false) }
     var backgroundSync by remember { mutableStateOf(SyncScheduler.isEnabled(context)) }
@@ -331,18 +338,46 @@ private fun ReelSettingsRoot(
                         ReelDivider()
                         ReelRow(
                             title = "Weekly digest",
-                            subtitle = "A Monday summary of what's airing and leaving",
+                            subtitle = "A summary of what's airing and leaving",
                             trailing = {
                                 ReelSwitch(digestEnabled) { on ->
                                     digestEnabled = on
                                     prefs.digestEnabled = on
                                     val appContext = context.applicationContext
-                                    if (on) DigestScheduler.schedule(appContext, prefs.digestWeekday, prefs.digestTime)
+                                    if (on) DigestScheduler.schedule(appContext, digestWeekday, digestTime)
                                     else DigestScheduler.cancel(appContext)
                                 }
                             },
                         )
+                        if (digestEnabled) {
+                            ReelDivider()
+                            ReelRow(
+                                title = "Digest day",
+                                subtitle = weekdayName(digestWeekday),
+                                trailingText = "Change",
+                                onClick = { digestSheet = "day" },
+                            )
+                            ReelDivider()
+                            ReelRow(
+                                title = "Digest time",
+                                subtitle = clockLabel(digestTime),
+                                trailingText = "Change",
+                                onClick = { digestSheet = "time" },
+                            )
+                        }
                     }
+                    ReelDivider()
+                    ReelRow(
+                        title = "Auto-mark aired episodes",
+                        subtitle = "When a show completes, tick any remaining aired episodes",
+                        leading = Icons.Outlined.DoneAll,
+                        trailing = {
+                            ReelSwitch(autoMark) { on ->
+                                autoMark = on
+                                prefs.autoMarkEpisodesWatched = on
+                            }
+                        },
+                    )
                 }
             }
 
@@ -422,13 +457,123 @@ private fun ReelSettingsRoot(
             }
 
             item {
+                ReelGroup(title = "Maintenance") {
+                    ReelRow(
+                        title = "Refresh metadata",
+                        subtitle = "Re-fetch posters, genres, networks and runtimes from TMDB",
+                        leading = Icons.Outlined.Refresh,
+                        onClick = {
+                            SyncScheduler.enrichMetadataNow(context)
+                            AppToast.show("Refreshing metadata…")
+                        },
+                    )
+                    ReelDivider()
+                    ReelRow(
+                        title = "Refresh episodes",
+                        subtitle = "Re-fetch seasons and air dates for every show",
+                        leading = Icons.Outlined.Refresh,
+                        onClick = {
+                            SyncScheduler.enrichEpisodesNow(context, forceAll = true)
+                            AppToast.show("Refreshing episodes…")
+                        },
+                    )
+                    ReelDivider()
+                    ReelRow(
+                        title = "Refresh badges",
+                        subtitle = "Recompute NEW, SOON, FINALE and the rest",
+                        leading = Icons.Outlined.BugReport,
+                        onClick = {
+                            SyncScheduler.refreshBadgesNow(context)
+                            AppToast.show("Refreshing badges…")
+                        },
+                    )
+                }
+            }
+
+            item {
                 ReelGroup(title = "About") {
                     ReelRow(
                         title = "MediaTracker",
                         subtitle = "Version ${BuildConfig.VERSION_NAME}",
                     )
+                    ReelDivider()
+                    ReelRow(
+                        title = "Open-source licenses",
+                        subtitle = "Libraries this app is built with",
+                        leading = Icons.Outlined.Description,
+                        onClick = { licensesOpen = true },
+                        chevron = true,
+                    )
                 }
             }
+        }
+    }
+
+    digestSheet?.let { which ->
+        if (which == "day") {
+            ReelSheet(onDismiss = { digestSheet = null }, title = "Digest day") {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
+                    ).forEachIndexed { index, name ->
+                        val value = index + 1
+                        ReelRow(
+                            title = name,
+                            trailing = if (value == digestWeekday) {
+                                { Icon(Icons.Outlined.Check, "Selected", tint = c.pri, modifier = Modifier.size(20.dp)) }
+                            } else null,
+                            onClick = {
+                                digestWeekday = value
+                                prefs.digestWeekday = value
+                                DigestScheduler.schedule(context.applicationContext, value, digestTime)
+                                digestSheet = null
+                            },
+                        )
+                    }
+                }
+            }
+        } else {
+            ReelSheet(onDismiss = { digestSheet = null }, title = "Digest time") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(6, 8, 9, 12, 18, 19, 20, 21, 22).forEach { hour ->
+                        val seconds = hour * 3600
+                        ReelChip(
+                            text = clockLabel(seconds),
+                            small = true,
+                            selected = seconds == digestTime,
+                            onClick = {
+                                digestTime = seconds
+                                prefs.digestTime = seconds
+                                DigestScheduler.schedule(context.applicationContext, digestWeekday, seconds)
+                                digestSheet = null
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (licensesOpen) {
+        ReelSheet(onDismiss = { licensesOpen = false }, title = "Open-source licenses") {
+            Text(
+                "MediaTracker is built with open-source software, used under their respective licenses:\n\n" +
+                    "• Jetpack Compose, Material 3 — Apache License 2.0\n" +
+                    "• AndroidX Lifecycle, Activity, WorkManager, Core — Apache License 2.0\n" +
+                    "• Room — Apache License 2.0\n" +
+                    "• Coil — Apache License 2.0\n" +
+                    "• Ktor, kotlinx.serialization, kotlinx.coroutines — Apache License 2.0\n" +
+                    "• Glance (app widget) — Apache License 2.0\n" +
+                    "• Instrument Serif, IBM Plex Sans, IBM Plex Mono, Space Grotesk — SIL Open Font License 1.1\n\n" +
+                    "Film and TV metadata and artwork are provided by TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. TV air-time data is provided by TVMaze.",
+                style = ReelType.body(12.5f),
+                color = c.ink2,
+            )
+            Spacer(Modifier.height(12.dp))
+            ReelButton("Done", onClick = { licensesOpen = false }, modifier = Modifier.fillMaxWidth())
         }
     }
 
@@ -651,4 +796,17 @@ private fun DirectionPicker(selected: Int, dark: Boolean, onSelect: (Int) -> Uni
             }
         }
     }
+}
+
+private fun weekdayName(macWeekday: Int): String = listOf(
+    "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
+).getOrElse((macWeekday - 1).coerceIn(0, 6)) { "Monday" }
+
+private fun clockLabel(secondsOfDay: Int): String {
+    val totalMinutes = (secondsOfDay / 60).coerceIn(0, 24 * 60 - 1)
+    val hour24 = totalMinutes / 60
+    val minute = totalMinutes % 60
+    val suffix = if (hour24 >= 12) "PM" else "AM"
+    val hour12 = when (val h = hour24 % 12) { 0 -> 12; else -> h }
+    return String.format(java.util.Locale.US, "%d:%02d %s", hour12, minute, suffix)
 }

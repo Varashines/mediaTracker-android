@@ -18,6 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.foundation.layout.widthIn
@@ -38,7 +40,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.model.CollectionEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.vara.mediatracker.data.model.Taste
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.SmartRules
 import com.vara.mediatracker.di.AppContainer
@@ -53,6 +61,7 @@ fun ReelExplore(
     val c = Reel.colors
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var creating by remember { mutableStateOf(false) }
+    var managing by remember { mutableStateOf<CollectionEntity?>(null) }
 
     val dao = container.database.collectionDao()
     val collections by dao.observeCollections().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -107,6 +116,7 @@ fun ReelExplore(
                 membership = membership,
                 onOpenList = onOpenList,
                 onNew = { creating = true },
+                onManage = { managing = it },
             )
         }
     }
@@ -119,6 +129,14 @@ fun ReelExplore(
                 tab = 1
                 membership[created.id].orEmpty().let { if (it.isNotEmpty()) onOpenList(created.name, it) }
             },
+        )
+    }
+
+    managing?.let { collection ->
+        CollectionManageSheet(
+            container = container,
+            collection = collection,
+            onDismiss = { managing = null },
         )
     }
 }
@@ -134,23 +152,31 @@ private fun ExploreTab(
     val shelves = remember(items) {
         listOf(
             Triple("Watching", items.filter { it.state == "Active" || it.state == "Re-watching" }, c.sc to c.onSc),
+            Triple("Loved", items.filter { Taste.isLove(it.taste) }, c.tc to c.onTc),
             Triple("Wishlist", items.filter { it.state == "Wishlist" }, c.pc to c.onPc),
-            Triple("On hold", items.filter { it.state == "On Hold" }, c.tc to c.onTc),
+            Triple("On hold", items.filter { it.state == "On Hold" }, c.ec to c.onEc),
             Triple("Finished", items.filter { it.state == "Completed" }, c.gc to c.onGc),
+            Triple("Rewatching", items.filter { it.state == "Re-watching" }, c.s3 to c.ink),
         )
     }
 
+    fun providerNames(item: MediaItemEntity): List<String> =
+        item.providers?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+
     val networks = remember(items) {
         items.flatMap { item ->
-            item.network?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+            val own = item.network?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+            own + providerNames(item)
         }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
     }
 
     val genres = remember(items) {
         items.flatMap { item ->
             item.genres?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
-        }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(12)
+        }.groupingBy { it }.eachCount().entries.sortedByDescending { it.value }
     }
+    var genresExpanded by remember { mutableStateOf(false) }
+    val visibleGenres = if (genresExpanded) genres else genres.take(8)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -158,18 +184,13 @@ private fun ExploreTab(
     ) {
         item {
             Column(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    shelves.take(2).forEach { (label, list, colors) ->
-                        ShelfTile(label, list.size, colors.first, colors.second, Modifier.weight(1f)) {
-                            if (list.isNotEmpty()) onOpenList(label, list)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    shelves.drop(2).forEach { (label, list, colors) ->
-                        ShelfTile(label, list.size, colors.first, colors.second, Modifier.weight(1f)) {
-                            if (list.isNotEmpty()) onOpenList(label, list)
+                shelves.chunked(2).forEachIndexed { rowIndex, row ->
+                    if (rowIndex > 0) Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { (label, list, colors) ->
+                            ShelfTile(label, list.size, colors.first, colors.second, Modifier.weight(1f)) {
+                                if (list.isNotEmpty()) onOpenList(label, list)
+                            }
                         }
                     }
                 }
@@ -191,7 +212,8 @@ private fun ExploreTab(
                             small = true,
                             onClick = {
                                 onOpenList(name, items.filter { item ->
-                                    item.network?.split(",")?.any { it.trim().equals(name, ignoreCase = true) } == true
+                                    item.network?.split(",")?.any { it.trim().equals(name, ignoreCase = true) } == true ||
+                                        providerNames(item).any { it.equals(name, ignoreCase = true) }
                                 })
                             },
                         )
@@ -215,7 +237,7 @@ private fun ExploreTab(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    genres.chunked(2).forEachIndexed { rowIndex, pair ->
+                    visibleGenres.chunked(2).forEachIndexed { rowIndex, pair ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             pair.forEachIndexed { colIndex, (name, count) ->
                                 val (bg, fg) = tints[(rowIndex * 2 + colIndex) % tints.size]
@@ -247,6 +269,15 @@ private fun ExploreTab(
                                 }
                             }
                             if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    if (genres.size > 8) {
+                        Box(Modifier.fillMaxWidth().padding(top = 10.dp), contentAlignment = Alignment.Center) {
+                            ReelChip(
+                                text = if (genresExpanded) "Show fewer genres" else "Show all ${genres.size} genres",
+                                small = true,
+                                onClick = { genresExpanded = !genresExpanded },
+                            )
                         }
                     }
                 }
@@ -299,6 +330,7 @@ private fun CollectionsTab(
     membership: Map<String, List<MediaItemEntity>>,
     onOpenList: (String, List<MediaItemEntity>) -> Unit,
     onNew: () -> Unit,
+    onManage: (CollectionEntity) -> Unit = {},
 ) {
     val c = Reel.colors
     val pinned = remember(collections) { collections.filter { it.isPinned } }
@@ -391,6 +423,7 @@ private fun CollectionsTab(
                             glyphBg = tileBg,
                             subtitle = "$count ${if (count == 1) "TITLE" else "TITLES"}",
                             onClick = { onOpenList(collection.name, membership[collection.id].orEmpty()) },
+                            onManage = { onManage(collection) },
                         )
                     }
                 }
@@ -439,6 +472,7 @@ private fun CollectionRow(
     subtitle: String,
     smart: Boolean = false,
     onClick: () -> Unit,
+    onManage: (() -> Unit)? = null,
 ) {
     val c = Reel.colors
     Row(
@@ -477,13 +511,93 @@ private fun CollectionRow(
         if (smart) {
             ReelBadge("SMART", c.s2, c.ink)
         } else {
-            Icon(
-                Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                null,
-                tint = c.ink2,
-                modifier = Modifier.size(20.dp),
+            ReelIconBtn(
+                Icons.Outlined.MoreVert,
+                { onManage?.invoke() },
+                style = IconBtnStyle.Plain,
+                size = 34.dp,
+                contentDescription = "Edit collection",
             )
         }
     }
 }
 
+
+@Composable
+private fun CollectionManageSheet(
+    container: AppContainer,
+    collection: CollectionEntity,
+    onDismiss: () -> Unit,
+) {
+    val c = Reel.colors
+    val scope = rememberCoroutineScope()
+    var name by remember(collection.id) { mutableStateOf(collection.name) }
+    var notes by remember(collection.id) { mutableStateOf(collection.notes.orEmpty()) }
+    var pinned by remember(collection.id) { mutableStateOf(collection.isPinned) }
+    var confirmDelete by remember(collection.id) { mutableStateOf(false) }
+    val dao = container.database.collectionDao()
+
+    fun save() {
+        val trimmed = name.trim().ifEmpty { collection.name }
+        val now = TrackingLogic.isoNow()
+        val updated = collection.copy(
+            name = trimmed,
+            notes = notes.trim().takeIf { it.isNotEmpty() },
+            isPinned = pinned,
+            updatedAt = now,
+        )
+        container.appScope.launch {
+            dao.upsertCollection(updated)
+            runCatching { container.syncManager().pushCollections(listOf(updated)) }
+            withContext(Dispatchers.Main) { onDismiss() }
+        }
+    }
+
+    ReelSheet(onDismiss = onDismiss, title = "Edit collection") {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ReelField("Name", name, { name = it.take(60) })
+            ReelField("Notes (optional)", notes, { notes = it.take(200) }, placeholder = "Films that still feel like home.")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Pin to top", style = ReelType.body(14f, FontWeight.W600), color = c.ink)
+                    Text("Shown first on the Collections tab", style = ReelType.body(11.5f), color = c.ink2)
+                }
+                ReelSwitch(pinned) { pinned = it }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReelButton("Cancel", onClick = onDismiss, style = ReelButtonStyle.Soft, modifier = Modifier.weight(1f))
+                ReelButton("Save", onClick = { save() }, enabled = name.isNotBlank(), modifier = Modifier.weight(1.4f))
+            }
+            if (!confirmDelete) {
+                ReelButton(
+                    "Delete collection",
+                    onClick = { confirmDelete = true },
+                    style = ReelButtonStyle.Outline,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                Text(
+                    "Delete \"${collection.name}\"? The titles stay in your library; only the collection goes.",
+                    style = ReelType.body(12.5f),
+                    color = c.ink2,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ReelButton("Cancel", onClick = { confirmDelete = false }, style = ReelButtonStyle.Soft, modifier = Modifier.weight(1f))
+                    ReelButton(
+                        "Delete",
+                        onClick = {
+                            val now = TrackingLogic.isoNow()
+                            val deleted = collection.copy(isDeleted = true, updatedAt = now)
+                            container.appScope.launch {
+                                dao.upsertCollection(deleted)
+                                runCatching { container.syncManager().pushCollections(listOf(deleted)) }
+                                withContext(Dispatchers.Main) { onDismiss() }
+                            }
+                        },
+                        modifier = Modifier.weight(1.4f),
+                    )
+                }
+            }
+        }
+    }
+}
