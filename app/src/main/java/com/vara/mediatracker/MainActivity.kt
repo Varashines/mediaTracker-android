@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
         pendingShortcut = intent?.getStringExtra(EXTRA_SHORTCUT)
         enableEdgeToEdge()
         setContent {
-            var currentThemePreset by remember { mutableIntStateOf(container.preferences.themePreset.takeIf { it in 0..2 } ?: 0) }
+            var currentThemePreset by remember { mutableIntStateOf(container.preferences.themePreset.takeIf { it in 0..6 } ?: 0) }
             var currentThemeMode by remember { mutableIntStateOf(container.preferences.themeMode) }
 
             ReelTheme(themeMode = currentThemeMode, directionIndex = currentThemePreset) {

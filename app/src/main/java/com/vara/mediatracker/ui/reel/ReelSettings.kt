@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
@@ -749,20 +750,30 @@ private fun RevealIcon(revealed: Boolean, onToggle: () -> Unit) {
 @Composable
 private fun DirectionPicker(selected: Int, dark: Boolean, onSelect: (Int) -> Unit) {
     val c = Reel.colors
-    val names = listOf("Reel", "Neon", "Matinee")
-    val blurbs = listOf("Paper & marquee serif", "Electric pink & grotesk", "Playbill red & olive")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        names.indices.forEach { i ->
-            val pal = reelColorsFor(i, dark)
-            val on = i == selected
+    val entries = listOf(
+        Triple("Reel", "Paper & marquee serif", REEL_DIRECTION),
+        Triple("Projection", "Cobalt, butter, Space Grotesk", PROJECTION_DIRECTION),
+        Triple("Velvet", "Plum & orchid, didone", VELVET_DIRECTION),
+        Triple("Festival", "Forest & marigold, Outfit", FESTIVAL_DIRECTION),
+        Triple("Noir", "Graphite & citrus, sharp", NOIR_DIRECTION),
+        Triple("Neon", "Hot pink & Space Grotesk", NEON_DIRECTION),
+        Triple("Matinee", "Playbill red & olive", MATINEE_DIRECTION),
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        entries.forEach { (name, blurb, direction) ->
+            val pal = reelColorsFor(direction, dark)
+            val on = direction == selected
             val shape = ReelShapes.tile
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .width(104.dp)
                     .clip(shape)
                     .background(if (on) c.pc else c.s2)
                     .then(if (on) Modifier.border(2.dp, c.pri, shape) else Modifier)
-                    .clickable { onSelect(i) }
+                    .clickable { onSelect(direction) }
                     .padding(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -774,7 +785,7 @@ private fun DirectionPicker(selected: Int, dark: Boolean, onSelect: (Int) -> Uni
                         .background(pal.bg),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("Aa", style = reelDisplayStyle(i, 26f, italic = i == 0), color = pal.ink)
+                    Text("Aa", style = reelDisplayStyle(direction, 26f, italic = direction == REEL_DIRECTION), color = pal.ink)
                 }
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     listOf(pal.pri, pal.pc, pal.sc, pal.ter).forEach { color ->
@@ -782,13 +793,13 @@ private fun DirectionPicker(selected: Int, dark: Boolean, onSelect: (Int) -> Uni
                     }
                 }
                 Text(
-                    names[i],
+                    name,
                     style = ReelType.body(12f, FontWeight.W600),
                     color = if (on) c.onPc else c.ink,
                     modifier = Modifier.padding(top = 5.dp),
                 )
                 Text(
-                    blurbs[i],
+                    blurb,
                     style = ReelType.body(9.5f),
                     color = if (on) c.onPc.copy(alpha = 0.8f) else c.ink2,
                     maxLines = 2,
