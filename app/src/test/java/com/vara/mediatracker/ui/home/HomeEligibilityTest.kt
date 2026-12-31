@@ -337,16 +337,17 @@ class HomeEligibilityTest {
     // ---------- assembly ----------
 
     @Test
-    fun `coming soon excludes dropped on hold and disliked`() {
-        // macOS applies these when building the Home pool, so such a title never
-        // reaches Coming Soon even when it has a future air date.
+    fun `coming soon excludes completed dropped and disliked, matching the Mac pool`() {
+        // macOS builds Coming Soon from the Home pool: absorb() drops Completed and
+        // Dropped rows, and the candidate queries exclude Disliked. On hold is not
+        // excluded there, so it is allowed here too.
         val soon = day(10)
         fun cs(state: String = "Active", taste: String = "Like") =
             HomeEligibility.isComingSoon(item(state = state, taste = taste), soon, day(0))
         assertFalse(cs(state = "Dropped"))
-        assertFalse(cs(state = "On Hold"))
         assertFalse(cs(state = "Completed"))
         assertFalse(cs(taste = "Dislike"))
+        assertTrue(cs(state = "On Hold"))
         assertTrue(cs(state = "Wishlist"))
         assertTrue(cs(state = "Active"))
     }
@@ -392,7 +393,9 @@ class HomeEligibilityTest {
     }
 
     @Test
-    fun `resume candidates use the shared actively watched first ranker`() {
+    fun `resume candidates follow the Mac homeSortPriority order`() {
+        // macOS ranks by cwPriority first: PREMIERE (110) outranks a plain active title (80),
+        // regardless of watch time; the latest watch only breaks ties inside a band.
         val eps = listOf(
             ep(watched = true, airDate = day(-10), watchedDate = day(-2)),
             ep(number = 2, watched = false, airDate = day(-2))
@@ -411,11 +414,7 @@ class HomeEligibilityTest {
 
         val ranked = HomeEligibility.resumeCandidates(items, byShow, badges, now)
 
-        assertEquals(
-            HomeRanking.rank(items, badges, HomeEligibility.latestWatchDates(items, byShow)).map { it.id },
-            ranked.map { it.id }
-        )
-        assertEquals(listOf("tv_1", "tv_wishlist_premiere"), ranked.map { it.id })
+        assertEquals(listOf("tv_wishlist_premiere", "tv_1"), ranked.map { it.id })
     }
 
     @Test

@@ -5,6 +5,8 @@ import com.vara.mediatracker.data.badge.SmartBadge
 import com.vara.mediatracker.data.model.EpisodeEntity
 import com.vara.mediatracker.data.model.MediaIds
 import com.vara.mediatracker.data.model.MediaItemEntity
+import com.vara.mediatracker.data.model.TVSeasonEntity
+import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.model.Taste
 import com.vara.mediatracker.util.AirTimeResolver
 import com.vara.mediatracker.util.WireTime
@@ -50,6 +52,19 @@ object HomeEligibility {
     )
 
     /**
+     * The Mac's `SmartBadge.radarBadges`, which is what its `isHomeEligible` treats as a
+     * "new drop" (FINALE and HOOKED included). Kept separate from [NEW_BADGES], the
+     * narrower "new" grouping the UI splits rails with.
+     */
+    val RADAR_BADGES: Set<SmartBadge> = setOf(
+        SmartBadge.NEW,
+        SmartBadge.BINGE_DROP,
+        SmartBadge.PREMIERE,
+        SmartBadge.FINALE,
+        SmartBadge.HOOKED
+    )
+
+    /**
      * Sort weights inside Continue Watching, matching `homeSortPriority`:
      * time-sensitive first, then anything actively in progress.
      */
@@ -77,7 +92,12 @@ object HomeEligibility {
      * `cachedNextAiringDate`, `storedIsUpcoming`, `remainingEpisodesCount`,
      * `storedProgress`, and the latest watch date.
      */
-    fun showState(item: MediaItemEntity, episodes: List<EpisodeEntity>, now: Date): ShowState {
+    fun showState(
+        item: MediaItemEntity,
+        episodes: List<EpisodeEntity>,
+        now: Date,
+        declared: List<TVSeasonEntity> = emptyList()
+    ): ShowState {
         val isTv = item.type.contains("TV", ignoreCase = true)
         val release = parseDay(item.releaseDate)
 
@@ -98,10 +118,10 @@ object HomeEligibility {
 
         val sorted = episodes.filter { it.seasonNumber > 0 }.sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
         val watchedCount = sorted.count { it.isWatched }
-        val total = sorted.size
         val aired = sorted.count { ep -> epInstant(ep, item)?.let { !it.after(now) } == true }
         val remaining = maxOf(0, aired - watchedCount)
-        val progress = if (total > 0) watchedCount.toDouble() / total.toDouble() else 0.0
+        // Same denominator as macOS calculateProgress: max(declared, rows) per season.
+        val progress = TrackingLogic.showProgress(sorted, declared, item.language).fraction
 
         // macOS: firstUnwatched.airDateAsDate ?? tv.nextEpisodeDate.
         val firstUnwatchedAir = sorted.firstOrNull { !it.isWatched }?.let { epInstant(it, item) }
@@ -155,8 +175,9 @@ object HomeEligibility {
         item: MediaItemEntity,
         badge: SmartBadge?,
         episodes: List<EpisodeEntity> = emptyList(),
-        now: Date = Date()
-    ): Boolean = isHomeEligible(item, badge, showState(item, episodes, now), now)
+        now: Date = Date(),
+        declared: List<TVSeasonEntity> = emptyList()
+    ): Boolean = isHomeEligible(item, badge, showState(item, episodes, now, declared), now)
 
     private fun isHomeEligible(
         item: MediaItemEntity,
@@ -181,7 +202,7 @@ object HomeEligibility {
         val nextAir = st.cachedNextAiringDate
         if (isCaughtUp && nextAir != null && nextAir.after(now) && st.isTv) return false
 
-        if (badge in NEW_BADGES) {
+        if (badge in RADAR_BADGES) {
             // A never-started watchlist title only earns a slot if it just dropped.
             if (state == "wishlist" && st.storedProgress == 0.0) {
                 val release = parseDay(item.releaseDate)
@@ -226,7 +247,6 @@ object HomeEligibility {
         if (item.isSoftDeleted) return false
         if (item.state.equals("Completed", ignoreCase = true)) return false
         if (item.state.equals("Dropped", ignoreCase = true)) return false
-        if (item.state.equals("On Hold", ignoreCase = true)) return false
         if (Taste.isDislike(item.taste)) return false
         val air = nextUnairedAirDate ?: return false
         return air > today
@@ -307,7 +327,6 @@ object HomeEligibility {
         if (item.isSoftDeleted) return false
         if (item.state.equals("Completed", ignoreCase = true)) return false
         if (item.state.equals("Dropped", ignoreCase = true)) return false
-        if (item.state.equals("On Hold", ignoreCase = true)) return false
         if (Taste.isDislike(item.taste)) return false
         return instant != null && instant.after(now)
     }
@@ -318,19 +337,27 @@ object HomeEligibility {
         episodesByShow: Map<String, List<EpisodeEntity>>,
         badges: Map<String, BadgeResult?>,
         now: Date = Date(),
-        limit: Int = 20
+        limit: Int = 20,
+        seasonsByShow: Map<String, List<TVSeasonEntity>> = emptyMap()
     ): List<MediaItemEntity> {
         val candidates = items.filter { item ->
             val key = if (item.type.contains("TV", ignoreCase = true)) MediaIds.tvShowKey(item.id) else null
             val eps = key?.let { episodesByShow[it] }.orEmpty()
-            isContinueWatchingCandidate(item, badges[item.id]?.badge, eps, now)
+            val declared = key?.let { seasonsByShow[it] }.orEmpty()
+            isContinueWatchingCandidate(item, badges[item.id]?.badge, eps, now, declared)
         }
-        return HomeRanking.rank(
-            candidates,
-            badges,
-            latestWatchDates(candidates, episodesByShow),
-            limit
-        )
+        // Mac homeSortPriority order: recent-badge weight first (PREMIERE 110 ... HOOKED 85),
+        // then any actively-watched title at 80, then latest real watch, then id.
+        val watchDates = latestWatchDates(candidates, episodesByShow)
+        return candidates.sortedWith(
+            compareByDescending<MediaItemEntity> { item ->
+                val key = if (item.type.contains("TV", ignoreCase = true)) MediaIds.tvShowKey(item.id) else null
+                val hasWatched = key?.let { episodesByShow[it] }.orEmpty().any { it.isWatched }
+                cwPriority(item, badges[item.id]?.badge, hasWatched)
+            }
+                .thenByDescending { watchDates[it.id]?.time ?: Long.MIN_VALUE }
+                .thenBy { it.id }
+        ).take(limit)
     }
 
     /** New and In Progress are the two halves of Continue Watching. */

@@ -270,6 +270,14 @@ class PreferencesManager private constructor(
         set(value) = prefs.edit().putBoolean("episode_key_migration_v3_done", value).apply()
 
     /**
+     * Set once the one-time reopen of shows the old auto-complete rule marked Completed
+     * too early has run. Idempotent, so a stale false only costs one cheap scan.
+     */
+    var completedShowRepairDone: Boolean
+        get() = prefs.getBoolean("completed_show_repair_done", false)
+        set(value) = prefs.edit().putBoolean("completed_show_repair_done", value).apply()
+
+    /**
      * Set once legacy taste spellings ("Loved"/"Liked"/"Disliked") have been rewritten to the
      * canonical "Love"/"Like"/"Dislike" the macOS enum understands. Idempotent if it re-runs.
      */

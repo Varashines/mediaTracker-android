@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.badge.BadgeResult
 import com.vara.mediatracker.data.badge.SmartBadge
 import com.vara.mediatracker.data.model.EpisodeEntity
@@ -12,6 +13,7 @@ import com.vara.mediatracker.data.model.FacetLogoEntity
 import com.vara.mediatracker.data.model.MediaBadgeEntity
 import com.vara.mediatracker.data.model.MediaIds
 import com.vara.mediatracker.data.model.MediaItemEntity
+import com.vara.mediatracker.data.model.TVSeasonEntity
 import com.vara.mediatracker.data.model.Taste
 import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.home.HomeEligibility
@@ -165,12 +167,19 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         val badges = core.badges
         val now = Date()
 
+        // Declared season lengths are what macOS uses for progress and CW eligibility.
+        val allSeasons = runCatching { container.database.seasonDao().getAllSeasons() }
+            .getOrDefault(emptyList())
+        val seasonsByShow: Map<String, List<TVSeasonEntity>> = allSeasons.groupBy { it.showId }
+
         val showProgressMap = items.filter { it.type.contains("TV", ignoreCase = true) }.associate { item ->
             val showKey = MediaIds.tvShowKey(item.id)
             // `episodesByShow` is already ordered by (showId, season, episode) in `core`.
             val showEps = episodesByShow[showKey] ?: episodesByShow[item.id] ?: emptyList()
-            val total = showEps.size
-            val watched = showEps.count { it.isWatched }
+            val declared = seasonsByShow[showKey].orEmpty()
+            val progress = TrackingLogic.showProgress(showEps, declared, item.language)
+            val total = progress.total
+            val watched = progress.watched
             // Season 0 is specials: they belong in the detail's season list, not in "Continue
             // watching S0E1" or in the next-airing instant. Counting them still includes them —
             // progress is progress — but the *next* episode never points at one.
@@ -193,7 +202,8 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
             items = items,
             episodesByShow = episodesByShow,
             badges = badges,
-            now = now
+            now = now,
+            seasonsByShow = seasonsByShow
         )
 
         val resumeIds = resumeItems.map { it.id }.toSet()
@@ -202,9 +212,7 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         // Seasons with a future air date are a second source for Coming soon. TMDB often knows a
         // show's next season date before any episode row exists for it, and without this fallback
         // those titles never leave the library for the Home rail.
-        val seasonAirByShow: Map<String, List<Date>> = runCatching {
-            container.database.seasonDao().getAllSeasons()
-        }.getOrDefault(emptyList()).mapNotNull { season ->
+        val seasonAirByShow: Map<String, List<Date>> = allSeasons.mapNotNull { season ->
             val day = season.airDate?.take(10)?.takeIf { it.length >= 10 } ?: return@mapNotNull null
             val date = runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(day) }.getOrNull()
                 ?: return@mapNotNull null
@@ -220,13 +228,9 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
                 val direct = HomeEligibility.nextAiringInstant(item, episodes, now)
                 val instant = direct?.takeIf { it.after(now) }
                     ?: key?.let { k -> seasonAirByShow[k]?.minByOrNull { it.time } }
-                // A finished show with an announced next season is the most common "coming soon"
-                // there is, so Completed is allowed when a future date exists. Dropped, On hold
-                // and Disliked titles stay out.
-                val soon = HomeEligibility.isComingSoonAt(item, instant, now) ||
-                    (item.state.equals("Completed", ignoreCase = true) &&
-                        instant != null && instant.after(now) && !Taste.isDislike(item.taste))
-                if (soon) instant to item else null
+                // macOS parity: the Home pool drops Completed, Dropped and Disliked titles;
+                // everything else with a future airing belongs in Coming soon.
+                if (HomeEligibility.isComingSoonAt(item, instant, now)) instant to item else null
             }
             .sortedBy { it.first?.time ?: Long.MAX_VALUE }
             .take(15)

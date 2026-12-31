@@ -94,6 +94,82 @@ class TrackingLogicTest {
     }
 
     @Test
+    fun nextShowStateAfterWatching_airingSeasonDoesNotCompleteAfterAiredEpisodes() {
+        // Harry Potter case: an airing season whose future episodes are already rows.
+        // Only two episodes have aired and are watched; macOS completes at watched == total,
+        // so the show must stay Active rather than flipping to Completed.
+        val episodes = listOf(
+            episode(number = 1, watched = true).copy(airDate = "2026-12-01"),
+            episode(number = 2, watched = true).copy(airDate = "2026-12-08"),
+            episode(number = 3, watched = false).copy(airDate = "2027-01-05"),
+            episode(number = 4, watched = false).copy(airDate = "2027-01-12")
+        )
+
+        val nextState = TrackingLogic.nextShowStateAfterWatching(
+            currentState = "Active",
+            episodes = episodes,
+            declared = listOf(season(episodeCount = 8)),
+            today = TODAY
+        )
+
+        assertNull(nextState)
+        val progress = TrackingLogic.showProgress(episodes, listOf(season(episodeCount = 8)))
+        assertEquals(2, progress.watched)
+        assertEquals(8, progress.total)
+    }
+
+    @Test
+    fun nextShowStateAfterWatching_unwatchLastEpisodeMovesCompletedBackToActive() {
+        val episodes = listOf(
+            episode(number = 1, watched = true),
+            episode(number = 2, watched = false)
+        )
+        val nextState = TrackingLogic.nextShowStateAfterWatching(
+            currentState = "Completed",
+            episodes = episodes,
+            declared = listOf(season(episodeCount = 2)),
+            today = TODAY
+        )
+        assertEquals("Active", nextState)
+    }
+
+    @Test
+    fun nextShowStateAfterWatching_unwatchEverythingReturnsActiveToWishlist() {
+        val episodes = listOf(episode(number = 1, watched = false))
+        val nextState = TrackingLogic.nextShowStateAfterWatching(
+            currentState = "Active",
+            episodes = episodes,
+            declared = listOf(season(episodeCount = 1)),
+            today = TODAY
+        )
+        assertEquals("Wishlist", nextState)
+    }
+
+    @Test
+    fun nextShowStateAfterWatching_rewatchingCompletesAtFullProgress() {
+        val episodes = listOf(episode(number = 1, watched = true))
+        val nextState = TrackingLogic.nextShowStateAfterWatching(
+            currentState = "Re-watching",
+            episodes = episodes,
+            declared = listOf(season(episodeCount = 1)),
+            today = TODAY
+        )
+        assertEquals("Completed", nextState)
+    }
+
+    @Test
+    fun showProgress_usesDeclaredSeasonLengthOverLoadedRows() {
+        val episodes = listOf(
+            episode(number = 1, watched = true),
+            episode(number = 2, watched = true)
+        )
+        val progress = TrackingLogic.showProgress(episodes, listOf(season(episodeCount = 8)))
+        assertEquals(2, progress.watched)
+        assertEquals(8, progress.total)
+        assertEquals(0.25, progress.fraction, 0.0001)
+    }
+
+    @Test
     fun formatRuntime_formatsTVMinutesCorrectly() {
         assertEquals("45m", TrackingLogic.formatRuntime(45, isTV = true))
         assertEquals("60m", TrackingLogic.formatRuntime(60, isTV = true))

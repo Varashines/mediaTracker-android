@@ -226,22 +226,18 @@ fun ReelDetail(
         TrackingLogic.nextUnwatchedEpisode(ordered, declaredSeasons)
             ?: if (declaredSeasons.isEmpty()) ordered.firstOrNull { !it.isWatched && it.seasonNumber > 0 } else null
     }
-    val watchedTotal = remember(ordered) { ordered.count { it.isWatched } }
-    // Totals come from the season's declared episode count when TMDB has one, so a season that
-    // has only aired (or only synced) some of its episodes is never called finished early.
-    fun seasonTotal(s: Int): Int = maxOf(ordered.count { it.seasonNumber == s }, declaredBySeason[s] ?: 0)
-    fun seasonWatched(s: Int): Int = ordered.count { it.seasonNumber == s && it.isWatched }
+    // Counts use the Mac rule: max(declared season length, loaded rows) per season, so a
+    // weekly show that has only aired two of eight episodes is never called finished.
+    val showProgress = TrackingLogic.showProgress(ordered, declaredSeasons, live.language)
+    val watchedTotal = showProgress.watched
+    val totalEpisodes = showProgress.total
+    val progressFraction = if (totalEpisodes == 0) null else showProgress.fraction.toFloat()
+    fun seasonTotal(s: Int): Int = TrackingLogic.seasonProgress(ordered, declaredSeasons, s, live.language).total
+    fun seasonWatched(s: Int): Int = TrackingLogic.seasonProgress(ordered, declaredSeasons, s, live.language).watched
     fun seasonFinished(s: Int): Boolean {
-        val declared = declaredBySeason[s] ?: 0
-        val rows = ordered.count { it.seasonNumber == s }
-        return when {
-            declared > 0 -> seasonWatched(s) >= declared
-            rows > 0 -> seasonWatched(s) >= rows
-            else -> false
-        }
+        val p = TrackingLogic.seasonProgress(ordered, declaredSeasons, s, live.language)
+        return p.total > 0 && p.watched >= p.total
     }
-    val totalEpisodes = seasons.sumOf { seasonTotal(it) }
-    val progressFraction = if (totalEpisodes == 0) null else watchedTotal.toFloat() / totalEpisodes.toFloat()
 
     val historyDao = remember(item.id) { db.watchHistoryDao() }
     val firstWatch by remember(item.id) { historyDao.observeFirstWatch(item.id) }
@@ -644,6 +640,15 @@ fun ReelDetail(
                                 isNext = isNext,
                                 showDivider = index > 0 && !isNext && seasonEpisodes[index - 1].uniqueId != nextEpisode?.uniqueId,
                                 onToggle = { setEpisodeWatched(ep, !ep.isWatched) },
+                            )
+                        }
+                        val missingRows = seasonTotal(currentSeason) - seasonEpisodes.size
+                        if (missingRows > 0) {
+                            Text(
+                                "${if (missingRows == 1) "1 episode is" else "$missingRows episodes are"} not loaded yet for this season.",
+                                style = ReelType.body(12f),
+                                color = c.ink2,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
                             )
                         }
                     }

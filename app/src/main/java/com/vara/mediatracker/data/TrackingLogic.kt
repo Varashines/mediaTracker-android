@@ -55,42 +55,75 @@ object TrackingLogic {
     private fun EpisodeEntity.hasAired(today: String): Boolean =
         airDate?.take(10)?.let { it <= today } ?: true
 
-    /**
-     * Whether a show is finished.
-     *
-     * Two conditions, both of them lessons from the Mac: every episode that has aired must be
-     * watched, and the local table must hold at least as many episodes as the season rows declare.
-     * Without the second, a show enriched for only one season completed on its last known episode
-     * and pushed `Completed` to the cloud.
-     */
-    private fun isShowComplete(
-        episodes: List<EpisodeEntity>,
-        declared: List<TVSeasonEntity>,
-        today: String
-    ): Boolean {
-        val aired = episodes.filter { it.seasonNumber > 0 && it.hasAired(today) }
-        if (aired.isEmpty() || aired.any { !it.isWatched }) return false
-        return declared.all { season ->
-            episodes.count { it.seasonNumber == season.seasonNumber } >= season.episodeCount
-        }
+    /** Watched and total episode counts for a season or a whole show. */
+    data class ShowProgress(val watched: Int, val total: Int) {
+        val fraction: Double get() = if (total > 0) watched.toDouble() / total.toDouble() else 0.0
     }
 
     /**
-     * The state a watched episode or season should leave behind, shared by both tracking paths.
-     *
-     * Completion deliberately wins over Wishlist -> Active: the only episode, or the final
-     * episode of a multi-episode show, can finish the watch cycle in a single action.
+     * One season's counts, matching macOS `TVShowDetails.calculateProgress`:
+     * `max(declared episodeCount, loaded rows)`, except Thai shows where TMDB announces
+     * episodes TVMaze has not scheduled yet, so the declared count wins.
      */
+    fun seasonProgress(
+        episodes: List<EpisodeEntity>,
+        declared: List<TVSeasonEntity>,
+        seasonNumber: Int,
+        language: String? = null,
+    ): ShowProgress {
+        val rows = episodes.filter { it.seasonNumber == seasonNumber }
+        val declaredCount = declared.firstOrNull { it.seasonNumber == seasonNumber }?.episodeCount ?: 0
+        val isThai = language.equals("th", ignoreCase = true)
+        val total = if (isThai && declaredCount > 0) declaredCount else maxOf(declaredCount, rows.size)
+        return ShowProgress(rows.count { it.isWatched }, total)
+    }
+
+    /** Whole-show counts across regular seasons, matching macOS `calculateProgress`. */
+    fun showProgress(
+        episodes: List<EpisodeEntity>,
+        declared: List<TVSeasonEntity>,
+        language: String? = null,
+    ): ShowProgress {
+        val regular = episodes.filter { it.seasonNumber > 0 }
+        val numbers = (regular.map { it.seasonNumber } +
+            declared.filter { it.seasonNumber > 0 }.map { it.seasonNumber }).distinct()
+        var watched = 0
+        var total = 0
+        for (season in numbers) {
+            val p = seasonProgress(regular, declared, season, language)
+            watched += p.watched
+            total += p.total
+        }
+        return ShowProgress(watched, total)
+    }
+
+    /**
+     * The state a user edit to an episode's watched flag should leave behind.
+     *
+     * Mirrors macOS `MediaItem.syncTVProperties`'s auto-advance chain:
+     *  - every counted episode watched (including unaired ones that exist as rows)
+     *    completes the show unless it is On hold, Dropped or already Completed;
+     *  - partial progress promotes Wishlist or Completed to Active;
+     *  - zero progress returns Active or Completed to Wishlist.
+     * Re-watching only leaves when the pass completes; On hold and Dropped never move
+     * on their own.
+     */
+    @Suppress("UNUSED_PARAMETER")
     internal fun nextShowStateAfterWatching(
         currentState: String,
         episodes: List<EpisodeEntity>,
         declared: List<TVSeasonEntity>,
-        today: String
+        today: String,
+        language: String? = null,
     ): String? {
-        val allWatched = isShowComplete(episodes, declared, today)
+        val progress = showProgress(episodes, declared, language)
+        if (progress.total <= 0) return null
+        val state = currentState.lowercase(Locale.US)
+        val fraction = progress.fraction
         return when {
-            allWatched -> "Completed"
-            currentState.equals("Wishlist", ignoreCase = true) -> "Active"
+            fraction >= 1.0 && state != "completed" && state != "on hold" && state != "dropped" -> "Completed"
+            fraction > 0.0 && fraction < 1.0 && (state == "wishlist" || state == "completed") -> "Active"
+            fraction <= 0.0 && (state == "active" || state == "completed") -> "Wishlist"
             else -> null
         }
     }
@@ -218,49 +251,34 @@ object TrackingLogic {
                     currentState = show.state,
                     episodes = allEpisodes,
                     declared = container.database.seasonDao().getDeclaredCountsForShow(episode.showId),
-                    today = localToday()
+                    today = localToday(),
+                    language = show.language
                 )
 
-                if (watched) {
-                    when {
-                        nextState == "Completed" && !show.state.equals("Completed", ignoreCase = true) -> {
-                            dao.updateState(show.id, "Completed", now)
-                            WatchHistoryRecorder.completeCycle(historyDao, show.id, now)
-                            updatedShow = show.copy(
-                                state = "Completed",
-                                lastStateChangeDate = now,
-                                lastInteractionDate = now,
-                                updatedAt = now
-                            )
-                            pushedState = "Completed"
-                            message = "Show Completed! 🎉"
+                if (nextState != null && !nextState.equals(show.state, ignoreCase = true)) {
+                    dao.updateState(show.id, nextState, now)
+                    if (nextState == "Completed") {
+                        WatchHistoryRecorder.completeCycle(historyDao, show.id, now)
+                        message = "Show Completed! 🎉"
+                    } else {
+                        if (show.state.equals("Completed", ignoreCase = true)) {
+                            WatchHistoryRecorder.reopenCycle(historyDao, show.id, now)
                         }
-                        nextState == "Active" -> {
-                            dao.updateState(show.id, "Active", now)
-                            updatedShow = show.copy(
-                                state = "Active",
-                                lastStateChangeDate = now,
-                                lastInteractionDate = now,
-                                updatedAt = now
-                            )
-                            pushedState = "Active"
-                            message = "Moved \"${show.title}\" to In Progress"
+                        message = when (nextState) {
+                            "Active" -> "Moved \"${show.title}\" to In Progress"
+                            "Wishlist" -> "Moved \"${show.title}\" to Wishlist"
+                            else -> "Marked S${episode.seasonNumber} E${episode.episodeNumber} ${if (watched) "watched" else "unwatched"}"
                         }
-                        else -> message = "Marked S${episode.seasonNumber} E${episode.episodeNumber} watched"
                     }
-                } else if (show.state.equals("Completed", ignoreCase = true)) {
-                    dao.updateState(show.id, "Active", now)
-                    WatchHistoryRecorder.reopenCycle(historyDao, show.id, now)
                     updatedShow = show.copy(
-                        state = "Active",
+                        state = nextState,
                         lastStateChangeDate = now,
                         lastInteractionDate = now,
                         updatedAt = now
                     )
-                    pushedState = "Active"
-                    message = "Moved \"${show.title}\" back to In Progress"
+                    pushedState = nextState
                 } else {
-                    message = "Marked S${episode.seasonNumber} E${episode.episodeNumber} unwatched"
+                    message = "Marked S${episode.seasonNumber} E${episode.episodeNumber} ${if (watched) "watched" else "unwatched"}"
                 }
             }
         }
@@ -325,48 +343,33 @@ object TrackingLogic {
                     currentState = show.state,
                     episodes = allEpisodes,
                     declared = container.database.seasonDao().getDeclaredCountsForShow(showId),
-                    today = today
+                    today = today,
+                    language = show.language
                 )
-                if (watched) {
-                    when (nextState) {
-                        "Completed" -> {
-                            dao.updateState(show.id, "Completed", now)
-                            WatchHistoryRecorder.completeCycle(historyDao, show.id, now)
-                            updatedShow = show.copy(
-                                state = "Completed",
-                                lastStateChangeDate = now,
-                                lastInteractionDate = now,
-                                updatedAt = now
-                            )
-                            pushedState = "Completed"
-                            message = "Season $seasonNumber & Entire Show Completed! 🎉"
+                if (nextState != null && !nextState.equals(show.state, ignoreCase = true)) {
+                    dao.updateState(show.id, nextState, now)
+                    if (nextState == "Completed") {
+                        WatchHistoryRecorder.completeCycle(historyDao, show.id, now)
+                        message = "Season $seasonNumber & Entire Show Completed! 🎉"
+                    } else {
+                        if (show.state.equals("Completed", ignoreCase = true)) {
+                            WatchHistoryRecorder.reopenCycle(historyDao, show.id, now)
                         }
-                        "Active" -> {
-                            dao.updateState(show.id, "Active", now)
-                            updatedShow = show.copy(
-                                state = "Active",
-                                lastStateChangeDate = now,
-                                lastInteractionDate = now,
-                                updatedAt = now
-                            )
-                            pushedState = "Active"
-                            message = "Season $seasonNumber watched • In Progress"
+                        message = when (nextState) {
+                            "Active" -> "Season $seasonNumber watched • In Progress"
+                            "Wishlist" -> "Season $seasonNumber unwatched • Back to Wishlist"
+                            else -> "Season $seasonNumber marked as ${if (watched) "watched" else "unwatched"}"
                         }
-                        else -> message = "Season $seasonNumber marked as watched"
                     }
-                } else if (show.state.equals("Completed", ignoreCase = true)) {
-                    dao.updateState(show.id, "Active", now)
-                    WatchHistoryRecorder.reopenCycle(historyDao, show.id, now)
                     updatedShow = show.copy(
-                        state = "Active",
+                        state = nextState,
                         lastStateChangeDate = now,
                         lastInteractionDate = now,
                         updatedAt = now
                     )
-                    pushedState = "Active"
-                    message = "Season $seasonNumber unwatched • In Progress"
+                    pushedState = nextState
                 } else {
-                    message = "Season $seasonNumber marked as unwatched"
+                    message = "Season $seasonNumber marked as ${if (watched) "watched" else "unwatched"}"
                 }
             }
         }
@@ -384,6 +387,38 @@ object TrackingLogic {
         }
         updatedShow?.let { onShowUpdated?.invoke(it) }
         if (message.isNotEmpty()) AppToast.show(message)
+    }
+
+    /**
+     * One-time repair for shows the old auto-complete rule marked Completed after every
+     * *aired* episode was watched while unaired episodes remained. macOS completes only
+     * at watched == total, so those rows are reopened to Active (or Wishlist at 0).
+     */
+    suspend fun repairMistakenlyCompletedShows(container: AppContainer): Int = withContext(Dispatchers.IO) {
+        val dao = container.mediaDao
+        val seasonDao = container.database.seasonDao()
+        val now = isoNow()
+        val today = localToday()
+        var repaired = 0
+        val completed = dao.getAllMediaList().filter {
+            !it.isSoftDeleted && it.type.contains("TV", ignoreCase = true) &&
+                it.state.equals("Completed", ignoreCase = true)
+        }
+        for (show in completed) {
+            val showKey = MediaIds.tvShowKey(show.id)
+            val episodes = runCatching { dao.getEpisodesListForShow(showKey) }.getOrDefault(emptyList())
+            if (episodes.isEmpty()) continue
+            val declared = runCatching { seasonDao.getDeclaredCountsForShow(showKey) }.getOrDefault(emptyList())
+            val progress = showProgress(episodes, declared, show.language)
+            if (progress.total <= 0 || progress.fraction >= 1.0) continue
+            val aired = episodes.filter { it.seasonNumber > 0 && it.hasAired(today) }
+            // The old rule's signature: everything aired is watched, something unaired remains.
+            if (aired.isEmpty() || aired.any { !it.isWatched }) continue
+            val next = if (progress.watched > 0) "Active" else "Wishlist"
+            dao.updateState(show.id, next, now)
+            repaired++
+        }
+        repaired
     }
 
     /**

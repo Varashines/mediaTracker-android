@@ -5,6 +5,7 @@ import com.vara.mediatracker.data.badge.SmartBadge
 import com.vara.mediatracker.data.model.EpisodeEntity
 import com.vara.mediatracker.data.model.MediaIds
 import com.vara.mediatracker.data.model.MediaItemEntity
+import com.vara.mediatracker.data.model.TVSeasonEntity
 import com.vara.mediatracker.di.AppContainer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -53,7 +54,11 @@ object UpNextResolver {
             }
             .toMap()
 
-        resolveFrom(items, episodesByShow, badges, now)
+        val seasonsByShow = runCatching { container.database.seasonDao().getAllSeasons() }
+            .getOrDefault(emptyList())
+            .groupBy { it.showId }
+
+        resolveFrom(items, episodesByShow, badges, now, seasonsByShow)
     }
 
     /**
@@ -64,10 +69,11 @@ object UpNextResolver {
         items: List<MediaItemEntity>,
         episodesByShow: Map<String, List<EpisodeEntity>>,
         badges: Map<String, BadgeResult?>,
-        now: Date
+        now: Date,
+        seasonsByShow: Map<String, List<TVSeasonEntity>> = emptyMap()
     ): UpNextItem? {
         val resume = HomeEligibility
-            .resumeCandidates(items, episodesByShow, badges, now, limit = 1)
+            .resumeCandidates(items, episodesByShow, badges, now, limit = 1, seasonsByShow = seasonsByShow)
             .firstOrNull()
 
         val item = resume ?: items.asSequence()

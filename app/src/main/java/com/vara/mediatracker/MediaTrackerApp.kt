@@ -9,6 +9,7 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import okio.Path.Companion.toOkioPath
+import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.data.badge.BadgeComputer
 import com.vara.mediatracker.data.db.EpisodeKeyReconciler
 import com.vara.mediatracker.data.db.TasteCanonicalizer
@@ -71,6 +72,18 @@ class MediaTrackerApp : Application(), SingletonImageLoader.Factory {
             if (!container.preferences.episodeKeyMigrationDone) {
                 EpisodeKeyReconciler(container.database).reconcile()
                 container.preferences.episodeKeyMigrationDone = true
+            }
+
+            // Shows the previous auto-complete rule marked Completed after every *aired*
+            // episode was watched while unaired ones remained. Reopen them once to match the
+            // Mac rule (Completed only at watched == total).
+            if (!container.preferences.completedShowRepairDone) {
+                val repaired = runCatching { TrackingLogic.repairMistakenlyCompletedShows(container) }
+                if (repaired.isSuccess) {
+                    container.preferences.completedShowRepairDone = true
+                    val count = repaired.getOrDefault(0)
+                    if (count > 0) android.util.Log.i("TrackingLogic", "Reopened $count over-completed shows")
+                }
             }
 
             // Tastes written before the canonical vocabulary was enforced: "Loved"/"Liked"/
