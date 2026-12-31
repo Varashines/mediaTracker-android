@@ -184,8 +184,8 @@ fun ReelLibrary(
                 small = true,
                 icon = Icons.Outlined.Sort,
                 onClick = {
-                    draft = filters
-                    sheetOpen = true
+                    val index = LibraryFilters.SORTS.indexOf(filters.sort)
+                    filters = filters.copy(sort = LibraryFilters.SORTS[(index + 1) % LibraryFilters.SORTS.size])
                 },
             )
             listOf("Watching", "Wishlist", "On Hold", "Completed").forEach { value ->
@@ -200,13 +200,10 @@ fun ReelLibrary(
             }
             if (filters.groupBy != LibraryFilters.GROUP_NONE) {
                 ReelChip(
-                    text = "By ${filters.groupBy}",
+                    text = "By ${filters.groupBy} · clear",
                     small = true,
                     selected = true,
-                    onClick = {
-                        draft = filters
-                        sheetOpen = true
-                    },
+                    onClick = { filters = filters.copy(groupBy = LibraryFilters.GROUP_NONE) },
                 )
             }
         }
