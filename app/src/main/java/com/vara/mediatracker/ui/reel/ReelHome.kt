@@ -54,6 +54,7 @@ fun ReelHome(
     onSearch: () -> Unit,
     onSettings: () -> Unit,
     onCalendar: () -> Unit,
+    onSeeComingSoon: () -> Unit,
 ) {
     val c = Reel.colors
     val haptics = rememberHaptics()
@@ -203,8 +204,8 @@ fun ReelHome(
             item {
                 ReelSectionHead(
                     title = "Coming soon",
-                    actionLabel = "Calendar",
-                    onAction = onCalendar,
+                    actionLabel = if (home.comingSoonItems.isNotEmpty()) "See all ${home.comingSoonItems.size}" else null,
+                    onAction = if (home.comingSoonItems.isNotEmpty()) onSeeComingSoon else null,
                     modifier = Modifier.padding(horizontal = 18.dp),
                 )
             }

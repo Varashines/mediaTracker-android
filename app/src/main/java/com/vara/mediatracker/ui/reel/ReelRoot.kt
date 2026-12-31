@@ -60,6 +60,7 @@ import kotlinx.coroutines.launch
 private sealed interface ReelOverlay {
     data class Detail(val item: MediaItemEntity) : ReelOverlay
     data class Titles(val title: String, val items: List<MediaItemEntity>) : ReelOverlay
+    data class ComingSoon(val items: List<MediaItemEntity>) : ReelOverlay
     data object Search : ReelOverlay
     data object History : ReelOverlay
     data class Settings(val openKeys: Boolean = false) : ReelOverlay
@@ -139,6 +140,7 @@ fun ReelRoot(
                         onSearch = openSearch,
                         onSettings = { stack = listOf(ReelOverlay.Settings()) },
                         onCalendar = { tab = REEL_TAB_CALENDAR },
+                        onSeeComingSoon = { stack = stack + ReelOverlay.ComingSoon(home.comingSoonItems) },
                     )
                     REEL_TAB_LIBRARY -> ReelLibrary(core = core, onOpen = openDetail, onSearch = openSearch)
                     REEL_TAB_CALENDAR -> ReelCalendar(container = container, core = core, onOpen = openDetail)
@@ -160,6 +162,12 @@ fun ReelRoot(
                 )
                 is ReelOverlay.Titles -> ReelTitlesScreen(
                     title = overlay.title,
+                    items = overlay.items,
+                    core = core,
+                    onBack = { stack = stack.dropLast(1) },
+                    onOpen = openDetail,
+                )
+                is ReelOverlay.ComingSoon -> ReelComingSoon(
                     items = overlay.items,
                     core = core,
                     onBack = { stack = stack.dropLast(1) },

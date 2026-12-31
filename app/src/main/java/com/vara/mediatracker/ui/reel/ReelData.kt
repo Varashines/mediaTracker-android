@@ -114,3 +114,24 @@ internal fun nowIso(): String = TrackingLogic.isoNow()
 
 @Suppress("unused")
 private fun keepLocalDateTimeImport(): LocalDateTime? = null
+
+/** The date a coming-soon title next lands: a show's next airing, or a film's release date. */
+internal fun nextReleaseLocalDate(item: MediaItemEntity, core: LibraryCore): LocalDate? {
+    val today = LocalDate.now()
+    fun parse(iso: String?): LocalDate? = iso?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+    if (item.isTv()) {
+        parse(item.nextAiringInstant)?.let { return it }
+        val future = episodesOf(item, core).mapNotNull { ep ->
+            parse(ep.airstamp ?: ep.airDate)
+        }.filter { it >= today }.minOrNull()
+        return future ?: parse(item.releaseDate)
+    }
+    return parse(item.nextAiringInstant ?: item.releaseDate)
+}
+
+private val comingMonthFmt = DateTimeFormatter.ofPattern("MMM", Locale.US)
+
+internal fun releaseDayParts(item: MediaItemEntity, core: LibraryCore): Pair<String, String>? {
+    val date = nextReleaseLocalDate(item, core) ?: return null
+    return date.dayOfMonth.toString() to date.format(comingMonthFmt).uppercase(Locale.US)
+}
