@@ -253,16 +253,20 @@ object ShareCardRenderer {
         canvas.drawText(tasteEmoji(data.taste), emojiCx, emojiCy + 12f * s, emoji)
         canvas.restore()
 
-        // Oversized title.
+        // Oversized title: one line when it fits, otherwise two lines max.
         val titleMaxW = w - 36f * s
-        var titleSize = 66f * s
-        val titlePaint = textPaint(display, titleSize, p.ink, -0.01f)
-        while (titlePaint.measureText(data.title) > titleMaxW && titleSize > 40f * s) {
-            titleSize -= 2f * s
-            titlePaint.textSize = titleSize
-        }
         val titleBottom = h - 80f * s
-        canvas.drawText(data.title, 20f * s, titleBottom - titlePaint.fontMetrics.descent, titlePaint)
+        val bigTitle = textPaint(display, 66f * s, p.ink, -0.01f)
+        if (bigTitle.measureText(data.title) <= titleMaxW) {
+            canvas.drawText(data.title, 20f * s, titleBottom - bigTitle.fontMetrics.descent, bigTitle)
+        } else {
+            val twoLine = textPaint(display, 56f * s, p.ink, -0.01f)
+            val layout = leftLayout(data.title, twoLine, titleMaxW.toInt(), 2)
+            canvas.save()
+            canvas.translate(20f * s, titleBottom - layout.height)
+            layout.draw(canvas)
+            canvas.restore()
+        }
 
         // Sub line.
         val sub = listOfNotNull(
@@ -350,35 +354,40 @@ object ShareCardRenderer {
             color = p.pri
         })
 
-        // Title: split "Name: Part" across two lines with an italic accent on the second.
+        // Title: at most two lines — "Name: Part" puts the part in italic on line two,
+        // anything else wraps to two centred lines, shrinking a little if it must.
         var y = archTop + archH + 10f * s
+        val titleMaxW = w - 110f * s
         val colonSplit = data.title.split(": ", limit = 2)
-        val line1: String
-        val line2: String?
         if (colonSplit.size == 2) {
-            line1 = colonSplit[0] + ":"
-            line2 = colonSplit[1]
-        } else {
-            line1 = data.title
-            line2 = null
-        }
-        var titleSize = 31f * s
-        if (line2 == null) {
-            val probe = textPaint(display, titleSize, bgText, -0.01f)
-            while (probe.measureText(line1) > w - 120f * s && titleSize > 20f * s) {
-                titleSize -= 1.5f * s
-                probe.textSize = titleSize
+            val line1 = colonSplit[0] + ":"
+            val line2 = colonSplit[1]
+            var titleSize = 31f * s
+            fun tooWide(size: Float): Boolean {
+                val probe = textPaint(display, size, bgText, -0.01f)
+                return probe.measureText(line1) > titleMaxW || probe.measureText(line2) > titleMaxW
             }
-        }
-        val titlePaint = textPaint(display, titleSize, bgText, -0.01f).apply {
-            textAlign = Paint.Align.CENTER
-        }
-        canvas.drawText(line1, w / 2f, y + titlePaint.fontMetrics.ascent * -1f, titlePaint)
-        y += titleSize * 0.92f
-        if (line2 != null) {
+            while (tooWide(titleSize) && titleSize > 20f * s) titleSize -= 1.5f * s
+            val titlePaint = textPaint(display, titleSize, bgText, -0.01f).apply { textAlign = Paint.Align.CENTER }
+            canvas.drawText(line1, w / 2f, y + titlePaint.fontMetrics.ascent * -1f, titlePaint)
+            y += titleSize * 0.92f
             val italicPaint = textPaint(displayItalic, titleSize, p.pri, -0.01f).apply { textAlign = Paint.Align.CENTER }
             canvas.drawText(line2, w / 2f, y + italicPaint.fontMetrics.ascent * -1f, italicPaint)
             y += titleSize * 0.92f
+        } else {
+            var titleSize = 31f * s
+            var layout: StaticLayout
+            while (true) {
+                layout = centredLayout(data.title, textPaint(display, titleSize, bgText, -0.01f), titleMaxW.toInt(), 2)
+                val truncated = layout.lineCount > 0 && layout.getEllipsisCount(layout.lineCount - 1) > 0
+                if (!truncated || titleSize <= 20f * s) break
+                titleSize -= 1.5f * s
+            }
+            canvas.save()
+            canvas.translate((w - titleMaxW) / 2f, y)
+            layout.draw(canvas)
+            canvas.restore()
+            y += layout.height
         }
 
         // Meta line.
@@ -387,8 +396,45 @@ object ShareCardRenderer {
         canvas.drawText(data.ticketMeta, w / 2f, y + metaPaint.fontMetrics.ascent * -1f, metaPaint)
         y += 15f * s
 
+        // Created by / Directed by + top cast.
+        val credits = data.credits.take(2)
+        if (credits.isNotEmpty()) {
+            val label = data.creditLabel.uppercase(Locale.US)
+            val labelPaint = textPaint(monoFace, 7.5f * s, withAlpha(bgText, 0.92f), 0.08f)
+            val namePaint = textPaint(sansMedium(context, bold = true), 9f * s, withAlpha(bgText, 0.95f), 0f)
+            val nameText = credits.joinToString(", ")
+            val labelW = labelPaint.measureText(label) + 14f * s
+            val chipH = 15f * s
+            val nameW = minOf(namePaint.measureText(nameText), w - 2f * pad - labelW - 8f * s)
+            val total = labelW + 6f * s + nameW
+            var cx = (w - total) / 2f
+            val chip = RectF(cx, y, cx + labelW, y + chipH)
+            canvas.drawRoundRect(chip, chipH / 2f, chipH / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(p.pri, 0.2f) })
+            canvas.drawRoundRect(chip, chipH / 2f, chipH / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.4f * s
+                color = withAlpha(p.pri, 0.55f)
+            })
+            canvas.drawText(label, chip.left + 7f * s, chip.centerY() - (labelPaint.ascent() + labelPaint.descent()) / 2f, labelPaint)
+            cx = chip.right + 6f * s
+            canvas.save()
+            canvas.clipRect(cx, y, cx + nameW + 2f * s, y + chipH)
+            canvas.drawText(nameText, cx, y + chipH * 0.72f, namePaint)
+            canvas.restore()
+            y += chipH + 5f * s
+        }
+        if (data.castNames.isNotEmpty()) {
+            val castPaint = textPaint(sansMedium(context), 8.5f * s, withAlpha(bgText, 0.8f), 0f)
+            val layout = centredLayout(data.castNames.take(3).joinToString(", "), castPaint, (w - 96f * s).toInt(), 2)
+            canvas.save()
+            canvas.translate(48f * s, y)
+            layout.draw(canvas)
+            canvas.restore()
+            y += layout.height + 4f * s
+        }
+
         // Sticker row.
-        y += 9f * s
+        y += 7f * s
         val stickers = buildList {
             add(Triple(stateLabel(data.state).uppercase(Locale.US), p.pri, p.onPri))
             if (data.taste.isNotBlank() && !data.taste.equals("None", ignoreCase = true)) {
@@ -515,6 +561,22 @@ object ShareCardRenderer {
         canvas.drawText(text, -textW / 2f, -(fm.ascent + fm.descent) / 2f, paint)
         canvas.restore()
     }
+
+    private fun centredLayout(text: String, paint: TextPaint, width: Int, maxLines: Int): StaticLayout =
+        StaticLayout.Builder.obtain(text, 0, text.length, paint, width.coerceAtLeast(1))
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setMaxLines(maxLines)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .setIncludePad(false)
+            .build()
+
+    private fun leftLayout(text: String, paint: TextPaint, width: Int, maxLines: Int): StaticLayout =
+        StaticLayout.Builder.obtain(text, 0, text.length, paint, width.coerceAtLeast(1))
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setMaxLines(maxLines)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .setIncludePad(false)
+            .build()
 
     private fun textPaint(typeface: Typeface, size: Float, color: Int, letterSpacing: Float): TextPaint =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
