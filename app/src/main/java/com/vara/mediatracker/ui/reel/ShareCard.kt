@@ -18,6 +18,8 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -27,8 +29,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import com.vara.mediatracker.R
+import com.vara.mediatracker.ui.common.AppToast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -59,7 +61,7 @@ import java.io.FileOutputStream
 import java.net.URL
 import java.util.Locale
 
-/** Everything the share card draws, gathered by the detail screen. */
+/** Everything the share cards draw, gathered by the detail screen. */
 data class ShareCardData(
     val itemId: String,
     val title: String,
@@ -74,242 +76,444 @@ data class ShareCardData(
     val genres: List<String>,
     val taste: String,
     val state: String,
+    val episodeTag: String?,
+    val countLabel: String,
+    val ticketMeta: String,
+    val admitSmall: String,
     val accentColor: Int,
     val secondaryColor: Int,
     val posterUrl: String?,
 )
 
-/**
- * The title share card, equivalent of the Mac's `MediaShareCardView`: a 4:7 portrait card
- * tinted by the poster's extracted theme colours, with the brand header, poster, title,
- * creator, cast, genres and the taste reaction. Drawn straight onto a Canvas so the exact
- * image can be saved and shared without a composable render pass.
- */
+enum class ShareCardStyle(val label: String, val aspect: Float, val baseName: String) {
+    Poster("Sticker poster", 4f / 5f, "poster"),
+    Ticket("Ticket · 9:16", 9f / 16f, "ticket"),
+}
+
+/** The active Reel direction's colours, as Android ints, for the canvas card renderer. */
+data class ShareCardPalette(
+    val preset: Int,
+    val bg: Int,
+    val surface: Int,
+    val s2: Int,
+    val s3: Int,
+    val ink: Int,
+    val ink2: Int,
+    val pri: Int,
+    val onPri: Int,
+    val pc: Int,
+    val onPc: Int,
+    val sc: Int,
+    val onSc: Int,
+    val ter: Int,
+    val onTer: Int,
+    val tc: Int,
+    val onTc: Int,
+)
+
+fun ReelColors.toSharePalette(): ShareCardPalette = ShareCardPalette(
+    preset = preset,
+    bg = bg.toArgb(),
+    surface = surface.toArgb(),
+    s2 = s2.toArgb(),
+    s3 = s3.toArgb(),
+    ink = ink.toArgb(),
+    ink2 = ink2.toArgb(),
+    pri = pri.toArgb(),
+    onPri = onPri.toArgb(),
+    pc = pc.toArgb(),
+    onPc = onPc.toArgb(),
+    sc = sc.toArgb(),
+    onSc = onSc.toArgb(),
+    ter = ter.toArgb(),
+    onTer = onTer.toArgb(),
+    tc = tc.toArgb(),
+    onTc = onTc.toArgb(),
+)
+
 object ShareCardRenderer {
 
-    private const val W = 1080
-    private const val H = 1890
+    fun render(context: Context, data: ShareCardData, palette: ShareCardPalette, style: ShareCardStyle, poster: Bitmap?): Bitmap =
+        when (style) {
+            ShareCardStyle.Poster -> renderPoster(context, data, palette, poster)
+            ShareCardStyle.Ticket -> renderTicket(context, data, palette, poster)
+        }
 
-    fun render(context: Context, data: ShareCardData, poster: Bitmap?): Bitmap {
-        val bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+    // ------------------------------------------------------------------ fonts
+
+    private fun displayTypeface(context: Context, preset: Int, italic: Boolean = false): Typeface {
+        val res = when (preset) {
+            VELVET_DIRECTION -> if (italic) R.font.dm_serif_display_italic else R.font.dm_serif_display_regular
+            FESTIVAL_DIRECTION -> R.font.outfit_bold
+            NEON_DIRECTION, PROJECTION_DIRECTION, NOIR_DIRECTION -> R.font.space_grotesk_bold
+            else -> if (italic) R.font.instrument_serif_italic else R.font.instrument_serif_regular
+        }
+        return ResourcesCompat.getFont(context, res) ?: Typeface.SERIF
+    }
+
+    private fun sansMedium(context: Context, bold: Boolean = false): Typeface =
+        ResourcesCompat.getFont(context, if (bold) R.font.ibm_plex_sans_bold else R.font.ibm_plex_sans_semibold)
+            ?: Typeface.SANS_SERIF
+
+    private fun mono(context: Context): Typeface =
+        ResourcesCompat.getFont(context, R.font.ibm_plex_mono_semibold) ?: Typeface.MONOSPACE
+
+    // ------------------------------------------------------------------ A · Sticker poster (4:5, 1080×1350)
+
+    private fun renderPoster(context: Context, data: ShareCardData, p: ShareCardPalette, poster: Bitmap?): Bitmap {
+        val w = 1080f
+        val h = 1350f
+        val s = w / 340f
+        val bitmap = Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val w = W.toFloat()
-        val h = H.toFloat()
-        val accent = data.accentColor
-        val secondary = data.secondaryColor
+        canvas.drawColor(p.pc)
 
-        // Background: deep base, accent washes, soft shape, bottom shade.
-        canvas.drawColor(Color.rgb(13, 12, 18))
-        val wash = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f, 0f, w, h,
-                intArrayOf(withAlpha(accent, 0.46f), withAlpha(accent, 0.0f), withAlpha(secondary, 0.30f)),
-                floatArrayOf(0f, 0.52f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-        }
-        canvas.drawRect(0f, 0f, w, h, wash)
-        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                w * 0.86f, 0f, w * 1.05f,
-                intArrayOf(withAlpha(accent, 0.26f), withAlpha(accent, 0f)),
-                null,
-                Shader.TileMode.CLAMP,
-            )
-        }
-        canvas.drawRect(0f, 0f, w, h, glow)
-        canvas.drawCircle(w * 0.86f, h * 0.40f, w * 0.36f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = withAlpha(secondary, 0.16f)
-        })
-        canvas.drawRect(0f, h * 0.62f, w, h, Paint().apply {
-            shader = LinearGradient(
-                0f, h * 0.62f, 0f, h,
-                intArrayOf(0x00000000, 0x45000000.toInt()),
-                null,
-                Shader.TileMode.CLAMP,
-            )
-        })
-
-        // Border.
-        val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 3f
-            shader = LinearGradient(
-                0f, 0f, w, h,
-                intArrayOf(withAlpha(accent, 0.85f), 0x66FFFFFF, withAlpha(secondary, 0.65f), 0x26FFFFFF),
-                null,
-                Shader.TileMode.CLAMP,
-            )
-        }
-        canvas.drawRoundRect(RectF(5f, 5f, w - 5f, h - 5f), 46f, 46f, border)
-
-        // Fonts.
-        val serif = ResourcesCompat.getFont(context, R.font.instrument_serif_regular) ?: Typeface.SERIF
-        val sansMedium = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_medium) ?: Typeface.SANS_SERIF
-        val sansSemi = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_semibold) ?: Typeface.SANS_SERIF
-        val sansBold = ResourcesCompat.getFont(context, R.font.ibm_plex_sans_bold) ?: Typeface.SANS_SERIF
-        val mono = ResourcesCompat.getFont(context, R.font.ibm_plex_mono_semibold) ?: Typeface.MONOSPACE
-
-        // Header: brand tile + wordmark on the left, network / year chips on the right.
-        val headerTop = 76f
-        val tile = RectF(72f, headerTop, 144f, headerTop + 72f)
-        canvas.drawRoundRect(tile, 20f, 20f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFB3261E.toInt() })
-        drawFilmGlyph(canvas, tile)
-        val brand = textPaint(mono, 27f, Color.WHITE, 0.18f)
-        canvas.drawText("MEDIATRACKER", 166f, headerTop + 48f, brand)
-
-        var chipRight = w - 72f
-        val chipPaint = textPaint(mono, 22f, 0xF2FFFFFF.toInt(), 0.04f)
-        val rightChips = buildList {
-            if (data.isTv) data.network?.let { add(it.uppercase(Locale.US)) }
-            data.year?.let { add(it) }
-        }
-        rightChips.asReversed().forEach { label ->
-            val width = chipPaint.measureText(label) + 44f
-            val rect = RectF(chipRight - width, headerTop + 14f, chipRight, headerTop + 60f)
-            drawPill(canvas, rect, withAlpha(accent, 0.35f), withAlpha(accent, 0.7f))
-            canvas.drawText(label, rect.left + 22f, rect.top + 31f, chipPaint)
-            chipRight = rect.left - 14f
+        // Halftone dots.
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(p.ink, 0.16f) }
+        var dy = 14f
+        while (dy < h) {
+            var dx = 14f
+            while (dx < w) {
+                canvas.drawCircle(dx, dy, 3.3f, dot)
+                dx += 38f
+            }
+            dy += 38f
         }
 
-        // Poster with glow and soft border.
-        val posterW = 648f
-        val posterH = 972f
-        val posterLeft = (w - posterW) / 2f
-        val posterTop = 204f
-        val posterRect = RectF(posterLeft, posterTop, posterLeft + posterW, posterTop + posterH)
-        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = withAlpha(accent, 0.9f)
-            setShadowLayer(90f, 0f, 34f, withAlpha(accent, 0.55f))
+        // Decorative blob and star.
+        canvas.drawCircle((340 - 70 + 110) * s, (-80 + 110) * s, 110f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.sc })
+        val display = displayTypeface(context, p.preset)
+        val monoFace = mono(context)
+        val sans = sansMedium(context)
+        val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.DEFAULT
+            textSize = 42f * s
+            textAlign = Paint.Align.CENTER
         }
-        canvas.drawRoundRect(posterRect, 52f, 52f, shadow)
         canvas.save()
-        val clip = Path().apply { addRoundRect(posterRect, 52f, 52f, Path.Direction.CW) }
-        canvas.clipPath(clip)
-        if (poster != null) {
-            drawCenterCrop(canvas, poster, posterRect)
-        } else {
-            canvas.drawRect(posterRect, Paint().apply { color = withAlpha(accent, 0.22f) })
-        }
+        canvas.rotate(12f, 302f * s, 34f * s)
+        starPaint.color = p.ink
+        canvas.drawText("★", 304f * s, 40f * s, starPaint)
+        starPaint.color = p.pri
+        canvas.drawText("★", 300f * s, 34f * s, starPaint)
         canvas.restore()
-        val posterBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+
+        // Tilted poster with hard ink shadow.
+        val pw = 172f * s
+        val ph = 258f * s
+        val posterCx = (30f * s) + pw / 2f
+        val posterCy = (36f * s) + ph / 2f
+        canvas.save()
+        canvas.rotate(-5f, posterCx, posterCy)
+        val shadowRect = RectF(posterCx - pw / 2f + 9f * s, posterCy - ph / 2f + 9f * s, posterCx + pw / 2f + 9f * s, posterCy + ph / 2f + 9f * s)
+        canvas.drawRoundRect(shadowRect, 16f * s, 16f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.ink })
+        val posterRect = RectF(posterCx - pw / 2f, posterCy - ph / 2f, posterCx + pw / 2f, posterCy + ph / 2f)
+        canvas.save()
+        canvas.clipPath(Path().apply { addRoundRect(posterRect, 14f * s, 14f * s, Path.Direction.CW) })
+        if (poster != null) drawCenterCrop(canvas, poster, posterRect)
+        else canvas.drawRect(posterRect, Paint().apply { color = p.ink })
+        canvas.restore()
+        canvas.drawRoundRect(posterRect, 14f * s, 14f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 3f
-            shader = LinearGradient(
-                posterLeft, posterTop, posterLeft + posterW, posterTop + posterH,
-                intArrayOf(0x66FFFFFF, withAlpha(accent, 0.4f), 0x33FFFFFF),
-                null,
-                Shader.TileMode.CLAMP,
+            strokeWidth = 3f * s
+            color = p.ink
+        })
+        canvas.restore()
+
+        // Stickers.
+        drawSticker(
+            canvas, stateLabel(data.state).uppercase(Locale.US),
+            leftPx = 20f * s, topPx = 18f * s, angle = -7f, scale = s,
+            bg = p.pri, fg = p.onPri, border = p.ink, shadow = p.ink, typeface = monoFace,
+        )
+        data.episodeTag?.let { tag ->
+            val text = tag
+            val paint = stickerPaint(monoFace, 10.5f, s)
+            val width = paint.measureText(text) + 22f * s + 4f * s
+            drawSticker(
+                canvas, text,
+                leftPx = (340f - 22f) * s - width, topPx = 214f * s, angle = 6f, scale = s,
+                bg = p.ink, fg = p.pc, border = p.ink, shadow = p.ink, typeface = monoFace,
             )
         }
-        canvas.drawRoundRect(posterRect, 52f, 52f, posterBorder)
-
-        // TV side labels, rotated like the Mac card.
-        if (data.isTv) {
-            val sidePaint = textPaint(mono, 25f, withAlpha(Color.WHITE, 0.75f), 0.12f)
-            val midY = posterTop + posterH / 2f
-            if (data.seasons > 0) {
-                canvas.save()
-                canvas.rotate(-90f, 104f, midY)
-                val label = "${data.seasons} ${if (data.seasons == 1) "SEASON" else "SEASONS"}"
-                canvas.drawText(label, 104f - sidePaint.measureText(label) / 2f, midY + 9f, sidePaint)
-                canvas.restore()
-            }
-            if (data.episodes > 0) {
-                canvas.save()
-                canvas.rotate(90f, w - 104f, midY)
-                val label = "${data.episodes} ${if (data.episodes == 1) "EPISODE" else "EPISODES"}"
-                canvas.drawText(label, w - 104f - sidePaint.measureText(label) / 2f, midY + 9f, sidePaint)
-                canvas.restore()
-            }
-        }
-
-        // Title, wrapped and centred.
-        var y = posterTop + posterH + 66f
-        val titleSize = if (data.title.length > 24) 66f else 82f
-        val titlePaint = textPaint(serif, titleSize, Color.WHITE, -0.01f)
-        val titleLayout = centredLayout(data.title, titlePaint, (w - 140f).toInt(), 2)
+        // Emoji disc.
+        val emojiCx = (340f - 26f - 31f) * s
+        val emojiCy = (258f + 31f) * s
         canvas.save()
-        canvas.translate(70f, y)
-        titleLayout.draw(canvas)
+        canvas.rotate(10f, emojiCx, emojiCy)
+        val er = 31f * s
+        canvas.drawCircle(emojiCx + 4f * s, emojiCy + 4f * s, er, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.ink })
+        canvas.drawCircle(emojiCx, emojiCy, er, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.surface })
+        canvas.drawCircle(emojiCx, emojiCy, er, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.5f * s
+            color = p.ink
+        })
+        val emoji = textPaint(Typeface.DEFAULT, 34f * s, p.ink, 0f).apply { textAlign = Paint.Align.CENTER }
+        canvas.drawText(tasteEmoji(data.taste), emojiCx, emojiCy + 12f * s, emoji)
         canvas.restore()
-        y += titleLayout.height + 28f
 
-        // Creator / director row.
-        val creditNames = data.credits.take(2)
-        if (creditNames.isNotEmpty()) {
-            val label = data.creditLabel.uppercase(Locale.US)
-            val labelPaint = textPaint(mono, 21f, 0xF2FFFFFF.toInt(), 0.1f)
-            val namePaint = textPaint(sansSemi, 29f, 0xF2FFFFFF.toInt(), 0f)
-            val labelW = labelPaint.measureText(label) + 40f
-            val nameText = creditNames.joinToString(", ")
-            val nameW = minOf(namePaint.measureText(nameText), w - 300f)
-            val total = labelW + 18f + nameW
-            var x = (w - total) / 2f
-            val pill = RectF(x, y, x + labelW, y + 46f)
-            drawPill(canvas, pill, withAlpha(brighten(accent), 0.22f), withAlpha(brighten(accent), 0.6f))
-            canvas.drawText(label, pill.left + 20f, pill.top + 31f, labelPaint)
-            x = pill.right + 18f
-            canvas.save()
-            canvas.clipRect(x, y, x + nameW + 4f, y + 60f)
-            canvas.drawText(nameText, x, y + 33f, namePaint)
-            canvas.restore()
-            y += 74f
+        // Oversized title.
+        val titleMaxW = w - 36f * s
+        var titleSize = 66f * s
+        val titlePaint = textPaint(display, titleSize, p.ink, -0.01f)
+        while (titlePaint.measureText(data.title) > titleMaxW && titleSize > 40f * s) {
+            titleSize -= 2f * s
+            titlePaint.textSize = titleSize
         }
+        val titleBottom = h - 80f * s
+        canvas.drawText(data.title, 20f * s, titleBottom - titlePaint.fontMetrics.descent, titlePaint)
 
-        // Cast names.
-        if (data.castNames.isNotEmpty()) {
-            val castPaint = textPaint(sansMedium, 30f, withAlpha(Color.WHITE, 0.8f), 0f)
-            val layout = centredLayout(data.castNames.take(3).joinToString(", "), castPaint, (w - 150f).toInt(), 2)
-            canvas.save()
-            canvas.translate(75f, y)
-            layout.draw(canvas)
-            canvas.restore()
-            y += layout.height + 30f
-        }
+        // Sub line.
+        val sub = listOfNotNull(
+            data.network?.uppercase(Locale.US),
+            data.year,
+            data.genres.take(2).joinToString(" / ") { it.uppercase(Locale.US) }.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+        val subPaint = textPaint(monoFace, 9.5f * s, withAlpha(p.onPc, 0.78f), 0.08f)
+        canvas.drawText(sub, 24f * s, h - 44f * s - subPaint.fontMetrics.descent, subPaint)
 
-        // Genre chips.
-        if (data.genres.isNotEmpty()) {
-            val genrePaint = textPaint(mono, 21f, withAlpha(Color.WHITE, 0.86f), 0.06f)
-            val labels = data.genres.take(3).map { it.uppercase(Locale.US) }
-            val widths = labels.map { genrePaint.measureText(it) + 36f }
-            val gap = 14f
-            var x = (w - (widths.sum() + gap * (labels.size - 1))) / 2f
-            labels.forEachIndexed { i, text ->
-                val rect = RectF(x, y, x + widths[i], y + 42f)
-                drawPill(canvas, rect, 0x14FFFFFF, 0x33FFFFFF)
-                canvas.drawText(text, rect.left + 18f, rect.top + 29f, genrePaint)
-                x = rect.right + gap
-            }
-            y += 66f
-        }
-
-        // Taste and status pills pinned near the foot.
-        val pills = buildList {
-            if (data.taste.isNotBlank() && !data.taste.equals("None", ignoreCase = true)) {
-                add(Triple("${tasteEmoji(data.taste)} ${data.taste.uppercase(Locale.US)}", 0xFFFFDAD3.toInt(), 0xFF410400.toInt()))
-            }
-            add(Triple(stateLabel(data.state).uppercase(Locale.US), 0x24FFFFFF, Color.WHITE))
-        }
-        val footPaint = textPaint(sansBold, 24f, Color.WHITE, 0.08f)
-        val footWidths = pills.map { footPaint.measureText(it.first) + 52f }
-        val footGap = 18f
-        var fx = (w - (footWidths.sum() + footGap * (pills.size - 1))) / 2f
-        val footY = h - 148f
-        pills.forEachIndexed { i, (text, bg, fg) ->
-            val rect = RectF(fx, footY, fx + footWidths[i], footY + 62f)
-            drawPill(canvas, rect, bg, withAlpha(fg, 0.35f))
-            val paint = textPaint(footPaint.typeface, 24f, fg, 0.08f)
-            canvas.drawText(text, rect.left + 26f, rect.top + 40f, paint)
-            fx = rect.right + footGap
-        }
-
-        // Wordmark foot.
-        val footBrand = textPaint(mono, 20f, withAlpha(Color.WHITE, 0.5f), 0.16f)
-        val footText = "TRACKED WITH MEDIATRACKER"
-        canvas.drawText(footText, (w - footBrand.measureText(footText)) / 2f, h - 70f, footBrand)
+        // Foot: brand + count.
+        val footTile = 22f * s
+        val footTop = h - 12f * s - footTile
+        val tileRect = RectF(22f * s, footTop, 22f * s + footTile, footTop + footTile)
+        canvas.drawRoundRect(tileRect, 7f * s, 7f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.ter })
+        drawFilmGlyph(canvas, tileRect, p.onTer)
+        val brandPaint = textPaint(monoFace, 10f * s, p.ink, 0.14f)
+        canvas.drawText("MEDIATRACKER", tileRect.right + 7f * s, footTop + footTile * 0.68f, brandPaint)
+        val countPaint = textPaint(monoFace, 9.5f * s, withAlpha(p.onPc, 0.8f), 0.1f).apply { textAlign = Paint.Align.RIGHT }
+        canvas.drawText(data.countLabel, w - 20f * s, footTop + footTile * 0.68f, countPaint)
 
         return bitmap
+    }
+
+    // ------------------------------------------------------------------ B · Marquee ticket (9:16, 1080×1920)
+
+    private fun renderTicket(context: Context, data: ShareCardData, p: ShareCardPalette, poster: Bitmap?): Bitmap {
+        val w = 1080f
+        val h = 1920f
+        val s = w / 250f
+        val bitmap = Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val bgText = p.bg
+
+        // Rounded ink card.
+        val card = RectF(0f, 0f, w, h)
+        canvas.drawRoundRect(card, 22f * s, 22f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.ink })
+
+        val display = displayTypeface(context, p.preset)
+        val displayItalic = displayTypeface(context, p.preset, italic = true)
+        val monoFace = mono(context)
+
+        // Header row.
+        val pad = 16f * s
+        val tile = 22f * s
+        val tileRect = RectF(pad, pad, pad + tile, pad + tile)
+        canvas.drawRoundRect(tileRect, 7f * s, 7f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.ter })
+        drawFilmGlyph(canvas, tileRect, p.onTer)
+        val brandPaint = textPaint(monoFace, 10f * s, bgText, 0.14f)
+        canvas.drawText("MEDIATRACKER", tileRect.right + 7f * s, pad + tile * 0.68f, brandPaint)
+        val yearText = data.year ?: ""
+        if (yearText.isNotEmpty()) {
+            val yearPaint = textPaint(monoFace, 10f * s, withAlpha(bgText, 0.8f), 0.06f)
+            val yw = yearPaint.measureText(yearText) + 18f * s
+            val chip = RectF(w - pad - yw, pad, w - pad, pad + 26f * s)
+            canvas.drawRoundRect(chip, 13f * s, 13f * s, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.5f * s
+                color = withAlpha(bgText, 0.55f)
+            })
+            canvas.drawText(yearText, chip.left + 9f * s, chip.top + 18f * s, yearPaint)
+        }
+
+        // Arched poster.
+        val archW = 126f * s
+        val archH = 158f * s
+        val archLeft = (w - archW) / 2f
+        val archTop = 50f * s
+        val archRect = RectF(archLeft, archTop, archLeft + archW, archTop + archH)
+        val radii = floatArrayOf(64f * s, 64f * s, 64f * s, 64f * s, 16f * s, 16f * s, 16f * s, 16f * s)
+        val archPath = Path().apply { addRoundRect(archRect, radii, Path.Direction.CW) }
+        // Soft ring glow.
+        val outer = RectF(archRect).apply { inset(-6f * s, -6f * s) }
+        canvas.drawPath(Path().apply {
+            addRoundRect(outer, floatArrayOf(70f * s, 70f * s, 70f * s, 70f * s, 22f * s, 22f * s, 22f * s, 22f * s), Path.Direction.CW)
+        }, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = withAlpha(p.pri, 0.22f) })
+        canvas.drawPath(archPath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.bg })
+        canvas.save()
+        canvas.clipPath(archPath)
+        if (poster != null) drawCenterCrop(canvas, poster, archRect)
+        canvas.restore()
+        canvas.drawPath(archPath, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2f * s
+            color = p.pri
+        })
+
+        // Title: split "Name: Part" across two lines with an italic accent on the second.
+        var y = archTop + archH + 10f * s
+        val colonSplit = data.title.split(": ", limit = 2)
+        val line1: String
+        val line2: String?
+        if (colonSplit.size == 2) {
+            line1 = colonSplit[0] + ":"
+            line2 = colonSplit[1]
+        } else {
+            line1 = data.title
+            line2 = null
+        }
+        var titleSize = 31f * s
+        if (line2 == null) {
+            val probe = textPaint(display, titleSize, bgText, -0.01f)
+            while (probe.measureText(line1) > w - 120f * s && titleSize > 20f * s) {
+                titleSize -= 1.5f * s
+                probe.textSize = titleSize
+            }
+        }
+        val titlePaint = textPaint(display, titleSize, bgText, -0.01f).apply {
+            textAlign = Paint.Align.CENTER
+        }
+        canvas.drawText(line1, w / 2f, y + titlePaint.fontMetrics.ascent * -1f, titlePaint)
+        y += titleSize * 0.92f
+        if (line2 != null) {
+            val italicPaint = textPaint(displayItalic, titleSize, p.pri, -0.01f).apply { textAlign = Paint.Align.CENTER }
+            canvas.drawText(line2, w / 2f, y + italicPaint.fontMetrics.ascent * -1f, italicPaint)
+            y += titleSize * 0.92f
+        }
+
+        // Meta line.
+        y += 6f * s
+        val metaPaint = textPaint(monoFace, 8.5f * s, withAlpha(bgText, 0.72f), 0.1f).apply { textAlign = Paint.Align.CENTER }
+        canvas.drawText(data.ticketMeta, w / 2f, y + metaPaint.fontMetrics.ascent * -1f, metaPaint)
+        y += 15f * s
+
+        // Sticker row.
+        y += 9f * s
+        val stickers = buildList {
+            add(Triple(stateLabel(data.state).uppercase(Locale.US), p.pri, p.onPri))
+            if (data.taste.isNotBlank() && !data.taste.equals("None", ignoreCase = true)) {
+                add(Triple("${tasteEmoji(data.taste)} ${data.taste.uppercase(Locale.US)}", p.tc, p.onTc))
+            }
+            data.genres.firstOrNull()?.let { add(Triple(it.uppercase(Locale.US), Color.TRANSPARENT, withAlpha(bgText, 0.75f))) }
+        }
+        val stickerPaint = textPaint(monoFace, 8f * s, bgText, 0.08f)
+        val widths = stickers.map { stickerPaint.measureText(it.first) + 16f * s }
+        val gap = 5f * s
+        var sx = (w - (widths.sum() + gap * (stickers.size - 1))) / 2f
+        val sh = 20f * s
+        stickers.forEachIndexed { i, (text, bg, fg) ->
+            val rect = RectF(sx, y, sx + widths[i], y + sh)
+            if (bg == Color.TRANSPARENT) {
+                canvas.drawRoundRect(rect, sh / 2f, sh / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 1.5f * s
+                    color = withAlpha(bgText, 0.45f)
+                })
+            } else {
+                canvas.drawRoundRect(rect, sh / 2f, sh / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg })
+            }
+            val tp = textPaint(monoFace, 8f * s, fg, 0.08f)
+            canvas.drawText(text, rect.left + 8f * s, rect.centerY() + 3f * s, tp)
+            sx += widths[i] + gap
+        }
+
+        // Tear-off: perforation, notches, admit block and barcode.
+        val bottomInner = h - 12f * s
+        val barcodeH = 34f * s
+        val admitBig = textPaint(displayItalic, 22f * s, bgText, -0.01f)
+        val smallPaint = textPaint(monoFace, 7f * s, withAlpha(bgText, 0.65f), 0.12f)
+        val admitBlockH = 22f * s + 3f * s + 7f * s + 4f * s
+        val tearH = maxOf(barcodeH, admitBlockH)
+        val tearTop = bottomInner - tearH
+        val perfY = tearTop - 10f * s
+
+        val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f * s
+            color = withAlpha(bgText, 0.4f)
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(5f * s, 4f * s), 0f)
+        }
+        canvas.drawLine(pad, perfY, w - pad, perfY, dashPaint)
+        val notchR = 10f * s
+        val notchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = p.bg }
+        canvas.drawCircle(0f, perfY, notchR, notchPaint)
+        canvas.drawCircle(w, perfY, notchR, notchPaint)
+
+        // Admit one.
+        val centerY = tearTop + tearH / 2f
+        val admitTop = centerY - admitBlockH / 2f
+        canvas.drawText("Admit one", pad, admitTop + 22f * s * 0.8f, admitBig)
+        canvas.drawText(data.admitSmall, pad, admitTop + 22f * s + 3f * s + 7f * s, smallPaint)
+
+        // Barcode.
+        val barGap = 2f * s
+        val bars = 26
+        var bx = w - pad
+        val barSpecs = buildList {
+            for (i in 1..bars) {
+                val wMul = when {
+                    i % 5 == 0 -> 1f
+                    i % 3 == 0 -> 4f
+                    else -> 2f
+                }
+                val alpha = if (i % 4 == 0) 0.5f else 0.88f
+                add(wMul to alpha)
+            }
+        }.reversed()
+        barSpecs.forEach { (wMul, alpha) ->
+            val bw = wMul * s
+            bx -= bw
+            canvas.drawRect(bx, bottomInner - barcodeH, bx + bw, bottomInner, Paint().apply { color = withAlpha(bgText, alpha) })
+            bx -= barGap
+        }
+
+        return bitmap
+    }
+
+    // ------------------------------------------------------------------ drawing helpers
+
+    private fun stickerPaint(typeface: Typeface, sizeSp: Float, scale: Float): TextPaint =
+        textPaint(typeface, sizeSp * scale, Color.WHITE, 0.1f)
+
+    /** A chunky rotated pill sticker: ink border, hard offset shadow, mono label. */
+    private fun drawSticker(
+        canvas: Canvas,
+        text: String,
+        leftPx: Float,
+        topPx: Float,
+        angle: Float,
+        scale: Float,
+        bg: Int,
+        fg: Int,
+        border: Int,
+        shadow: Int,
+        typeface: Typeface,
+        fontSize: Float = 10.5f,
+    ) {
+        val paint = textPaint(typeface, fontSize * scale, fg, 0.1f)
+        val padX = 11f * scale
+        val padY = 6f * scale
+        val borderW = 2f * scale
+        val textW = paint.measureText(text)
+        val fm = paint.fontMetrics
+        val textH = fm.descent - fm.ascent
+        val w = textW + padX * 2f
+        val h = textH + padY * 2f
+        val cx = leftPx + w / 2f
+        val cy = topPx + h / 2f
+        val rect = RectF(-w / 2f, -h / 2f, w / 2f, h / 2f)
+        canvas.save()
+        canvas.rotate(angle, cx, cy)
+        canvas.translate(cx, cy)
+        canvas.drawRoundRect(RectF(rect).apply { offset(3f * scale, 3f * scale) }, h / 2f, h / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = shadow })
+        canvas.drawRoundRect(rect, h / 2f, h / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg })
+        canvas.drawRoundRect(rect, h / 2f, h / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = borderW
+            color = border
+        })
+        canvas.drawText(text, -textW / 2f, -(fm.ascent + fm.descent) / 2f, paint)
+        canvas.restore()
     }
 
     private fun textPaint(typeface: Typeface, size: Float, color: Int, letterSpacing: Float): TextPaint =
@@ -319,15 +523,6 @@ object ShareCardRenderer {
             this.color = color
             this.letterSpacing = letterSpacing
         }
-
-    private fun centredLayout(text: String, paint: TextPaint, width: Int, maxLines: Int): StaticLayout {
-        val builder = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setMaxLines(maxLines)
-            .setEllipsize(TextUtils.TruncateAt.END)
-            .setIncludePad(false)
-        return builder.build()
-    }
 
     private fun drawPill(canvas: Canvas, rect: RectF, fill: Int, stroke: Int) {
         val r = rect.height() / 2f
@@ -339,21 +534,21 @@ object ShareCardRenderer {
         })
     }
 
-    private fun drawFilmGlyph(canvas: Canvas, tile: RectF) {
+    private fun drawFilmGlyph(canvas: Canvas, tile: RectF, color: Int) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 5f
-            color = Color.WHITE
+            strokeWidth = tile.width() * 0.075f
+            this.color = color
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
         val cx = tile.centerX()
         val cy = tile.centerY()
-        val half = 21f
+        val half = tile.width() * 0.31f
         val rect = RectF(cx - half, cy - half * 0.82f, cx + half, cy + half * 0.82f)
-        canvas.drawRoundRect(rect, 5f, 5f, p)
-        val left = cx - 8f
-        val right = cx + 8f
+        canvas.drawRoundRect(rect, half * 0.22f, half * 0.22f, p)
+        val left = cx - half * 0.38f
+        val right = cx + half * 0.38f
         canvas.drawLine(left, rect.top, left, rect.bottom, p)
         canvas.drawLine(right, rect.top, right, rect.bottom, p)
         listOf(rect.top + rect.height() / 3f, rect.top + rect.height() * 2f / 3f).forEach { lineY ->
@@ -387,20 +582,13 @@ object ShareCardRenderer {
         val a = (alpha.coerceIn(0f, 1f) * 255f).toInt()
         return (a shl 24) or (color and 0x00FFFFFF)
     }
-
-    private fun brighten(color: Int): Int {
-        val r = ((color shr 16 and 0xFF) + 70).coerceAtMost(255)
-        val g = ((color shr 8 and 0xFF) + 70).coerceAtMost(255)
-        val b = ((color and 0xFF) + 70).coerceAtMost(255)
-        return Color.rgb(r, g, b)
-    }
 }
 
 object ShareCardFiles {
 
-    fun save(context: Context, data: ShareCardData, bitmap: Bitmap): Uri {
+    fun save(context: Context, data: ShareCardData, style: ShareCardStyle, bitmap: Bitmap): Uri {
         val dir = File(context.cacheDir, "share-cards").apply { mkdirs() }
-        val file = File(dir, "share_${data.itemId.filter { it.isLetterOrDigit() || it == '_' }}.png")
+        val file = File(dir, "share_${data.itemId.filter { it.isLetterOrDigit() || it == '_' }}_${style.baseName}.png")
         FileOutputStream(file).use { out -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out) }
         return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     }
@@ -419,18 +607,17 @@ object ShareCardFiles {
         runCatching { context.packageManager.getPackageInfo("com.instagram.android", 0) }.isSuccess
 
     /**
-     * Instagram's "Sharing to Stories" intent (com.instagram.share.ADD_TO_STORY). It works when
-     * Instagram is installed; Meta may additionally require the app ID registered with them for
-     * production shipping. Falls back to the normal share sheet when Instagram is missing.
+     * Instagram's "Sharing to Stories" intent (com.instagram.share.ADD_TO_STORY). Works when
+     * Instagram is installed; Meta may additionally require the app to be registered with them.
      */
-    fun instagramStoryIntent(context: Context, uri: Uri): Intent? {
+    fun instagramStoryIntent(context: Context, uri: Uri, backgroundHex: String): Intent? {
         if (!isInstagramInstalled(context)) return null
         return Intent("com.instagram.share.ADD_TO_STORY").apply {
             setPackage("com.instagram.android")
             type = "image/png"
             putExtra("com.instagram.sharedSticker.backgroundImage", uri)
-            putExtra("com.instagram.sharedSticker.backgroundTopColor", "#0D0C12")
-            putExtra("com.instagram.sharedSticker.backgroundBottomColor", "#0D0C12")
+            putExtra("com.instagram.sharedSticker.backgroundTopColor", backgroundHex)
+            putExtra("com.instagram.sharedSticker.backgroundBottomColor", backgroundHex)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
@@ -444,25 +631,38 @@ object ShareCardFiles {
             }.getInputStream().use { BitmapFactory.decodeStream(it) }
         }.getOrNull()
     }
+
+    fun hex(color: Int): String = String.format(Locale.US, "#%06X", 0xFFFFFF and color)
 }
 
-/** Preview + share actions for the title card. */
+/** Preview + style selector + share / save actions for the title card. */
 @Composable
 fun ShareCardSheet(
     data: ShareCardData,
+    palette: ShareCardPalette,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val c = Reel.colors
+    var style by remember(data.itemId) { mutableStateOf(ShareCardStyle.Poster) }
     var bitmap by remember(data.itemId) { mutableStateOf<Bitmap?>(null) }
     var uri by remember(data.itemId) { mutableStateOf<Uri?>(null) }
     var failed by remember(data.itemId) { mutableStateOf(false) }
 
-    LaunchedEffect(data.itemId) {
+    fun renderCard(targetStyle: ShareCardStyle) {
+        failed = false
+        bitmap = null
+        uri = null
+    }
+
+    LaunchedEffect(data.itemId, style) {
+        renderCard(style)
         val result = runCatching {
             val poster = withContext(Dispatchers.IO) { ShareCardFiles.downloadBitmap(data.posterUrl) }
-            val rendered = withContext(Dispatchers.Default) { ShareCardRenderer.render(context, data, poster) }
-            val saved = withContext(Dispatchers.IO) { ShareCardFiles.save(context, data, rendered) }
+            val rendered = withContext(Dispatchers.Default) {
+                ShareCardRenderer.render(context, data, palette, style, poster)
+            }
+            val saved = withContext(Dispatchers.IO) { ShareCardFiles.save(context, data, style, rendered) }
             rendered to saved
         }
         result.onSuccess { (bm, savedUri) ->
@@ -471,12 +671,32 @@ fun ShareCardSheet(
         }.onFailure { failed = true }
     }
 
+    val saveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("image/png")
+    ) { target: Uri? ->
+        val bm = bitmap
+        if (target != null && bm != null) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(target)?.use { stream ->
+                    bm.compress(Bitmap.CompressFormat.PNG, 100, stream)
+                } ?: error("no stream")
+            }.isSuccess
+            AppToast.show(if (ok) "Saved PNG" else "Couldn't save the PNG")
+        }
+    }
+
     ReelSheet(onDismiss = onDismiss, title = "Share card", subtitle = data.title) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            ReelSegmented(
+                options = ShareCardStyle.entries.map { it.label },
+                selected = ShareCardStyle.entries.indexOf(style),
+                onSelect = { style = ShareCardStyle.entries[it] },
+                modifier = Modifier.fillMaxWidth(),
+            )
             val bm = bitmap
             if (bm != null) {
                 Image(
@@ -484,16 +704,16 @@ fun ShareCardSheet(
                     contentDescription = "Share card for ${data.title}",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .height(420.dp)
-                        .aspectRatio(4f / 7f)
-                        .clip(RoundedCornerShape(22.dp)),
+                        .height(360.dp)
+                        .aspectRatio(style.aspect)
+                        .clip(RoundedCornerShape(20.dp)),
                 )
             } else {
                 Box(
                     modifier = Modifier
-                        .height(420.dp)
-                        .aspectRatio(4f / 7f)
-                        .clip(RoundedCornerShape(22.dp))
+                        .height(360.dp)
+                        .aspectRatio(style.aspect)
+                        .clip(RoundedCornerShape(20.dp))
                         .background(c.s2),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -506,6 +726,7 @@ fun ShareCardSheet(
             }
             val savedUri = uri
             if (savedUri != null) {
+                val baseHex = ShareCardFiles.hex(if (style == ShareCardStyle.Poster) palette.pc else palette.ink)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -520,31 +741,35 @@ fun ShareCardSheet(
                         icon = Icons.Outlined.Share,
                         modifier = Modifier.weight(1f),
                     )
-                    if (ShareCardFiles.isInstagramInstalled(context)) {
-                        ReelButton(
-                            "Instagram Stories",
-                            onClick = {
-                                val story = ShareCardFiles.instagramStoryIntent(context, savedUri)
-                                if (story != null) {
-                                    runCatching { context.startActivity(story) }
-                                        .onFailure {
-                                            runCatching {
-                                                context.startActivity(ShareCardFiles.shareImageIntent(context, savedUri, data.title))
-                                            }
+                    ReelButton(
+                        "Save PNG",
+                        onClick = {
+                            saveLauncher.launch("mediatracker_${data.itemId}_${style.baseName}.png")
+                        },
+                        style = ReelButtonStyle.Soft,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (ShareCardFiles.isInstagramInstalled(context)) {
+                    ReelButton(
+                        "Instagram Stories",
+                        onClick = {
+                            val story = ShareCardFiles.instagramStoryIntent(context, savedUri, baseHex)
+                            if (story != null) {
+                                runCatching { context.startActivity(story) }
+                                    .onFailure {
+                                        runCatching {
+                                            context.startActivity(ShareCardFiles.shareImageIntent(context, savedUri, data.title))
                                         }
-                                }
-                            },
-                            style = ReelButtonStyle.Tonal,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+                                    }
+                            }
+                        },
+                        style = ReelButtonStyle.Tonal,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
                 Text(
-                    if (ShareCardFiles.isInstagramInstalled(context)) {
-                        "Instagram Stories opens with the card as a full-screen background. If Instagram declines the direct intent, use Share and pick Instagram."
-                    } else {
-                        "Saves a 1080 × 1890 PNG to your share sheet."
-                    },
+                    "Save PNG writes the full-resolution card wherever you choose. Instagram Stories only works directly if Instagram is installed and accepts the story intent — otherwise use Share and pick Instagram, or save the PNG first.",
                     style = ReelType.body(11f),
                     color = c.ink2,
                     modifier = Modifier.fillMaxWidth(),

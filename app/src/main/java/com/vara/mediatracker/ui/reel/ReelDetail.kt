@@ -863,95 +863,119 @@ fun ReelDetail(
                     contentPadding = PaddingValues(bottom = 40.dp),
                 ) {
         if (isTv && page == 0) {
-            // The tab already says Episodes; just the count rides here.
             item {
+                val total = seasonTotal(currentSeason)
+                val watched = seasonWatched(currentSeason)
+                val allWatched = seasonEpisodes.isNotEmpty() && seasonEpisodes.all { it.isWatched }
                 Row(
-                    modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = 18.dp).padding(top = 14.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.End,
+                    modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (ordered.isNotEmpty() || totalEpisodes > 0) {
-                        Text(
-                            "$watchedTotal OF $totalEpisodes WATCHED",
-                            style = ReelType.mono(10.5f),
-                            color = c.ink2,
-                        )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(ReelShapes.field)
+                            .background(c.s2)
+                            .clickable { seasonSheet = true }
+                            .padding(start = 8.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(c.pri),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(currentSeason.toString(), style = ReelType.display(21f), color = c.onPri)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("SEASON $currentSeason", style = ReelType.mono(9f), color = c.ink2)
+                            Text(
+                                "$watched of $total watched",
+                                style = ReelType.body(12.5f, FontWeight.W600),
+                                color = c.ink,
+                                maxLines = 1,
+                                modifier = Modifier.padding(top = 1.dp),
+                            )
+                        }
+                        Icon(Icons.Outlined.KeyboardArrowDown, "Choose season", tint = c.ink2, modifier = Modifier.size(20.dp))
                     }
+                    ReelChip(
+                        text = if (allWatched) "Clear season" else "Watch season",
+                        small = true,
+                        icon = Icons.Outlined.Check,
+                        onClick = { if (seasonEpisodes.isNotEmpty()) setSeasonWatched(!allWatched) },
+                        modifier = Modifier.alpha(if (seasonEpisodes.isEmpty()) 0.4f else 1f),
+                    )
                 }
             }
             if (seasons.isNotEmpty()) {
                 item {
                     val total = seasonTotal(currentSeason)
                     val watched = seasonWatched(currentSeason)
-                    val allWatched = seasonEpisodes.isNotEmpty() && seasonEpisodes.all { it.isWatched }
                     Row(
-                        modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = 16.dp),
+                        modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = 18.dp).padding(top = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(ReelShapes.field)
-                                .background(c.s2)
-                                .clickable { seasonSheet = true }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                "Season $currentSeason",
-                                style = ReelType.body(15f, FontWeight.W600),
-                                color = c.ink,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                "$watched of $total watched",
-                                style = ReelType.mono(10.5f),
-                                color = c.ink2,
-                            )
-                            Icon(
-                                Icons.Outlined.KeyboardArrowDown,
-                                "Choose season",
-                                tint = c.ink2,
-                                modifier = Modifier.size(20.dp),
+                        if (total in 1..30) {
+                            repeat(total) { index ->
+                                val filled = index < watched
+                                val nextPip = index == watched
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .height(7.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(
+                                            when {
+                                                filled -> c.pri
+                                                nextPip -> c.pc
+                                                else -> c.s3
+                                            }
+                                        )
+                                        .then(
+                                            if (nextPip) Modifier.border(1.5.dp, c.pri, RoundedCornerShape(4.dp)) else Modifier
+                                        )
+                                )
+                            }
+                        } else {
+                            ReelMeter(
+                                if (total > 0) watched.toFloat() / total else 0f,
+                                Modifier.weight(1f),
+                                track = c.s3,
+                                fill = c.pri,
+                                height = 7.dp,
                             )
                         }
-                        ReelChip(
-                            text = if (allWatched) "Clear season" else "Watch season",
-                            small = true,
-                            icon = Icons.Outlined.Check,
-                            onClick = {
-                                if (seasonEpisodes.isNotEmpty()) setSeasonWatched(!allWatched)
-                            },
-                            modifier = Modifier.alpha(if (seasonEpisodes.isEmpty()) 0.4f else 1f),
+                        Text(
+                            "$watched / $total",
+                            style = ReelType.mono(9.5f),
+                            color = c.ink2,
+                            modifier = Modifier.padding(start = 4.dp),
                         )
                     }
                 }
                 item {
                     Column(
-                        modifier = Modifier
-                            .tabEnter(page)
-                            .padding(horizontal = 16.dp)
-                            .padding(top = 10.dp)
-                            .fillMaxWidth()
-                            .clip(ReelShapes.card)
-                            .background(c.surface)
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (seasonEpisodes.isEmpty()) {
                             Text(
                                 "No episodes listed for this season yet.",
                                 style = ReelType.body(13f),
                                 color = c.ink2,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 14.dp),
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
                             )
                         }
-                        seasonEpisodes.forEachIndexed { index, ep ->
-                            val isNext = ep.uniqueId == nextEpisode?.uniqueId
-                            EpisodeRowItem(
+                        seasonEpisodes.forEach { ep ->
+                            EpisodeCardItem(
                                 ep = ep,
-                                isNext = isNext,
-                                showDivider = index > 0 && !isNext && seasonEpisodes[index - 1].uniqueId != nextEpisode?.uniqueId,
+                                isNext = ep.uniqueId == nextEpisode?.uniqueId,
                                 onToggle = { setEpisodeWatched(ep, !ep.isWatched) },
                             )
                         }
@@ -961,14 +985,13 @@ fun ReelDetail(
                                 "${if (missingRows == 1) "1 episode is" else "$missingRows episodes are"} not loaded yet for this season.",
                                 style = ReelType.body(12f),
                                 color = c.ink2,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
                             )
                         }
                     }
                 }
             }
         }
-
         if ((isTv && page == 1) || (!isTv && page == 0)) {
         // Overview.
         if (live.overview.isNotBlank()) {
@@ -1110,7 +1133,7 @@ fun ReelDetail(
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier.padding(top = 6.dp),
                     ) {
                         items(cast.take(15), key = { "cast_${it.id}" }) { member ->
                             CastCard(member)
@@ -1211,7 +1234,7 @@ fun ReelDetail(
         val secondary = remember(live.themeSecondaryColorHex, live.themeMutedColorHex) {
             parseShareCardColor(live.themeSecondaryColorHex) ?: parseShareCardColor(live.themeMutedColorHex) ?: c.pri.toArgb()
         }
-        val shareData = remember(live, cast, creators, directors, genres, seasons, totalEpisodes, accent, secondary) {
+        val shareData = remember(live, cast, creators, directors, genres, seasons, totalEpisodes, watchedTotal, nextTrackable, runtimeMin, accent, secondary) {
             ShareCardData(
                 itemId = live.id,
                 title = live.title,
@@ -1226,12 +1249,19 @@ fun ReelDetail(
                 genres = genres,
                 taste = live.taste,
                 state = live.state,
+                episodeTag = if (isTv) nextTrackable?.let { "S${it.seasonNumber} · E${it.episodeNumber}" } else null,
+                countLabel = if (isTv) "$watchedTotal / $totalEpisodes WATCHED"
+                    else listOfNotNull("FILM", runtimeText(runtimeMin)).joinToString(" · "),
+                ticketMeta = if (isTv) "TV · ${seasons.size} ${if (seasons.size == 1) "SEASON" else "SEASONS"} · $totalEpisodes EPISODES"
+                    else listOfNotNull("FILM", runtimeText(runtimeMin), directors.firstOrNull()?.uppercase(Locale.US)).joinToString(" · "),
+                admitSmall = if (isTv) nextTrackable?.let { "${episodeCode(it)} · ${runtimeText(it.runtime) ?: "TV"}" } ?: "TV"
+                    else listOfNotNull("FILM", runtimeText(runtimeMin)).joinToString(" · "),
                 accentColor = accent,
                 secondaryColor = secondary,
                 posterUrl = live.customPosterUrl?.takeIf { it.isNotBlank() } ?: live.posterUrl,
             )
         }
-        ShareCardSheet(data = shareData, onDismiss = { shareCardOpen = false })
+        ShareCardSheet(data = shareData, palette = c.toSharePalette(), onDismiss = { shareCardOpen = false })
     }
     if (pickerOpen) {
         StatusTasteSheet(
@@ -1312,85 +1342,88 @@ private fun PillButton(
 }
 
 @Composable
-private fun EpisodeRowItem(
+private fun EpisodeCardItem(
     ep: EpisodeEntity,
     isNext: Boolean,
-    showDivider: Boolean,
     onToggle: () -> Unit,
 ) {
     val c = Reel.colors
-    val fg = if (isNext) c.onPc else c.ink
-    val subFg = if (isNext) c.onPc.copy(alpha = 0.82f) else c.ink2
+    val done = ep.isWatched
+    val shape = RoundedCornerShape(18.dp)
+    val bg = if (isNext) c.pc else c.surface
+    val fg = if (isNext) c.onPc else if (done) c.ink2 else c.ink
+    val sub = if (isNext) c.onPc.copy(alpha = 0.82f) else c.ink2
     val meta = listOfNotNull(
         "S${ep.seasonNumber} E${ep.episodeNumber}",
         runtimeText(ep.runtime),
         episodesDateLabel(ep),
     ).joinToString(" · ")
-    if (showDivider) {
-        Box(Modifier.padding(horizontal = 6.dp).fillMaxWidth().height(1.dp).background(c.line))
-    }
-    val rowModifier = if (isNext) {
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 5.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(c.pc)
-            .padding(horizontal = 12.dp, vertical = 14.dp)
-    } else {
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp)
-            .padding(vertical = 14.dp)
-    }
     Row(
-        modifier = rowModifier,
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(bg)
+            .then(
+                if (isNext) Modifier.border(2.dp, c.pri, shape)
+                else Modifier.border(1.dp, c.line, shape)
+            )
+            .padding(start = 9.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
             modifier = Modifier
-                .padding(top = 1.dp)
-                .size(32.dp)
-                .clip(CircleShape)
+                .size(46.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .background(
                     when {
                         isNext -> c.pri
-                        ep.isWatched -> c.pri
-                        else -> Color.Transparent
+                        done -> c.pc
+                        else -> c.s2
                     }
-                )
-                .then(
-                    if (!ep.isWatched && !isNext) Modifier.border(2.dp, c.outline, CircleShape) else Modifier
-                )
-                .clickable(onClick = onToggle),
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            when {
-                isNext -> Icon(Icons.Outlined.PlayArrow, "Up next", tint = c.onPri, modifier = Modifier.size(19.dp))
-                ep.isWatched -> Icon(Icons.Outlined.Check, "Watched", tint = c.onPri, modifier = Modifier.size(18.dp))
-                else -> Unit
-            }
+            Text(
+                String.format(Locale.US, "%02d", ep.episodeNumber),
+                style = ReelType.display(if (isNext) 25f else 23f),
+                color = when {
+                    isNext -> c.onPri
+                    done -> c.onPc
+                    else -> c.ink
+                },
+            )
         }
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
                     ep.name.takeIf { it.isNotBlank() } ?: "Episode ${ep.episodeNumber}",
-                    style = ReelType.body(15f, FontWeight.W600),
+                    style = ReelType.body(if (isNext) 15.5f else 14.5f, FontWeight.W600),
                     color = fg,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (isNext) {
-                    ReelBadge("UP NEXT", c.pri, c.onPri)
-                }
+                if (isNext) ReelBadge("UP NEXT", c.pri, c.onPri)
             }
-            Text(
-                meta,
-                style = ReelType.mono(10.5f),
-                color = subFg,
-                modifier = Modifier.padding(top = 4.dp),
-            )
+            Text(meta, style = ReelType.mono(9.5f), color = sub, modifier = Modifier.padding(top = 2.dp))
+        }
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(if (done) c.pri else Color.Transparent)
+                .then(
+                    if (!done) Modifier.border(2.dp, if (isNext) c.onPc else c.outline, CircleShape) else Modifier
+                )
+                .clickable(onClick = onToggle),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                done -> Icon(Icons.Outlined.Check, "Watched", tint = c.onPri, modifier = Modifier.size(16.dp))
+                isNext -> Icon(Icons.Outlined.PlayArrow, "Up next", tint = c.onPc, modifier = Modifier.size(16.dp))
+                else -> Unit
+            }
         }
     }
 }
@@ -1476,25 +1509,29 @@ private fun Modifier.stageAlpha(reveal: State<Float>?, from: Float, to: Float): 
 @Composable
 private fun CastCard(member: TMDBCastMember) {
     val c = Reel.colors
-    val tones = listOf(c.pc to c.onPc, c.sc to c.onSc, c.tc to c.onTc, c.gc to c.onGc, c.s2 to c.ink)
+    val tones = listOf(c.pc, c.sc, c.tc, c.gc, c.s2)
     val tone = tones[(member.id.hashCode() and Int.MAX_VALUE) % tones.size]
     val url = member.profile_path?.takeIf { it.isNotBlank() }?.let { path ->
         if (path.startsWith("http")) path else "https://image.tmdb.org/t/p/w185$path"
     }
-    Column(Modifier.width(88.dp)) {
+    Column(Modifier.width(84.dp)) {
         Box(
-            modifier = Modifier.size(52.dp).clip(CircleShape).background(tone.first),
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(3f / 4f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(tone),
             contentAlignment = Alignment.Center,
         ) {
             val initials = member.name.split(" ").filter { it.isNotBlank() }.take(2)
                 .joinToString("") { it.take(1).uppercase() }
-            Text(initials, style = ReelType.display(20f), color = tone.second)
+            Text(initials, style = ReelType.display(24f), color = c.ink)
             if (url != null) {
                 AsyncImage(
                     model = url,
                     contentDescription = member.name,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize().clip(CircleShape),
+                    modifier = Modifier.matchParentSize().clip(RoundedCornerShape(14.dp)),
                 )
             }
         }
@@ -1508,12 +1545,12 @@ private fun CastCard(member: TMDBCastMember) {
         )
         member.character?.takeIf { it.isNotBlank() }?.let { role ->
             Text(
-                role,
-                style = ReelType.mono(9.5f),
+                role.uppercase(Locale.US),
+                style = ReelType.mono(8.5f),
                 color = c.ink2,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = 1.dp),
             )
         }
     }
