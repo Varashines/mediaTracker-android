@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -193,6 +194,8 @@ private fun ExploreTab(
     }
     var genresExpanded by remember { mutableStateOf(false) }
     val visibleGenres = if (genresExpanded) genres else genres.take(8)
+    var networksExpanded by remember { mutableStateOf(false) }
+    val visibleNetworks = if (networksExpanded) networks else networks.take(8)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -218,21 +221,70 @@ private fun ExploreTab(
                 ReelSectionHead(title = "Networks", modifier = Modifier.padding(horizontal = 18.dp))
             }
             item {
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    networks.forEach { (name, count) ->
-                        ReelChip(
-                            text = "$name · $count",
-                            small = true,
-                            onClick = {
-                                onOpenList(name, items.filter { item ->
-                                    item.network?.split(",")?.any { it.trim().equals(name, ignoreCase = true) } == true ||
-                                        providerNames(item).any { it.equals(name, ignoreCase = true) }
-                                })
-                            },
-                        )
+                    visibleNetworks.chunked(2).forEach { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { (name, count) ->
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(ReelShapes.tile)
+                                        .background(c.s2)
+                                        .clickable {
+                                            onOpenList(name, items.filter { item ->
+                                                item.network?.split(",")?.any { it.trim().equals(name, ignoreCase = true) } == true ||
+                                                    providerNames(item).any { it.equals(name, ignoreCase = true) }
+                                            })
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(c.pc),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            name.take(1).uppercase(),
+                                            style = ReelType.display(18f),
+                                            color = c.onPc,
+                                        )
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            name,
+                                            style = ReelType.body(13f, FontWeight.W600),
+                                            color = c.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            "$count ${if (count == 1) "title" else "titles"}".uppercase(),
+                                            style = ReelType.mono(9f),
+                                            color = c.ink2,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(top = 1.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    if (networks.size > 8) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            ReelChip(
+                                text = if (networksExpanded) "Show fewer networks" else "Show all ${networks.size} networks",
+                                small = true,
+                                onClick = { networksExpanded = !networksExpanded },
+                            )
+                        }
                     }
                 }
             }

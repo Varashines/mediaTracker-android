@@ -695,6 +695,19 @@ object ShareCardFiles {
     }
 
     fun hex(color: Int): String = String.format(Locale.US, "#%06X", 0xFFFFFF and color)
+
+    /** File name for Save PNG: the title, the card style and the moment it was saved. */
+    fun fileName(data: ShareCardData, style: ShareCardStyle): String {
+        val safeTitle = data.title
+            .replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .trim('.')
+            .take(60)
+            .ifBlank { "MediaTracker" }
+        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.US).format(java.util.Date())
+        return "${safeTitle}_${style.baseName}_$stamp.png"
+    }
 }
 
 /** Preview + style selector + share / save actions for the title card. */
@@ -806,7 +819,7 @@ fun ShareCardSheet(
                     ReelButton(
                         "Save PNG",
                         onClick = {
-                            saveLauncher.launch("mediatracker_${data.itemId}_${style.baseName}.png")
+                            saveLauncher.launch(ShareCardFiles.fileName(data, style))
                         },
                         style = ReelButtonStyle.Soft,
                         modifier = Modifier.weight(1f),
