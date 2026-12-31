@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
@@ -57,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,18 +71,25 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
@@ -108,6 +118,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -170,25 +181,7 @@ fun ReelDetail(
     fun goToTab(index: Int) {
         if (index == pagerState.currentPage || index !in pageStates.indices) return
         haptics.tap()
-        val from = pageStates[pagerState.currentPage]
-        pageStates[index].requestScrollToItem(from.firstVisibleItemIndex, from.firstVisibleItemScrollOffset)
         uiScope.launch { pagerState.animateScrollToPage(index) }
-    }
-    // Every page shares one header: as soon as a horizontal drag starts, give the incoming
-    // page the outgoing page's scroll offset so the header and compact bar stay put.
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPageOffsetFraction != 0f }
-            .distinctUntilChanged()
-            .collect { dragging ->
-                if (dragging) {
-                    val from = pageStates[pagerState.currentPage.coerceIn(0, pageStates.lastIndex)]
-                    val index = from.firstVisibleItemIndex
-                    val offset = from.firstVisibleItemScrollOffset
-                    pageStates.forEach { state ->
-                        if (state !== from) state.requestScrollToItem(index, offset)
-                    }
-                }
-            }
     }
     LaunchedEffect(item.id, reminderRefresh) {
         val override = runCatching { ReminderOverrides.get(container, item.id) }.getOrNull()
@@ -550,246 +543,324 @@ fun ReelDetail(
         live.state.equals("Completed", ignoreCase = true) -> "Rewatch"
         else -> "Mark watched"
     }
-    val scrolled by remember {
-        derivedStateOf {
-            val state = pageStates[pagerState.currentPage.coerceIn(0, pageStates.lastIndex)]
-            state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 140
+    var collapse by remember(item.id) { mutableFloatStateOf(0f) }
+    var expandedHeaderPx by remember(item.id) { mutableIntStateOf(0) }
+    val collapsePx = expandedHeaderPx.toFloat()
+    val collapseConnection = remember(collapsePx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val delta = available.y
+                if (delta == 0f || collapsePx <= 0f) return Offset.Zero
+                val next = (collapse - delta / collapsePx).coerceIn(0f, 1f)
+                val used = (next - collapse) * collapsePx
+                collapse = next
+                return Offset(0f, used)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (collapse <= 0f || collapse >= 1f) return Velocity.Zero
+                animate(
+                    initialValue = collapse,
+                    targetValue = if (collapse >= 0.5f) 1f else 0f,
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                ) { value, _ -> collapse = value }
+                return available
+            }
         }
     }
+    val relatedRows = related.chunked(3)
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-        ) { page ->
-            val pageState = pageStates[page]
-            LazyColumn(
-                state = pageState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 40.dp),
+        Column(Modifier.fillMaxSize().background(c.bg)) {
+            // The header folds away on vertical scroll and stays idle during horizontal swipes:
+            // the swipe gesture belongs to the pager below the tabs.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints.copy(minHeight = 0))
+                        val height = (placeable.height * (1f - collapse)).roundToInt().coerceAtLeast(0)
+                        layout(placeable.width, height) {
+                            placeable.place(0, -(placeable.height - height))
+                        }
+                    }
             ) {
-        // Backdrop with the back button; the poster overlaps its lower edge without leaving a gap.
-        item {
-            Box(Modifier.fillMaxWidth().stageAlpha(reveal, 0f, 0.35f)) {
-                Box(Modifier.fillMaxWidth().height(176.dp).background(c.s3)) {
-                    BackdropArtwork(live, Modifier.fillMaxSize())
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(
-                                0f to Color.Black.copy(alpha = 0.34f),
-                                0.45f to Color.Black.copy(alpha = 0.02f),
-                                1f to Color.Black.copy(alpha = 0.82f),
+                Column(Modifier.fillMaxWidth().onSizeChanged { expandedHeaderPx = it.height }) {
+            // Backdrop with the back button; the poster overlaps its lower edge without leaving a gap.
+                Box(Modifier.fillMaxWidth().stageAlpha(reveal, 0f, 0.35f)) {
+                    Box(Modifier.fillMaxWidth().height(176.dp).background(c.s3)) {
+                        BackdropArtwork(live, Modifier.fillMaxSize())
+                        Box(
+                            Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.34f),
+                                    0.45f to Color.Black.copy(alpha = 0.02f),
+                                    1f to Color.Black.copy(alpha = 0.82f),
+                                )
                             )
                         )
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(start = 12.dp, top = 8.dp)
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.45f))
-                            .clickable(onClick = onBack),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(21.dp))
-                    }
-                    Row(
-                        modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
                         Box(
                             modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(start = 12.dp, top = 8.dp)
                                 .size(42.dp)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.45f))
-                                .clickable { shareTitle() },
+                                .clickable(onClick = onBack),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Outlined.Share, "Share", tint = Color.White, modifier = Modifier.size(20.dp))
+                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(21.dp))
                         }
-                        Box {
+                        Row(
+                            modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             Box(
                                 modifier = Modifier
                                     .size(42.dp)
                                     .clip(CircleShape)
                                     .background(Color.Black.copy(alpha = 0.45f))
-                                    .clickable { overflowOpen = true },
+                                    .clickable { shareTitle() },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Outlined.MoreVert, "More", tint = Color.White, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Outlined.Share, "Share", tint = Color.White, modifier = Modifier.size(20.dp))
                             }
-                            DropdownMenu(
-                                expanded = overflowOpen,
-                                onDismissRequest = { overflowOpen = false },
-                                containerColor = c.surface,
-                                shape = ReelShapes.field,
+                            Box {
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.45f))
+                                        .clickable { overflowOpen = true },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Outlined.MoreVert, "More", tint = Color.White, modifier = Modifier.size(20.dp))
+                                }
+                                DropdownMenu(
+                                    expanded = overflowOpen,
+                                    onDismissRequest = { overflowOpen = false },
+                                    containerColor = c.surface,
+                                    shape = ReelShapes.field,
+                                ) {
+                                    OverflowItem(
+                                        icon = Icons.Outlined.Check,
+                                        text = primaryLabel,
+                                        enabled = primaryEnabled,
+                                        highlighted = true,
+                                        onClick = {
+                                            overflowOpen = false
+                                            onPrimary()
+                                        },
+                                    )
+                                    OverflowItem(
+                                        icon = Icons.Outlined.Notifications,
+                                        text = if (nextRelease != null) "Reminders & snooze" else "Reminders",
+                                        onClick = {
+                                            overflowOpen = false
+                                            remindersOpen = true
+                                        },
+                                    )
+                                    OverflowItem(
+                                        icon = Icons.Outlined.Share,
+                                        text = "Share",
+                                        onClick = {
+                                            overflowOpen = false
+                                            shareTitle()
+                                        },
+                                    )
+                                    OverflowItem(
+                                        icon = Icons.Outlined.Folder,
+                                        text = "Add to collection",
+                                        onClick = {
+                                            overflowOpen = false
+                                            collectionsOpen = true
+                                        },
+                                    )
+                                    OverflowItem(
+                                        icon = Icons.Outlined.MoreVert,
+                                        text = "Remove from library",
+                                        danger = true,
+                                        onClick = {
+                                            overflowOpen = false
+                                            confirmRemove = true
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 130.dp)
+                            .padding(horizontal = 18.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(13.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(92.dp)
+                                .aspectRatio(2f / 3f)
+                                .clip(ReelShapes.poster)
+                                .background(c.s3)
+                        ) {
+                            PosterArtwork(live, Modifier.fillMaxSize())
+                        }
+                        Column(Modifier.weight(1f).padding(bottom = 8.dp)) {
+                            Text(live.title, style = ReelType.display(34f), color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(top = 5.dp),
                             ) {
-                                OverflowItem(
-                                    icon = Icons.Outlined.Check,
-                                    text = primaryLabel,
-                                    enabled = primaryEnabled,
-                                    highlighted = true,
-                                    onClick = {
-                                        overflowOpen = false
-                                        onPrimary()
-                                    },
-                                )
-                                OverflowItem(
-                                    icon = Icons.Outlined.Notifications,
-                                    text = if (nextRelease != null) "Reminders & snooze" else "Reminders",
-                                    onClick = {
-                                        overflowOpen = false
-                                        remindersOpen = true
-                                    },
-                                )
-                                OverflowItem(
-                                    icon = Icons.Outlined.Share,
-                                    text = "Share",
-                                    onClick = {
-                                        overflowOpen = false
-                                        shareTitle()
-                                    },
-                                )
-                                OverflowItem(
-                                    icon = Icons.Outlined.Folder,
-                                    text = "Add to collection",
-                                    onClick = {
-                                        overflowOpen = false
-                                        collectionsOpen = true
-                                    },
-                                )
-                                OverflowItem(
-                                    icon = Icons.Outlined.MoreVert,
-                                    text = "Remove from library",
-                                    danger = true,
-                                    onClick = {
-                                        overflowOpen = false
-                                        confirmRemove = true
-                                    },
-                                )
+                                Text(metaLine, style = ReelType.mono(10.5f), color = c.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                ReelStar(voteAverage)
                             }
                         }
                     }
                 }
+
+            // Status / taste / genre pills.
                 Row(
                     modifier = Modifier
+                        .stageAlpha(reveal, 0.2f, 0.6f)
                         .fillMaxWidth()
-                        .padding(top = 130.dp)
-                        .padding(horizontal = 18.dp),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(13.dp),
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 11.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .width(92.dp)
-                            .aspectRatio(2f / 3f)
-                            .clip(ReelShapes.poster)
-                            .background(c.s3)
-                    ) {
-                        PosterArtwork(live, Modifier.fillMaxSize())
+                    if (badge != null) SmartBadgeTag(badge)
+                    PillButton(text = stateLabel(live.state), bg = c.pc, fg = c.onPc, onClick = { pickerOpen = true })
+                    val taste = live.taste
+                    if (Taste.isLove(taste)) {
+                        PillButton(text = "\uD83D\uDE0D Loved", bg = c.tc, fg = c.onTc, onClick = { pickerOpen = true })
+                    } else if (taste.equals("Like", ignoreCase = true)) {
+                        PillButton(text = "\uD83D\uDC4D Liked", bg = c.sc, fg = c.onSc, onClick = { pickerOpen = true })
+                    } else if (taste.equals("Dislike", ignoreCase = true)) {
+                        PillButton(text = "\uD83D\uDC4E Disliked", bg = c.ec, fg = c.onEc, onClick = { pickerOpen = true })
                     }
-                    Column(Modifier.weight(1f).padding(bottom = 8.dp)) {
-                        Text(live.title, style = ReelType.display(34f), color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(top = 5.dp),
-                        ) {
-                            Text(metaLine, style = ReelType.mono(10.5f), color = c.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                            ReelStar(voteAverage)
+                    genres.take(4).forEach { genre ->
+                        PillButton(text = genre, bg = c.s2, fg = c.ink, onClick = { pickerOpen = true })
+                    }
+                    if (isTv && nextTrackable != null && !nextHasAired) {
+                        val target = HomeEligibility.episodeInstant(live, nextTrackable)
+                        val countdown = rememberCountdownText(target)
+                        if (countdown != null) {
+                            PillButton(
+                                text = "${episodeCode(nextTrackable)} · $countdown",
+                                bg = c.s2,
+                                fg = c.ink,
+                                icon = Icons.Outlined.Timer,
+                                onClick = { remindersOpen = true },
+                            )
                         }
                     }
-                }
-            }
-        }
-
-        // Status / taste / genre pills.
-        item {
-            Row(
-                modifier = Modifier
-                    .stageAlpha(reveal, 0.2f, 0.6f)
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 11.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (badge != null) SmartBadgeTag(badge)
-                PillButton(text = stateLabel(live.state), bg = c.pc, fg = c.onPc, onClick = { pickerOpen = true })
-                val taste = live.taste
-                if (Taste.isLove(taste)) {
-                    PillButton(text = "\uD83D\uDE0D Loved", bg = c.tc, fg = c.onTc, onClick = { pickerOpen = true })
-                } else if (taste.equals("Like", ignoreCase = true)) {
-                    PillButton(text = "\uD83D\uDC4D Liked", bg = c.sc, fg = c.onSc, onClick = { pickerOpen = true })
-                } else if (taste.equals("Dislike", ignoreCase = true)) {
-                    PillButton(text = "\uD83D\uDC4E Disliked", bg = c.ec, fg = c.onEc, onClick = { pickerOpen = true })
-                }
-                genres.take(4).forEach { genre ->
-                    PillButton(text = genre, bg = c.s2, fg = c.ink, onClick = { pickerOpen = true })
-                }
-                if (isTv && nextTrackable != null && !nextHasAired) {
-                    val target = HomeEligibility.episodeInstant(live, nextTrackable)
-                    val countdown = rememberCountdownText(target)
-                    if (countdown != null) {
+                    if (nextRelease != null || reminderPaused) {
                         PillButton(
-                            text = "${episodeCode(nextTrackable)} · $countdown",
-                            bg = c.s2,
-                            fg = c.ink,
-                            icon = Icons.Outlined.Timer,
+                            text = if (reminderPaused) "Reminders paused" else "Reminders on",
+                            bg = if (reminderPaused) c.tc else c.sc,
+                            fg = if (reminderPaused) c.onTc else c.onSc,
+                            icon = Icons.Outlined.NotificationsActive,
                             onClick = { remindersOpen = true },
                         )
                     }
                 }
-                if (nextRelease != null || reminderPaused) {
-                    PillButton(
-                        text = if (reminderPaused) "Reminders paused" else "Reminders on",
-                        bg = if (reminderPaused) c.tc else c.sc,
-                        fg = if (reminderPaused) c.onTc else c.onSc,
-                        icon = Icons.Outlined.NotificationsActive,
-                        onClick = { remindersOpen = true },
+
+            // Primary actions.
+                Row(
+                    modifier = Modifier.stageAlpha(reveal, 0.2f, 0.6f).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 11.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ReelButton(
+                        text = primaryLabel,
+                        onClick = onPrimary,
+                        enabled = primaryEnabled,
+                        icon = Icons.Outlined.Check,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ReelIconBtn(
+                        Icons.Outlined.Notifications, { remindersOpen = true },
+                        style = IconBtnStyle.Tonal, size = 48.dp, contentDescription = "Reminders"
+                    )
+                    ReelIconBtn(
+                        Icons.Outlined.Folder, { collectionsOpen = true },
+                        style = IconBtnStyle.Soft, size = 48.dp, contentDescription = "Add to collection"
                     )
                 }
-            }
-        }
 
-        // Primary actions.
-        item {
-            Row(
-                modifier = Modifier.stageAlpha(reveal, 0.2f, 0.6f).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 11.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                }
+            }
+
+            // Compact bar: grows out of the fold, carrying Back, title and the one action.
+            val barVisible = ((collapse - 0.55f) / 0.45f).coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val height = (placeable.height * barVisible).roundToInt()
+                        layout(placeable.width, height) {
+                            placeable.place(0, -(placeable.height - height))
+                        }
+                    }
             ) {
-                ReelButton(
-                    text = primaryLabel,
-                    onClick = onPrimary,
-                    enabled = primaryEnabled,
-                    icon = Icons.Outlined.Check,
-                    modifier = Modifier.weight(1f),
-                )
-                ReelIconBtn(
-                    Icons.Outlined.Notifications, { remindersOpen = true },
-                    style = IconBtnStyle.Tonal, size = 48.dp, contentDescription = "Reminders"
-                )
-                ReelIconBtn(
-                    Icons.Outlined.Folder, { collectionsOpen = true },
-                    style = IconBtnStyle.Soft, size = 48.dp, contentDescription = "Add to collection"
-                )
+                Column(Modifier.fillMaxWidth().background(c.bg)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        ReelIconBtn(
+                            Icons.AutoMirrored.Outlined.ArrowBack,
+                            onBack,
+                            style = IconBtnStyle.Plain,
+                            contentDescription = "Back",
+                        )
+                        Text(
+                            live.title,
+                            style = ReelType.display(24f),
+                            color = c.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (compactLabel != null && primaryEnabled) {
+                            ReelButton(
+                                text = compactLabel,
+                                onClick = onPrimary,
+                                small = true,
+                                icon = Icons.Outlined.Check,
+                            )
+                        }
+                    }
+                    ReelDivider()
+                }
             }
-        }
 
-        item {
-            Column(Modifier.fillMaxWidth().stageAlpha(reveal, 0.25f, 0.65f)) {
+            // Tabs stay fixed under the fold; only the pager beneath them swipes.
+            Column(Modifier.fillMaxWidth().background(c.bg)) {
                 ReelTabsRow(
                     labels = tabsList,
-                    selected = page,
+                    selected = pagerState.currentPage,
                     onSelect = { index -> goToTab(index) },
                     modifier = Modifier.padding(horizontal = 18.dp).padding(top = 10.dp),
                 )
                 ReelDivider()
             }
-        }
+
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth().weight(1f).nestedScroll(collapseConnection),
+            ) { page ->
+                val pageState = pageStates[page]
+                LazyColumn(
+                    state = pageState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = 40.dp),
+                ) {
         if (isTv && page == 0) {
             // The tab already says Episodes; just the count rides here.
             item {
@@ -1050,8 +1121,6 @@ fun ReelDetail(
         }
 
         if ((isTv && page == 2) || (!isTv && page == 1)) {
-        // More like this.
-        if (related.isNotEmpty()) {
             item {
                 Row(
                     modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = 18.dp).padding(top = 14.dp, bottom = 8.dp),
@@ -1059,62 +1128,29 @@ fun ReelDetail(
                     Text("TMDB RECOMMENDS", style = ReelType.mono(10.5f), color = c.ink2)
                 }
             }
-            item {
-                LazyRow(
-                    modifier = Modifier.tabEnter(page),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(related, key = { "rel_${it.media_type}_${it.id}" }) { result ->
-                        RelatedCard(result = result, onClick = { openRelated(result) })
+            relatedRows.forEachIndexed { rowIndex, rowItems ->
+                item(key = "rel_row_$rowIndex") {
+                    Row(
+                        modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        rowItems.forEach { result ->
+                            RelatedGridCard(
+                                result = result,
+                                modifier = Modifier.weight(1f),
+                                onClick = { openRelated(result) },
+                            )
+                        }
+                        repeat(3 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
         }
-        }
-    }
-        }
 
-    // Compact bar once scrolled: Back, title and the one primary action.
-    AnimatedVisibility(
-        visible = scrolled,
-        enter = fadeIn() + slideInVertically { -it / 3 },
-        exit = fadeOut(),
-        modifier = Modifier.align(Alignment.TopCenter),
-    ) {
-        Column(Modifier.fillMaxWidth().background(c.bg)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                ReelIconBtn(
-                    Icons.AutoMirrored.Outlined.ArrowBack,
-                    onBack,
-                    style = IconBtnStyle.Plain,
-                    contentDescription = "Back",
-                )
-                Text(
-                    live.title,
-                    style = ReelType.display(24f),
-                    color = c.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                if (compactLabel != null && primaryEnabled) {
-                    ReelButton(
-                        text = compactLabel,
-                        onClick = onPrimary,
-                        small = true,
-                        icon = Icons.Outlined.Check,
-                    )
                 }
             }
-            ReelDivider()
         }
     }
-    } // end outer Box
 
     if (seasonSheet) {
         ReelSheet(onDismiss = { seasonSheet = false }, title = "Seasons") {
@@ -1454,10 +1490,12 @@ private fun CastCard(member: TMDBCastMember) {
 }
 
 @Composable
-private fun RelatedCard(result: TMDBSearchItem, onClick: () -> Unit) {
+private fun RelatedGridCard(result: TMDBSearchItem, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Reel.colors
     val title = result.title ?: result.name.orEmpty()
-    Column(modifier = Modifier.width(106.dp).clickable(onClick = onClick)) {
+    val year = (result.release_date ?: result.first_air_date)?.take(4)?.takeIf { it.length == 4 }
+    val kind = if (result.media_type == "movie") "FILM" else "TV"
+    Column(modifier = modifier.clickable(onClick = onClick)) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -1482,10 +1520,16 @@ private fun RelatedCard(result: TMDBSearchItem, onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
         )
+        Text(
+            listOfNotNull(kind, year).joinToString(" · "),
+            style = ReelType.mono(9.5f),
+            color = c.ink2,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StatusTasteSheet(
     status: String,
