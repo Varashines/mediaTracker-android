@@ -25,6 +25,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.ui.common.LibraryCore
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 
 /** The list behind Home's Coming soon rail: one row per upcoming title, soonest first. */
 @Composable
@@ -35,7 +40,8 @@ fun ReelComingSoon(
     onOpen: (MediaItemEntity) -> Unit,
 ) {
     val c = Reel.colors
-    Column(Modifier.fillMaxSize().background(c.bg)) {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
         ReelTopBar(title = "Coming soon", onBack = onBack)
         Text(
             "${items.size} ${if (items.size == 1) "title" else "titles"} on the way".uppercase(),
@@ -45,11 +51,13 @@ fun ReelComingSoon(
         )
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = navBottom + 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(items, key = { it.id }) { item ->
-                ComingSoonRow(item = item, core = core, onClick = { onOpen(item) })
+                Box(Modifier.animateItem()) {
+                    ComingSoonRow(item = item, core = core, onClick = { onOpen(item) })
+                }
             }
         }
     }

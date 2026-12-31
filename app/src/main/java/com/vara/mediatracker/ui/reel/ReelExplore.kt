@@ -54,6 +54,11 @@ import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.SmartRules
 import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.common.LibraryCore
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 
 @Composable
 fun ReelExplore(
@@ -93,7 +98,7 @@ fun ReelExplore(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(c.bg)) {
+    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
         ReelPageHeader(
             kicker = if (tab == 0) "Browse your library" else "${smart.size} smart · ${manual.size} manual",
             title = "Explore",
@@ -197,9 +202,10 @@ private fun ExploreTab(
     var networksExpanded by remember { mutableStateOf(false) }
     val visibleNetworks = if (networksExpanded) networks else networks.take(8)
 
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 104.dp),
+        contentPadding = PaddingValues(bottom = navBottom + 88.dp),
     ) {
         item {
             Column(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp)) {
@@ -218,7 +224,7 @@ private fun ExploreTab(
 
         if (networks.isNotEmpty()) {
             item {
-                ReelSectionHead(title = "Networks", modifier = Modifier.padding(horizontal = 18.dp))
+                ReelSectionHead(title = "Networks", modifier = Modifier.padding(horizontal = 16.dp))
             }
             item {
                 Column(
@@ -292,7 +298,7 @@ private fun ExploreTab(
 
         if (genres.isNotEmpty()) {
             item {
-                ReelSectionHead(title = "Genres", modifier = Modifier.padding(horizontal = 18.dp))
+                ReelSectionHead(title = "Genres", modifier = Modifier.padding(horizontal = 16.dp))
             }
             item {
                 val tints = listOf(
@@ -405,13 +411,14 @@ private fun CollectionsTab(
     val manual = remember(collections) { collections.filter { !it.isSmart && !it.isPinned } }
     val smart = remember(collections) { collections.filter { it.isSmart && !it.isPinned } }
 
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 104.dp),
+        contentPadding = PaddingValues(bottom = navBottom + 88.dp),
     ) {
         if (pinned.isNotEmpty()) {
             item {
-                ReelSectionHead(title = "Pinned", modifier = Modifier.padding(horizontal = 18.dp))
+                ReelSectionHead(title = "Pinned", modifier = Modifier.padding(horizontal = 16.dp))
             }
             item {
                 Row(
@@ -472,7 +479,7 @@ private fun CollectionsTab(
                 ReelSectionHead(
                     title = "Your collections",
                     actionLabel = "${manual.size}",
-                    modifier = Modifier.padding(horizontal = 18.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
             item {
@@ -503,7 +510,7 @@ private fun CollectionsTab(
                 ReelSectionHead(
                     title = "Smart playlists",
                     actionLabel = "${smart.size}",
-                    modifier = Modifier.padding(horizontal = 18.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
             item {

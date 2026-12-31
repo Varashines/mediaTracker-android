@@ -54,6 +54,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
 
 private enum class SearchState { Idle, TooShort, Searching, Results, NoMatches, Failed, NeedsKey }
 
@@ -71,18 +77,18 @@ fun ReelSearch(
     val c = Reel.colors
     val haptics = com.vara.mediatracker.ui.common.rememberHaptics()
     val keyboard = LocalSoftwareKeyboardController.current
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     var remote by remember { mutableStateOf(emptyList<TMDBSearchItem>()) }
     var state by remember { mutableStateOf(SearchState.Idle) }
     var trending by remember { mutableStateOf(emptyList<TMDBSearchItem>()) }
     var adding by remember { mutableStateOf<String?>(null) }
     var retryToken by remember { mutableStateOf(0) }
-    var recent by remember { mutableStateOf(listOf<String>()) }
+    var recent by remember { mutableStateOf(container.preferences.recentSearches) }
     var typeFilter by rememberSaveable { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
-        runCatching { focus.requestFocus() }
+        if (query.isBlank()) runCatching { focus.requestFocus() }
         trending = runCatching {
             container.tmdbClient().getTrending().getOrNull()?.results
         }.getOrNull().orEmpty()
@@ -136,6 +142,7 @@ fun ReelSearch(
     }
 
     fun addOrOpen(result: TMDBSearchItem) {
+        keyboard?.hide()
         val id = remoteId(result)
         owned[id]?.let { existing -> onOpen(existing); return }
         val title = result.title ?: result.name ?: return
@@ -175,10 +182,12 @@ fun ReelSearch(
         val trimmed = term.trim()
         if (trimmed.length >= 2) {
             recent = (listOf(trimmed) + recent.filterNot { it.equals(trimmed, true) }).take(6)
+            container.preferences.recentSearches = recent
         }
     }
 
-    Column(Modifier.fillMaxSize().background(c.bg)) {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 16.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -246,11 +255,28 @@ fun ReelSearch(
             SearchState.Idle -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 30.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = navBottom + 30.dp),
                 ) {
                     if (recent.isNotEmpty()) {
                         item {
-                            ReelKicker("Recent searches", modifier = Modifier.padding(top = 6.dp, bottom = 8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ReelKicker("Recent searches", modifier = Modifier.weight(1f))
+                                Text(
+                                    "Clear",
+                                    style = ReelType.mono(10f, FontWeight.W600),
+                                    color = c.ink2,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .reelClickable(pressScale = 0.92f, role = androidx.compose.ui.semantics.Role.Button) {
+                                            recent = emptyList()
+                                            container.preferences.recentSearches = emptyList()
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                )
+                            }
                         }
                         item {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -265,6 +291,7 @@ fun ReelSearch(
                             ReelKicker("Trending this week", modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
                         }
                         items(visibleTrending, key = { "t_${it.media_type}_${it.id}" }) { result ->
+                            Box(Modifier.animateItem()) {
                             SearchRow(
                                 title = result.title ?: result.name.orEmpty(),
                                 meta = remoteMeta(result),
@@ -274,6 +301,7 @@ fun ReelSearch(
                                 onOpen = { addOrOpen(result) },
                                 onAdd = { addOrOpen(result) },
                             )
+                            }
                         }
                     }
                     item {
@@ -325,18 +353,21 @@ fun ReelSearch(
         if (showResults && (visibleLocal.isNotEmpty() || visibleRemote.isNotEmpty())) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 30.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = navBottom + 30.dp),
             ) {
                 if (visibleLocal.isNotEmpty()) {
                     item { ReelKicker("In your library", modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)) }
                     items(visibleLocal, key = { "l_${it.id}" }) { item ->
-                        SearchOwnedRow(item, core = null, onClick = { onOpen(item) })
+                        Box(Modifier.animateItem()) {
+                            SearchOwnedRow(item, core = null, onClick = { keyboard?.hide(); onOpen(item) })
+                        }
                     }
                 }
                 if (visibleRemote.isNotEmpty()) {
                     item { ReelKicker("From TMDB", modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)) }
                     items(visibleRemote, key = { "r_${it.media_type}_${it.id}" }) { result ->
                         val id = remoteId(result)
+                        Box(Modifier.animateItem()) {
                         SearchRow(
                             title = result.title ?: result.name.orEmpty(),
                             meta = remoteMeta(result),
@@ -346,6 +377,7 @@ fun ReelSearch(
                             onOpen = { addOrOpen(result) },
                             onAdd = { addOrOpen(result) },
                         )
+                        }
                     }
                 }
             }

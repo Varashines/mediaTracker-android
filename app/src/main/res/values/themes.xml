@@ -1,11 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!--
-      The window theme before Compose draws. Without a splash theme the process shows the platform
-      window background for a frame or two — the blank flash that made cold starts look unstable.
-      The icon is the launcher's, so the splash is the same mark the user tapped.
+      Window theme before Compose draws, and behind the transparent system bars.
+      Transparent status/navigation bars + short-edge cutout support mirror the
+      Trove app setup so HyperOS/stock Android hand the insets to the app.
     -->
-    <style name="Theme.MediaTracker" parent="android:style/Theme.Material.NoActionBar" />
+    <style name="Theme.MediaTracker" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/splash_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
 
     <style name="Theme.MediaTracker.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/splash_background</item>

@@ -251,6 +251,24 @@ class PreferencesManager private constructor(
         get() = prefs.getInt("theme_preset", 0)
         set(value) = prefs.edit().putInt("theme_preset", value).apply()
 
+    /** Recent search terms, newest first (max 6), persisted as a JSON array. */
+    var recentSearches: List<String>
+        get() = runCatching {
+            val arr = org.json.JSONArray(prefs.getString("recent_searches", "[]"))
+            (0 until arr.length()).mapNotNull { i -> arr.optString(i).takeIf { it.isNotBlank() } }
+        }.getOrDefault(emptyList())
+        set(value) {
+            prefs.edit().putString("recent_searches", org.json.JSONArray(value).toString()).apply()
+        }
+
+    /**
+     * Whether detail pages take their background and accents from each title's poster
+     * palette. Off uses the app theme everywhere on detail.
+     */
+    var detailPosterPalette: Boolean
+        get() = prefs.getBoolean("detail_poster_palette", true)
+        set(value) = prefs.edit().putBoolean("detail_poster_palette", value).apply()
+
     /**
      * Theme Mode:
      * 0: System / Auto

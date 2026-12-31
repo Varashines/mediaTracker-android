@@ -55,9 +55,15 @@ import com.vara.mediatracker.ui.library.LibraryFacet
 import com.vara.mediatracker.ui.library.LibraryFilters
 import com.vara.mediatracker.ui.library.LibraryFiltersSaver
 import com.vara.mediatracker.ui.library.LibraryQuery
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 
 internal fun stateLabel(state: String): String = when (state) {
-    "Active", "Re-watching" -> "Watching"
+    "Active" -> "Watching"
+    "Re-watching" -> "Re-watching"
     "On Hold" -> "On hold"
     "Completed" -> "Finished"
     "Wishlist" -> "Wishlist"
@@ -129,7 +135,8 @@ fun ReelLibrary(
     val grouped = filters.groupBy != LibraryFilters.GROUP_NONE
     val finished = remember(core.items) { core.items.count { it.state.equals("Completed", ignoreCase = true) } }
 
-    Column(Modifier.fillMaxSize().background(c.bg)) {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
         ReelPageHeader(
             kicker = "${core.items.size} titles · $finished finished",
             title = "Library",
@@ -261,20 +268,21 @@ fun ReelLibrary(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = navBottom + 88.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 groups.forEach { (groupName, groupItems) ->
                     if (grouped) {
                         item(span = { GridItemSpan(maxLineSpan) }, key = "grp_$groupName") {
-                            GroupHeader(groupName, groupItems.size)
+                            Box(Modifier.animateItem()) { GroupHeader(groupName, groupItems.size) }
                         }
                     }
                     items(groupItems, key = { "${groupName}_${it.id}" }) { item ->
                         ReelPosterCard(
                             item = item,
                             width = null,
+                            modifier = Modifier.animateItem(),
                             subtitle = posterSubtitle(item, core),
                             badge = core.badges[item.id]?.badge,
                             progress = watchProgress(item, core),
@@ -286,15 +294,17 @@ fun ReelLibrary(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = navBottom + 88.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 groups.forEach { (groupName, groupItems) ->
                     if (grouped) {
-                        item(key = "grp_$groupName") { GroupHeader(groupName, groupItems.size) }
+                        item(key = "grp_$groupName") { Box(Modifier.animateItem()) { GroupHeader(groupName, groupItems.size) } }
                     }
                     items(groupItems, key = { "${groupName}_${it.id}" }) { item ->
-                        LibraryListRow(item = item, core = core, onClick = { onOpen(item) })
+                        Box(Modifier.animateItem()) {
+                            LibraryListRow(item = item, core = core, onClick = { onOpen(item) })
+                        }
                     }
                 }
             }

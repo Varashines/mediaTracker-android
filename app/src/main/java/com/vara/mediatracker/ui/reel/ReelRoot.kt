@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -78,6 +79,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.vara.mediatracker.data.badge.SmartBadge
@@ -93,6 +95,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.vara.mediatracker.data.TrackingLogic
 import com.vara.mediatracker.ui.common.AppToast
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 
 private sealed interface ReelOverlay {
     data class Detail(val item: MediaItemEntity) : ReelOverlay
@@ -127,6 +135,11 @@ fun ReelRoot(
     var tab by rememberSaveable { mutableIntStateOf(REEL_TAB_HOME) }
     var stack by remember { mutableStateOf(listOf<ReelOverlay>()) }
     val overlay = stack.lastOrNull()
+    // Remember which way the stack moved on this recomposition: pushes slide forward,
+    // pops slide back. Kept beside the stack so every transition uses one definition.
+    var lastStackDepth by remember { mutableIntStateOf(stack.size) }
+    val navBack = stack.size < lastStackDepth
+    SideEffect { lastStackDepth = stack.size }
     val context = LocalContext.current
 
     LaunchedEffect(initialShortcut) {
@@ -170,6 +183,7 @@ fun ReelRoot(
     }
 
     val sectionHolder = rememberSaveableStateHolder()
+    val overlayHolder = rememberSaveableStateHolder()
 
     @Composable
     fun SectionHost(current: Int) {
@@ -210,8 +224,18 @@ fun ReelRoot(
         }
     }
 
+    fun overlayStateKey(current: ReelOverlay): String = when (current) {
+        is ReelOverlay.Detail -> "detail_${current.item.id}"
+        is ReelOverlay.Titles -> "titles_${current.title}_${current.items.size}"
+        is ReelOverlay.ComingSoon -> "coming_soon"
+        ReelOverlay.Search -> "search"
+        ReelOverlay.History -> "history"
+        is ReelOverlay.Settings -> "settings_${current.openKeys}"
+    }
+
     @Composable
     fun OverlayHost(current: ReelOverlay) {
+        overlayHolder.SaveableStateProvider(overlayStateKey(current)) {
         when (current) {
             is ReelOverlay.Detail -> ReelDetail(
                 item = current.item,
@@ -262,13 +286,14 @@ fun ReelRoot(
                 openKeys = current.openKeys,
             )
         }
+        }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Reel.colors.bg)
-            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
     ) {
         CompositionLocalProvider(LocalReelOverlayOpen provides (overlay != null)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -303,19 +328,31 @@ fun ReelRoot(
                             AnimatedContent(
                                 targetState = overlay,
                                 transitionSpec = {
-                                    val target = targetState
-                                    val enter = if (target == null) {
-                                        fadeIn(tween(220)) + slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it / 16 }
+                                    // Back: only the top screen leaves to the right; the screen
+                                    // underneath is already there and stays still. Forward: the
+                                    // new screen slides in over the still, existing one.
+                                    val exit = slideOutHorizontally(
+                                        tween(280, easing = FastOutSlowInEasing)
+                                    ) { it }
+                                    val enter = slideInHorizontally(
+                                        tween(300, easing = FastOutSlowInEasing)
+                                    ) { it }
+                                    if (navBack) {
+                                        EnterTransition.None togetherWith exit
                                     } else {
-                                        fadeIn(tween(220)) + slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it / 8 }
+                                        enter togetherWith ExitTransition.None
                                     }
-                                    val exit = fadeOut(tween(180))
-                                    (enter togetherWith exit).using(SizeTransform(clip = false))
                                 },
                                 label = "paneOverlay",
                                 modifier = Modifier.fillMaxSize(),
                             ) { current ->
-                                if (current == null) SectionSwitcher(tab) else OverlayHost(current)
+                                val z = when {
+                                    current == overlay -> if (navBack) 0f else 1f
+                                    else -> if (navBack) 1f else 0f
+                                }
+                                Box(Modifier.fillMaxSize().zIndex(z)) {
+                                    if (current == null) SectionSwitcher(tab) else OverlayHost(current)
+                                }
                             }
                         }
                     }
@@ -351,45 +388,47 @@ fun ReelRoot(
                         transitionSpec = {
                             val target = targetState
                             val from = initialState
-                            when {
-                                target is ReelOverlay.Detail -> EnterTransition.None togetherWith ExitTransition.None
-                                target == null -> {
-                                    val exit = if (from is ReelOverlay.Detail) {
-                                        slideOutVertically(tween(280, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(220))
-                                    } else {
-                                        slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { it / 5 } + fadeOut(tween(180))
-                                    }
-                                    EnterTransition.None togetherWith exit
-                                }
-                                else -> {
-                                    val enter = fadeIn(tween(220)) + slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it / 5 }
-                                    val exit = if (from is ReelOverlay.Detail) {
-                                        fadeOut(tween(180))
-                                    } else {
-                                        fadeOut(tween(140))
-                                    }
-                                    (enter togetherWith exit).using(SizeTransform(clip = false))
-                                }
+                            // Forward: the new screen slides in from the right (or rises, for a
+                            // detail sheet) over the screen underneath, which stays put.
+                            // Back: only the top screen leaves — a detail sheet slides down, any
+                            // other screen slides out to the right — revealing the still list.
+                            val exit = if (from is ReelOverlay.Detail) {
+                                slideOutVertically(tween(300, easing = FastOutSlowInEasing)) { it }
+                            } else {
+                                slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) { it }
                             }
+                            when {
+                                navBack -> EnterTransition.None togetherWith exit
+                                target is ReelOverlay.Detail -> EnterTransition.None togetherWith ExitTransition.None
+                                else -> slideInHorizontally(
+                                    tween(300, easing = FastOutSlowInEasing)
+                                ) { it } togetherWith ExitTransition.None
+                            }.using(SizeTransform(clip = false))
                         },
                         label = "compactOverlay",
                         modifier = Modifier.fillMaxSize(),
                     ) { current ->
-                        when (current) {
-                            null -> Box(Modifier.fillMaxSize())
-                            is ReelOverlay.Detail -> CompactDetailArrival(
-                                item = current.item,
-                                container = container,
-                                badge = core.badges[current.item.id]?.badge,
-                                onBack = { stack = stack.dropLast(1) },
-                                onOpenMedia = { stack = stack + ReelOverlay.Detail(it) },
-                                onRemoved = { removed ->
-                                    stack = stack.dropLast(1)
-                                    undoRemoved = removed
-                                    undoToken += 1
-                                },
-                            )
-                            else -> OverlayHost(current)
+                        val z = when {
+                            current == overlay -> if (navBack) 0f else 1f
+                            else -> if (navBack) 1f else 0f
+                        }
+                        Box(Modifier.fillMaxSize().zIndex(z)) {
+                            when (current) {
+                                null -> Box(Modifier.fillMaxSize())
+                                is ReelOverlay.Detail -> CompactDetailArrival(
+                                    item = current.item,
+                                    container = container,
+                                    badge = core.badges[current.item.id]?.badge,
+                                    onBack = { stack = stack.dropLast(1) },
+                                    onOpenMedia = { stack = stack + ReelOverlay.Detail(it) },
+                                    onRemoved = { removed ->
+                                        stack = stack.dropLast(1)
+                                        undoRemoved = removed
+                                        undoToken += 1
+                                    },
+                                )
+                                else -> OverlayHost(current)
+                            }
                         }
                     }
                 }
@@ -401,6 +440,7 @@ fun ReelRoot(
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 96.dp)
                     .fillMaxWidth()
                     .clip(ReelShapes.buttonSmall)
@@ -531,7 +571,8 @@ private fun ReelTitlesScreen(
     onOpen: (MediaItemEntity) -> Unit,
 ) {
     val c = Reel.colors
-    Column(Modifier.fillMaxSize().background(c.bg)) {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
         ReelTopBar(title = title, onBack = onBack)
         Text(
             "${items.size} ${if (items.size == 1) "title" else "titles"}".uppercase(),
@@ -544,11 +585,12 @@ private fun ReelTitlesScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = navBottom + 16.dp),
             ) {
                 items(items, key = { it.id }) { item ->
                     Row(
                         modifier = Modifier
+                            .animateItem()
                             .fillMaxWidth()
                             .clip(ReelShapes.tile)
                             .background(Reel.colors.surface)
@@ -595,12 +637,14 @@ private fun ReelTitlesScreen(
 @Composable
 private fun ReelWelcome(onFindSomething: () -> Unit, onLookAround: () -> Unit) {
     val c = Reel.colors
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
+            .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp, vertical = 26.dp),
+            .padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 26.dp + navBottom),
     ) {
         Box(
             modifier = Modifier

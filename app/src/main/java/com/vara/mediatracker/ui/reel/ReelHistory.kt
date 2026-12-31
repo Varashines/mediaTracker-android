@@ -37,6 +37,11 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 
 private data class ReelHistoryEntry(
     val id: String,
@@ -118,7 +123,8 @@ fun ReelHistory(
     }
     val byDay = remember(entries) { entries.groupBy { it.at.take(10) } }
 
-    Column(Modifier.fillMaxSize().background(c.bg)) {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
         ReelTopBar(title = "Watch history", onBack = onBack)
         Text(
             if (entries.isEmpty()) "Nothing logged yet" else "${entries.size} ${if (entries.size == 1) "watch" else "watches"}",
@@ -134,9 +140,7 @@ fun ReelHistory(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 18.dp).let {
-                    PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 36.dp)
-                },
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = navBottom + 36.dp),
             ) {
                 byDay.forEach { (day, dayEntries) ->
                     item(key = "day_$day") {

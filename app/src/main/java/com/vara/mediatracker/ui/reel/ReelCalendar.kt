@@ -1,5 +1,13 @@
 package com.vara.mediatracker.ui.reel
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,6 +58,11 @@ import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.common.LibraryCore
 import java.time.LocalDate
 import java.time.YearMonth
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 
 internal data class ReelRelease(
     val item: MediaItemEntity,
@@ -112,6 +126,7 @@ fun ReelCalendar(
     val c = Reel.colors
     val today = remember { LocalDate.now() }
     var month by rememberSaveable { mutableStateOf(YearMonth.from(LocalDate.now()).toString()) }
+    var monthSlide by remember { mutableIntStateOf(1) }
     var selectedIso by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var listMode by rememberSaveable { mutableStateOf(false) }
     var reminderFor by remember { mutableStateOf<MediaItemEntity?>(null) }
@@ -121,7 +136,6 @@ fun ReelCalendar(
     val currentMonth = remember(month) { runCatching { YearMonth.parse(month) }.getOrDefault(YearMonth.from(today)) }
     val selected = remember(selectedIso) { runCatching { LocalDate.parse(selectedIso) }.getOrNull() }
     val releases = remember(core.items, core.episodesByShow) { buildReelReleases(core) }
-    val cells = remember(currentMonth) { monthCells(currentMonth) }
     val dayEvents = selected?.let { releases[it] }.orEmpty()
     val dayGroups = remember(dayEvents) { groupReelReleases(dayEvents) }
     val monthEvents = remember(releases, currentMonth) {
@@ -133,13 +147,15 @@ fun ReelCalendar(
     val monthCount = remember(monthEvents) { monthEvents.sumOf { it.second.size } }
 
     fun moveMonth(delta: Long) {
+        monthSlide = if (delta >= 0) 1 else -1
         val next = currentMonth.plusMonths(delta)
         month = next.toString()
     }
 
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(c.bg),
-        contentPadding = PaddingValues(bottom = 104.dp),
+        modifier = Modifier.fillMaxSize().background(c.bg).statusBarsPadding(),
+        contentPadding = PaddingValues(bottom = navBottom + 88.dp),
     ) {
         item {
             ReelPageHeader(kicker = "Release radar", title = "Calendar") {
@@ -155,6 +171,7 @@ fun ReelCalendar(
                     selected = true,
                     onClick = {
                         val nowMonth = YearMonth.from(LocalDate.now())
+                        monthSlide = 1
                         month = nowMonth.toString()
                         selectedIso = LocalDate.now().toString()
                     },
@@ -203,25 +220,41 @@ fun ReelCalendar(
                             )
                         }
                     }
-                    cells.chunked(7).forEach { week ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            week.forEach { date ->
-                                if (date == null) {
-                                    Spacer(Modifier.weight(1f).height(42.dp))
-                                } else {
-                                    val count = releases[date]?.size ?: 0
-                                    CalendarDayCell(
-                                        date = date,
-                                        releaseCount = count,
-                                        inMonth = YearMonth.from(date) == currentMonth,
-                                        selected = date == selected,
-                                        today = date == today,
-                                        onClick = { selectedIso = date.toString() },
-                                        modifier = Modifier.weight(1f),
-                                    )
+                    AnimatedContent(
+                        targetState = currentMonth,
+                        transitionSpec = {
+                            if (monthSlide >= 0) {
+                                (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 3 } + fadeIn(tween(200)))
+                                    .togetherWith(slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it / 3 } + fadeOut(tween(160)))
+                            } else {
+                                (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it / 3 } + fadeIn(tween(200)))
+                                    .togetherWith(slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 3 } + fadeOut(tween(160)))
+                            }
+                        },
+                        label = "calendarMonth",
+                    ) { shownMonth ->
+                        Column {
+                            monthCells(shownMonth).chunked(7).forEach { week ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.5.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    week.forEach { date ->
+                                        if (date == null) {
+                                            Spacer(Modifier.weight(1f).height(42.dp))
+                                        } else {
+                                            val count = releases[date]?.size ?: 0
+                                            CalendarDayCell(
+                                                date = date,
+                                                releaseCount = count,
+                                                inMonth = YearMonth.from(date) == shownMonth,
+                                                selected = date == selected,
+                                                today = date == today,
+                                                onClick = { selectedIso = date.toString() },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -241,7 +274,7 @@ fun ReelCalendar(
             item {
                 ReelSectionHead(
                     title = selected?.let { dayTitle(it) } ?: "Agenda",
-                    modifier = Modifier.padding(horizontal = 18.dp).padding(top = 10.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp).padding(top = 6.dp),
                 )
             }
             if (dayEvents.isEmpty()) {

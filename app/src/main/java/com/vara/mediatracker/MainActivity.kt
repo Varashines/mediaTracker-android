@@ -2,6 +2,7 @@ package com.vara.mediatracker
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.ComponentActivity
@@ -54,6 +55,10 @@ import com.vara.mediatracker.data.sync.SyncScheduler
 import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.reel.ReelRoot
 import com.vara.mediatracker.ui.reel.ReelTheme
+import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
+import androidx.core.view.WindowCompat
 
 private const val EXTRA_SHORTCUT = "shortcut"
 
@@ -110,11 +115,33 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         pendingOpenMedia = intent?.getStringExtra(EXTRA_OPEN_MEDIA)
         pendingShortcut = intent?.getStringExtra(EXTRA_SHORTCUT)
-        enableEdgeToEdge()
+        // Draw edge to edge: both system bars are transparent and the app's own
+        // surfaces paint behind them (the list, the dock and detail backdrops all
+        // run to the physical edges of the screen).
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         container.preferences.migrateThemeDirectionIfNeeded()
         setContent {
             var currentThemePreset by remember { mutableIntStateOf(container.preferences.themePreset.takeIf { it in 0..3 } ?: 0) }
             var currentThemeMode by remember { mutableIntStateOf(container.preferences.themeMode) }
+            val systemDark = isSystemInDarkTheme()
+            val darkIcons = when (currentThemeMode) {
+                1 -> true
+                2 -> false
+                else -> systemDark
+            }
+            // System icon colour follows the app's theme mode, not the system setting.
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkIcons
+                    isAppearanceLightNavigationBars = !darkIcons
+                }
+            }
 
             ReelTheme(themeMode = currentThemeMode, directionIndex = currentThemePreset) {
                 // Single app-wide clock so countdown labels stay live without each

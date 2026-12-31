@@ -52,6 +52,11 @@ import com.vara.mediatracker.ui.common.rememberHaptics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.navigationBars
 
 @Composable
 fun ReelHome(
@@ -110,13 +115,15 @@ fun ReelHome(
         }
     }
 
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
         modifier = Modifier.fillMaxSize().background(c.bg),
-        contentPadding = PaddingValues(bottom = 104.dp),
+        contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 88.dp),
     ) {
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 26.dp, end = 10.dp, top = 6.dp, bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -233,9 +240,8 @@ fun ReelHome(
             item {
                 ReelSectionHead(
                     title = "Continue watching",
-                    actionLabel = "See all ${home.resumeItems.size}",
                     onAction = { onSeeAll("Continue watching", home.resumeItems) },
-                    modifier = Modifier.padding(horizontal = 18.dp).padding(top = 16.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp),
                 )
             }
             item {
@@ -260,9 +266,8 @@ fun ReelHome(
             item {
                 ReelSectionHead(
                     title = "Coming soon",
-                    actionLabel = if (home.comingSoonItems.isNotEmpty()) "See all ${home.comingSoonItems.size}" else null,
                     onAction = if (home.comingSoonItems.isNotEmpty()) onSeeComingSoon else null,
-                    modifier = Modifier.padding(horizontal = 18.dp).padding(top = 18.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp),
                 )
             }
             if (home.comingSoonItems.isNotEmpty()) {
@@ -367,12 +372,12 @@ private fun TicketCard(
                         Text(meta, style = ReelType.mono(10.5f, FontWeight.W600), color = c.ink2, maxLines = 1)
                     }
                 }
-                Text(
-                    episodeTitle ?: item.title,
-                    style = ReelType.display(26f),
-                    color = c.ink,
+                ReelAutoTitle(
+                    text = episodeTitle ?: item.title,
+                    maxSize = 26f,
+                    minSize = 13f,
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    color = c.ink,
                     modifier = Modifier.padding(top = 6.dp),
                 )
                 Text(

@@ -84,6 +84,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 
 private fun hasNotificationPermission(context: android.content.Context): Boolean {
     if (Build.VERSION.SDK_INT < 33) return true
@@ -152,6 +157,7 @@ private fun ReelSettingsRoot(
     var digestTime by remember { mutableStateOf(prefs.digestTime) }
     var digestSheet by remember { mutableStateOf<String?>(null) }
     var autoMark by remember { mutableStateOf(prefs.autoMarkEpisodesWatched) }
+    var detailPosterPalette by remember { mutableStateOf(prefs.detailPosterPalette) }
     var licensesOpen by remember { mutableStateOf(false) }
     var providerRegion by remember { mutableStateOf(prefs.providerRegion) }
     var regionSheet by remember { mutableStateOf(false) }
@@ -240,11 +246,12 @@ private fun ReelSettingsRoot(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(c.bg)) {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
         ReelTopBar(title = "Settings", onBack = onBack)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 40.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = navBottom + 40.dp),
         ) {
             item {
                 ReelGroup(title = "Appearance") {
@@ -282,6 +289,18 @@ private fun ReelSettingsRoot(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
+                    ReelDivider()
+                    ReelRow(
+                        title = "Poster colours on detail",
+                        subtitle = if (detailPosterPalette) "Background and accents follow each title's poster" else "Using the app theme background",
+                        trailing = {
+                            ReelSwitch(detailPosterPalette) { on ->
+                                haptics.toggle()
+                                detailPosterPalette = on
+                                prefs.detailPosterPalette = on
+                            }
+                        },
+                    )
                     ReelDivider()
                     ReelRow(
                         title = "Streaming region",
@@ -643,7 +662,8 @@ private fun ReelKeys(container: AppContainer, onBack: () -> Unit) {
     val cloudConnected = supabaseUrl.startsWith("https://") && supabaseAnonKey.isNotBlank() && syncKey.isNotBlank()
     val tmdbConnected = tmdbKey.isNotBlank()
 
-    Column(Modifier.fillMaxSize().background(c.bg)) {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().padding(bottom = navBottom)) {
         ReelTopBar(title = "Keys", onBack = {
             prefs.saveCredentials(supabaseUrl, supabaseAnonKey, syncKey, tmdbKey)
             onBack()

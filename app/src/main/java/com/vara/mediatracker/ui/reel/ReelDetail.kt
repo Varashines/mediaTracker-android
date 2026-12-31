@@ -91,6 +91,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -126,6 +128,15 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 
 private val longDateFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
 
@@ -146,18 +157,20 @@ fun ReelDetail(
     reveal: State<Float>? = null,
 ) {
     val base = Reel.colors
+    val posterPalette = container.preferences.detailPosterPalette
     var poster by remember(item.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
-    LaunchedEffect(item.id, item.themeColorHex, item.posterUrl, item.customPosterUrl) {
+    LaunchedEffect(item.id, item.themeColorHex, item.posterUrl, item.customPosterUrl, posterPalette) {
         poster = null
-        if (item.themeColorHex.isNullOrBlank()) {
+        if (posterPalette && item.themeColorHex.isNullOrBlank()) {
             val url = item.customPosterUrl?.takeIf { it.isNotBlank() } ?: item.posterUrl
             if (!url.isNullOrBlank()) {
                 poster = withContext(Dispatchers.IO) { ShareCardFiles.downloadBitmap(url) }
             }
         }
     }
-    val colors = remember(base, item.themeColorHex, item.themeSecondaryColorHex, item.themeMutedColorHex, poster) {
-        posterReelColors(base, item.themeColorHex, item.themeSecondaryColorHex, item.themeMutedColorHex, poster)
+    val colors = remember(base, posterPalette, item.themeColorHex, item.themeSecondaryColorHex, item.themeMutedColorHex, poster) {
+        if (!posterPalette) base
+        else posterReelColors(base, item.themeColorHex, item.themeSecondaryColorHex, item.themeMutedColorHex, poster)
     }
     androidx.compose.runtime.CompositionLocalProvider(LocalReelColors provides colors) {
         ReelDetailBody(
@@ -184,6 +197,7 @@ private fun ReelDetailBody(
     reveal: State<Float>?,
 ) {
     val c = Reel.colors
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val context = LocalContext.current
     val db = container.database
     val uiScope = rememberCoroutineScope()
@@ -200,7 +214,7 @@ private fun ReelDetailBody(
     var runtimeMin by remember(item.id) { mutableStateOf<Int?>(null) }
     var voteAverage by remember(item.id) { mutableStateOf<Float?>(null) }
     var declaredSeasons by remember(item.id) { mutableStateOf(emptyList<TVSeasonEntity>()) }
-    var season by remember(item.id) { mutableStateOf<Int?>(null) }
+    var season by rememberSaveable(item.id) { mutableStateOf<Int?>(null) }
     var pickerOpen by remember(item.id) { mutableStateOf(false) }
     var seasonSheet by remember(item.id) { mutableStateOf(false) }
     var remindersOpen by remember(item.id) { mutableStateOf(false) }
@@ -344,6 +358,8 @@ private fun ReelDetailBody(
     val openingSeason = remember(ordered) { openingSeasonFor(ordered) }
     val currentSeason = season?.takeIf { seasons.contains(it) } ?: openingSeason
     val seasonEpisodes = remember(ordered, currentSeason) { ordered.filter { it.seasonNumber == currentSeason } }
+    val episodesListState = pageStates.getOrNull(0)
+    LaunchedEffect(currentSeason) { episodesListState?.scrollToItem(0) }
     val nextEpisode = remember(ordered) { ordered.firstOrNull { !it.isWatched && it.seasonNumber > 0 } }
     val nextTrackable = remember(ordered, declaredSeasons) {
         TrackingLogic.nextUnwatchedEpisode(ordered, declaredSeasons)
@@ -568,7 +584,7 @@ private fun ReelDetailBody(
         live.state.equals("Completed", ignoreCase = true) -> "Rewatch"
         else -> "Mark watched"
     }
-    var collapse by remember(item.id) { mutableFloatStateOf(0f) }
+    var collapse by rememberSaveable(item.id) { mutableFloatStateOf(0f) }
     var expandedHeaderPx by remember(item.id) { mutableIntStateOf(0) }
     val collapsePx = expandedHeaderPx.toFloat()
     val collapseConnection = remember(collapsePx) {
@@ -636,9 +652,20 @@ private fun ReelDetailBody(
                                 )
                             )
                         )
+                        // Poster-colour wash so the hero reads as part of the title's palette.
+                        Box(
+                            Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(
+                                    0f to c.pri.copy(alpha = if (c.isDark) 0.40f else 0.30f),
+                                    0.50f to c.sec.copy(alpha = if (c.isDark) 0.16f else 0.10f),
+                                    1f to c.bg.copy(alpha = if (c.isDark) 0.72f else 0.86f),
+                                )
+                            )
+                        )
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
+                                .statusBarsPadding()
                                 .padding(start = 12.dp, top = 8.dp)
                                 .size(42.dp)
                                 .clip(CircleShape)
@@ -649,7 +676,7 @@ private fun ReelDetailBody(
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(21.dp))
                         }
                         Row(
-                            modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 8.dp),
+                            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 12.dp, top = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Box(
@@ -744,7 +771,14 @@ private fun ReelDetailBody(
                             PosterArtwork(live, Modifier.fillMaxSize())
                         }
                         Column(Modifier.weight(1f).padding(bottom = 8.dp)) {
-                            Text(live.title, style = ReelType.display(34f), color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            ReelAutoTitle(
+                                text = live.title,
+                                maxSize = 32f,
+                                minSize = 13f,
+                                maxLines = 2,
+                                color = c.ink,
+                                modifier = Modifier.semantics { heading() },
+                            )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -845,7 +879,7 @@ private fun ReelDetailBody(
                         }
                     }
             ) {
-                Column(Modifier.fillMaxWidth().background(c.bg)) {
+                Column(Modifier.fillMaxWidth().background(c.bg).statusBarsPadding()) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -857,12 +891,12 @@ private fun ReelDetailBody(
                             style = IconBtnStyle.Plain,
                             contentDescription = "Back",
                         )
-                        Text(
-                            live.title,
-                            style = ReelType.display(24f),
-                            color = c.ink,
+                        ReelAutoTitle(
+                            text = live.title,
+                            maxSize = 22f,
+                            minSize = 11f,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            color = c.ink,
                             modifier = Modifier.weight(1f),
                         )
                         if (compactLabel != null && primaryEnabled) {
@@ -897,7 +931,7 @@ private fun ReelDetailBody(
                 LazyColumn(
                     state = pageState,
                     modifier = Modifier.fillMaxSize().nestedScroll(collapseConnection),
-                    contentPadding = PaddingValues(bottom = 40.dp),
+                    contentPadding = PaddingValues(bottom = navBottom + 40.dp),
                 ) {
         if (isTv && page == 0) {
             item {
@@ -997,33 +1031,46 @@ private fun ReelDetailBody(
                     }
                 }
                 item {
-                    Column(
-                        modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 14.dp, bottom = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        if (seasonEpisodes.isEmpty()) {
-                            Text(
-                                "No episodes listed for this season yet.",
-                                style = ReelType.body(13f),
-                                color = c.ink2,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
-                            )
+                    AnimatedContent(
+                        targetState = currentSeason,
+                        transitionSpec = {
+                            (fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 12 })
+                                .togetherWith(fadeOut(tween(160)) + slideOutVertically(tween(200)) { -it / 12 })
+                        },
+                        label = "seasonEpisodes",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { shownSeason ->
+                        val eps = remember(ordered, shownSeason) {
+                            ordered.filter { it.seasonNumber == shownSeason }
                         }
-                        seasonEpisodes.forEach { ep ->
-                            EpisodeCardItem(
-                                ep = ep,
-                                isNext = ep.uniqueId == nextEpisode?.uniqueId,
-                                onToggle = { setEpisodeWatched(ep, !ep.isWatched) },
-                            )
-                        }
-                        val missingRows = seasonTotal(currentSeason) - seasonEpisodes.size
-                        if (missingRows > 0) {
-                            Text(
-                                "${if (missingRows == 1) "1 episode is" else "$missingRows episodes are"} not loaded yet for this season.",
-                                style = ReelType.body(12f),
-                                color = c.ink2,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
-                            )
+                        Column(
+                            modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 14.dp, bottom = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (eps.isEmpty()) {
+                                Text(
+                                    "No episodes listed for this season yet.",
+                                    style = ReelType.body(13f),
+                                    color = c.ink2,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
+                                )
+                            }
+                            eps.forEach { ep ->
+                                EpisodeCardItem(
+                                    ep = ep,
+                                    isNext = ep.uniqueId == nextEpisode?.uniqueId,
+                                    onToggle = { setEpisodeWatched(ep, !ep.isWatched) },
+                                )
+                            }
+                            val missingRows = seasonTotal(shownSeason) - eps.size
+                            if (missingRows > 0) {
+                                Text(
+                                    "${if (missingRows == 1) "1 episode is" else "$missingRows episodes are"} not loaded yet for this season.",
+                                    style = ReelType.body(12f),
+                                    color = c.ink2,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -1290,7 +1337,7 @@ private fun ReelDetailBody(
                 countLabel = if (isTv) "$watchedTotal / $totalEpisodes WATCHED"
                     else listOfNotNull("FILM", runtimeText(runtimeMin)).joinToString(" · "),
                 ticketMeta = if (isTv) "TV · ${seasons.size} ${if (seasons.size == 1) "SEASON" else "SEASONS"} · $totalEpisodes EPISODES"
-                    else listOfNotNull("FILM", runtimeText(runtimeMin), directors.firstOrNull()?.uppercase(Locale.US)).joinToString(" · "),
+                    else listOfNotNull("FILM", runtimeText(runtimeMin)).joinToString(" · "),
                 admitSmall = if (isTv) nextTrackable?.let { "${episodeCode(it)} · ${runtimeText(it.runtime) ?: "TV"}" } ?: "TV"
                     else listOfNotNull("FILM", runtimeText(runtimeMin)).joinToString(" · "),
                 accentColor = accent,
