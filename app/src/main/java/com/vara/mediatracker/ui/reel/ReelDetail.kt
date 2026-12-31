@@ -1261,7 +1261,14 @@ fun ReelDetail(
                 posterUrl = live.customPosterUrl?.takeIf { it.isNotBlank() } ?: live.posterUrl,
             )
         }
-        ShareCardSheet(data = shareData, palette = c.toSharePalette(), onDismiss = { shareCardOpen = false })
+        ShareCardSheet(
+            data = shareData,
+            palette = c.toSharePalette(),
+            themePrimaryHex = live.themeColorHex,
+            themeSecondaryHex = live.themeSecondaryColorHex,
+            themeMutedHex = live.themeMutedColorHex,
+            onDismiss = { shareCardOpen = false },
+        )
     }
     if (pickerOpen) {
         StatusTasteSheet(
