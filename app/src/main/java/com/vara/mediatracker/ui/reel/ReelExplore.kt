@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -59,10 +61,14 @@ fun ReelExplore(
     onOpenList: (String, List<MediaItemEntity>) -> Unit,
 ) {
     val c = Reel.colors
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(pageCount = { 2 })
+    val tab = pagerState.currentPage
     var creating by remember { mutableStateOf(false) }
     var managing by remember { mutableStateOf<CollectionEntity?>(null) }
-    ReelBackHandler(enabled = tab == 1 && !creating && managing == null) { tab = 0 }
+    ReelBackHandler(enabled = tab == 1 && !creating && managing == null) {
+        scope.launch { pagerState.animateScrollToPage(0) }
+    }
 
     val dao = container.database.collectionDao()
     val collections by dao.observeCollections().collectAsStateWithLifecycle(initialValue = emptyList())
@@ -102,23 +108,32 @@ fun ReelExplore(
             ReelSegmented(
                 options = listOf("Explore", "Collections"),
                 selected = tab,
-                onSelect = { tab = it },
+                onSelect = { target ->
+                    if (target != pagerState.currentPage) {
+                        scope.launch { pagerState.animateScrollToPage(target) }
+                    }
+                },
                 primary = true,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
 
-        if (tab == 0) {
-            ExploreTab(core = core, onOpenList = onOpenList)
-        } else {
-            CollectionsTab(
-                container = container,
-                collections = live,
-                membership = membership,
-                onOpenList = onOpenList,
-                onNew = { creating = true },
-                onManage = { managing = it },
-            )
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+        ) { page ->
+            if (page == 0) {
+                ExploreTab(core = core, onOpenList = onOpenList)
+            } else {
+                CollectionsTab(
+                    container = container,
+                    collections = live,
+                    membership = membership,
+                    onOpenList = onOpenList,
+                    onNew = { creating = true },
+                    onManage = { managing = it },
+                )
+            }
         }
     }
 
@@ -127,7 +142,7 @@ fun ReelExplore(
             container = container,
             onDismiss = { creating = false },
             onCreated = { created ->
-                tab = 1
+                scope.launch { pagerState.animateScrollToPage(1) }
                 membership[created.id].orEmpty().let { if (it.isNotEmpty()) onOpenList(created.name, it) }
             },
         )

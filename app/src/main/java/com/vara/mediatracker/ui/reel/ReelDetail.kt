@@ -28,6 +28,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -60,6 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -104,6 +107,7 @@ import com.vara.mediatracker.ui.home.HomeEligibility
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -156,8 +160,36 @@ fun ReelDetail(
     var nextRelease by remember(item.id) { mutableStateOf<PlannedRelease?>(null) }
     var reminderRefresh by remember(item.id) { mutableIntStateOf(0) }
     var confirmRemove by remember(item.id) { mutableStateOf(false) }
-    var detailTab by rememberSaveable(item.id) { mutableIntStateOf(0) }
-    val listState = rememberLazyListState()
+    val tabsList = if (isTv) listOf("Episodes", "About", "More") else listOf("About", "More")
+    val pagerState = rememberPagerState(pageCount = { tabsList.size })
+    val pageStates = if (tabsList.size == 3) {
+        listOf(rememberLazyListState(), rememberLazyListState(), rememberLazyListState())
+    } else {
+        listOf(rememberLazyListState(), rememberLazyListState())
+    }
+    fun goToTab(index: Int) {
+        if (index == pagerState.currentPage || index !in pageStates.indices) return
+        haptics.tap()
+        val from = pageStates[pagerState.currentPage]
+        pageStates[index].requestScrollToItem(from.firstVisibleItemIndex, from.firstVisibleItemScrollOffset)
+        uiScope.launch { pagerState.animateScrollToPage(index) }
+    }
+    // Every page shares one header: as soon as a horizontal drag starts, give the incoming
+    // page the outgoing page's scroll offset so the header and compact bar stay put.
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPageOffsetFraction != 0f }
+            .distinctUntilChanged()
+            .collect { dragging ->
+                if (dragging) {
+                    val from = pageStates[pagerState.currentPage.coerceIn(0, pageStates.lastIndex)]
+                    val index = from.firstVisibleItemIndex
+                    val offset = from.firstVisibleItemScrollOffset
+                    pageStates.forEach { state ->
+                        if (state !== from) state.requestScrollToItem(index, offset)
+                    }
+                }
+            }
+    }
     LaunchedEffect(item.id, reminderRefresh) {
         val override = runCatching { ReminderOverrides.get(container, item.id) }.getOrNull()
         reminderPaused = override?.paused == true
@@ -520,16 +552,22 @@ fun ReelDetail(
     }
     val scrolled by remember {
         derivedStateOf {
-            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 140
+            val state = pageStates[pagerState.currentPage.coerceIn(0, pageStates.lastIndex)]
+            state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 140
         }
     }
 
     Box(Modifier.fillMaxSize().background(c.bg)) {
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 40.dp),
-    ) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
+            val pageState = pageStates[page]
+            LazyColumn(
+                state = pageState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 40.dp),
+            ) {
         // Backdrop with the back button; the poster overlaps its lower edge without leaving a gap.
         item {
             Box(Modifier.fillMaxWidth().stageAlpha(reveal, 0f, 0.35f)) {
@@ -742,32 +780,23 @@ fun ReelDetail(
         }
 
         item {
-            val tabsList = if (isTv) listOf("Episodes", "About", "More") else listOf("About", "More")
             Column(Modifier.fillMaxWidth().stageAlpha(reveal, 0.25f, 0.65f)) {
                 ReelTabsRow(
                     labels = tabsList,
-                    selected = detailTab,
-                    onSelect = { index ->
-                        if (index != detailTab) {
-                            haptics.tap()
-                            detailTab = index
-                        }
-                    },
+                    selected = page,
+                    onSelect = { index -> goToTab(index) },
                     modifier = Modifier.padding(horizontal = 18.dp).padding(top = 10.dp),
                 )
                 ReelDivider()
             }
         }
-
-        if (isTv && detailTab == 0) {
-            // Episodes header + season chips.
+        if (isTv && page == 0) {
+            // The tab already says Episodes; just the count rides here.
             item {
                 Row(
-                    modifier = Modifier.tabEnter(detailTab).fillMaxWidth().padding(horizontal = 18.dp).padding(top = 16.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = 18.dp).padding(top = 14.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.End,
                 ) {
-                    Text("Episodes", style = ReelType.display(22f), color = c.ink)
                     if (ordered.isNotEmpty() || totalEpisodes > 0) {
                         Text(
                             "$watchedTotal OF $totalEpisodes WATCHED",
@@ -783,7 +812,7 @@ fun ReelDetail(
                     val watched = seasonWatched(currentSeason)
                     val allWatched = seasonEpisodes.isNotEmpty() && seasonEpisodes.all { it.isWatched }
                     Row(
-                        modifier = Modifier.tabEnter(detailTab).fillMaxWidth().padding(horizontal = 16.dp),
+                        modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -829,7 +858,7 @@ fun ReelDetail(
                 item {
                     Column(
                         modifier = Modifier
-                            .tabEnter(detailTab)
+                            .tabEnter(page)
                             .padding(horizontal = 16.dp)
                             .padding(top = 10.dp)
                             .fillMaxWidth()
@@ -868,11 +897,11 @@ fun ReelDetail(
             }
         }
 
-        if ((isTv && detailTab == 1) || (!isTv && detailTab == 0)) {
+        if ((isTv && page == 1) || (!isTv && page == 0)) {
         // Overview.
         if (live.overview.isNotBlank()) {
             item {
-                Column(Modifier.stageAlpha(reveal, 0.35f, 1f).tabEnter(detailTab).padding(horizontal = 18.dp).padding(top = 14.dp)) {
+                Column(Modifier.stageAlpha(reveal, 0.35f, 1f).tabEnter(page).padding(horizontal = 18.dp).padding(top = 14.dp)) {
                     Text(
                         live.overview,
                         style = ReelType.body(12.5f),
@@ -916,7 +945,7 @@ fun ReelDetail(
                 Column(
                     modifier = Modifier
                         .stageAlpha(reveal, 0.35f, 1f)
-                        .tabEnter(detailTab)
+                        .tabEnter(page)
                         .padding(horizontal = 16.dp)
                         .padding(top = 12.dp)
                         .fillMaxWidth()
@@ -1004,7 +1033,7 @@ fun ReelDetail(
         // Cast.
         if (cast.isNotEmpty()) {
             item {
-                Column(Modifier.stageAlpha(reveal, 0.35f, 1f).tabEnter(detailTab).padding(top = 16.dp)) {
+                Column(Modifier.stageAlpha(reveal, 0.35f, 1f).tabEnter(page).padding(top = 16.dp)) {
                     ReelKicker("Cast", modifier = Modifier.padding(horizontal = 18.dp))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -1020,19 +1049,19 @@ fun ReelDetail(
         }
         }
 
-        if ((isTv && detailTab == 2) || (!isTv && detailTab == 1)) {
+        if ((isTv && page == 2) || (!isTv && page == 1)) {
         // More like this.
         if (related.isNotEmpty()) {
             item {
-                ReelSectionHead(
-                    title = "More like this",
-                    actionLabel = "TMDB recommends",
-                    modifier = Modifier.tabEnter(detailTab).padding(horizontal = 18.dp).padding(top = 6.dp),
-                )
+                Row(
+                    modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = 18.dp).padding(top = 14.dp, bottom = 8.dp),
+                ) {
+                    Text("TMDB RECOMMENDS", style = ReelType.mono(10.5f), color = c.ink2)
+                }
             }
             item {
                 LazyRow(
-                    modifier = Modifier.tabEnter(detailTab),
+                    modifier = Modifier.tabEnter(page),
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -1044,6 +1073,7 @@ fun ReelDetail(
         }
         }
     }
+        }
 
     // Compact bar once scrolled: Back, title and the one primary action.
     AnimatedVisibility(
