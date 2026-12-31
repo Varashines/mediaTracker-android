@@ -565,53 +565,29 @@ fun ReelDetail(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
-                            .clip(ReelShapes.card)
+                            .clip(ReelShapes.field)
                             .background(c.s2)
                             .clickable { seasonSheet = true }
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(c.pc),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                currentSeason.toString(),
-                                style = ReelType.display(22f),
-                                color = c.onPc,
-                            )
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text("SEASON", style = ReelType.mono(9.5f), color = c.ink2)
-                            Text(
-                                "Season $currentSeason",
-                                style = ReelType.body(15f, FontWeight.W600),
-                                color = c.ink,
-                                modifier = Modifier.padding(top = 1.dp),
-                            )
-                            Text(
-                                buildString {
-                                    append("$watched of $total watched")
-                                    when {
-                                        seasonFinished(currentSeason) -> append(" · Finished")
-                                        watched == 0 -> append(" · Not started")
-                                        else -> append(" · In progress")
-                                    }
-                                },
-                                style = ReelType.mono(10f),
-                                color = c.ink2,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
+                        Text(
+                            "Season $currentSeason",
+                            style = ReelType.body(15f, FontWeight.W600),
+                            color = c.ink,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "$watched of $total watched",
+                            style = ReelType.mono(10.5f),
+                            color = c.ink2,
+                        )
                         Icon(
                             Icons.Outlined.KeyboardArrowDown,
                             "Choose season",
                             tint = c.ink2,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
@@ -800,23 +776,17 @@ fun ReelDetail(
             seasons.forEach { s ->
                 val watched = seasonWatched(s)
                 val total = seasonTotal(s)
-                val finished = seasonFinished(s)
+                val finishLabel = when {
+                    seasonFinished(s) -> "Finished"
+                    watched == 0 -> "Not started"
+                    else -> "In progress"
+                }
                 ReelRow(
                     title = "Season $s",
-                    subtitle = buildString {
-                        append("$watched of $total watched")
-                        when {
-                            finished -> append(" · Finished")
-                            watched == 0 -> append(" · Not started")
-                            else -> append(" · In progress")
-                        }
-                    },
-                    trailing = {
-                        when {
-                            s == currentSeason -> Icon(Icons.Outlined.Check, "Current season", tint = c.pri, modifier = Modifier.size(20.dp))
-                            finished -> Icon(Icons.Outlined.Check, "Finished", tint = c.ink2, modifier = Modifier.size(18.dp))
-                        }
-                    },
+                    subtitle = "$watched of $total watched · $finishLabel",
+                    trailing = if (s == currentSeason) {
+                        { Icon(Icons.Outlined.Check, "Current season", tint = c.pri, modifier = Modifier.size(20.dp)) }
+                    } else null,
                     onClick = {
                         season = s
                         seasonSheet = false

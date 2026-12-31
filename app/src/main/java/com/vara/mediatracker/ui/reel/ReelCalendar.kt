@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -93,6 +95,7 @@ fun ReelCalendar(
     var month by rememberSaveable { mutableStateOf(YearMonth.from(LocalDate.now()).toString()) }
     var selectedIso by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var sheetOpen by remember { mutableStateOf(false) }
+    var listMode by rememberSaveable { mutableStateOf(false) }
     var reminderFor by remember { mutableStateOf<MediaItemEntity?>(null) }
 
     val currentMonth = remember(month) { runCatching { YearMonth.parse(month) }.getOrDefault(YearMonth.from(today)) }
@@ -100,6 +103,13 @@ fun ReelCalendar(
     val releases = remember(core.items, core.episodesByShow) { buildReelReleases(core) }
     val cells = remember(currentMonth) { monthCells(currentMonth) }
     val dayEvents = selected?.let { releases[it] }.orEmpty()
+    val monthEvents = remember(releases, currentMonth) {
+        releases.entries
+            .filter { (date, _) -> YearMonth.from(date) == currentMonth }
+            .sortedBy { it.key }
+            .map { it.key to it.value }
+    }
+    val monthCount = remember(monthEvents) { monthEvents.sumOf { it.second.size } }
 
     fun moveMonth(delta: Long) {
         val next = currentMonth.plusMonths(delta)
@@ -112,6 +122,12 @@ fun ReelCalendar(
     ) {
         item {
             ReelPageHeader(kicker = "Release radar", title = "Calendar") {
+                ReelIconBtn(
+                    if (listMode) Icons.Outlined.CalendarMonth else Icons.Outlined.ViewList,
+                    { listMode = !listMode },
+                    style = if (listMode) IconBtnStyle.Tonal else IconBtnStyle.Soft,
+                    contentDescription = if (listMode) "Month grid" else "List the whole month",
+                )
                 ReelChip(
                     "Today",
                     small = true,
@@ -152,81 +168,133 @@ fun ReelCalendar(
                 )
             }
         }
-        item {
-            Column(Modifier.padding(horizontal = 16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-                    listOf("S", "M", "T", "W", "T", "F", "S").forEach { label ->
-                        Text(
-                            label,
-                            style = ReelType.mono(9.5f),
-                            color = c.ink2,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.weight(1f),
-                        )
+        if (!listMode) {
+            item {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                        listOf("S", "M", "T", "W", "T", "F", "S").forEach { label ->
+                            Text(
+                                label,
+                                style = ReelType.mono(9.5f),
+                                color = c.ink2,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
-                }
-                cells.chunked(7).forEach { week ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        week.forEach { date ->
-                            if (date == null) {
-                                Spacer(Modifier.weight(1f).height(42.dp))
-                            } else {
-                                val count = releases[date]?.size ?: 0
-                                CalendarDayCell(
-                                    date = date,
-                                    releaseCount = count,
-                                    inMonth = YearMonth.from(date) == currentMonth,
-                                    selected = date == selected,
-                                    today = date == today,
-                                    onClick = {
-                                        selectedIso = date.toString()
-                                        if (YearMonth.from(date) == currentMonth) sheetOpen = true
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
+                    cells.chunked(7).forEach { week ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 2.5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            week.forEach { date ->
+                                if (date == null) {
+                                    Spacer(Modifier.weight(1f).height(42.dp))
+                                } else {
+                                    val count = releases[date]?.size ?: 0
+                                    CalendarDayCell(
+                                        date = date,
+                                        releaseCount = count,
+                                        inMonth = YearMonth.from(date) == currentMonth,
+                                        selected = date == selected,
+                                        today = date == today,
+                                        onClick = {
+                                            selectedIso = date.toString()
+                                            if (YearMonth.from(date) == currentMonth) sheetOpen = true
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                             }
                         }
                     }
-                }
-                Row(
-                    modifier = Modifier.padding(top = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LegendDot(c.seq2, "1 release")
-                    LegendDot(c.seq3, "2 or more")
-                    Box(Modifier.size(10.dp).clip(RoundedCornerShape10).background(c.pri))
-                    Text("Selected", style = ReelType.mono(9.5f), color = c.ink2)
+                    Row(
+                        modifier = Modifier.padding(top = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LegendDot(c.seq2, "1 release")
+                        LegendDot(c.seq3, "2 or more")
+                        Box(Modifier.size(10.dp).clip(RoundedCornerShape10).background(c.pri))
+                        Text("Selected", style = ReelType.mono(9.5f), color = c.ink2)
+                    }
                 }
             }
-        }
-        item {
-            ReelSectionHead(
-                title = selected?.let { dayTitle(it) } ?: "Agenda",
-                modifier = Modifier.padding(horizontal = 18.dp).padding(top = 10.dp),
-            )
-        }
-        if (dayEvents.isEmpty()) {
             item {
-                Text(
-                    "Nothing opens or airs this day.",
-                    style = ReelType.body(13f),
-                    color = c.ink2,
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                ReelSectionHead(
+                    title = selected?.let { dayTitle(it) } ?: "Agenda",
+                    modifier = Modifier.padding(horizontal = 18.dp).padding(top = 10.dp),
                 )
+            }
+            if (dayEvents.isEmpty()) {
+                item {
+                    Text(
+                        "Nothing opens or airs this day.",
+                        style = ReelType.body(13f),
+                        color = c.ink2,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                    )
+                }
+            } else {
+                items(dayEvents.size) { index ->
+                    val release = dayEvents[index]
+                    ReleaseRow(
+                        release = release,
+                        onClick = { onOpen(release.item) },
+                        onRemind = { reminderFor = release.item },
+                        modifier = Modifier.padding(horizontal = 18.dp),
+                    )
+                }
             }
         } else {
-            items(dayEvents.size) { index ->
-                val release = dayEvents[index]
-                ReleaseRow(
-                    release = release,
-                    onClick = { onOpen(release.item) },
-                    onRemind = { reminderFor = release.item },
-                    modifier = Modifier.padding(horizontal = 18.dp),
-                )
+            if (monthEvents.isEmpty()) {
+                item {
+                    ReelEmptyState(
+                        title = "Nothing in ${monthTitle(currentMonth)}",
+                        body = "No films open or episodes air in this month from your library. Try the arrows above to look at another month.",
+                    )
+                }
+            } else {
+                item {
+                    Text(
+                        "$monthCount ${if (monthCount == 1) "release" else "releases"} in ${monthTitle(currentMonth)}".uppercase(),
+                        style = ReelType.mono(10f),
+                        color = c.ink2,
+                        modifier = Modifier.padding(horizontal = 18.dp).padding(top = 6.dp, bottom = 2.dp),
+                    )
+                }
+                monthEvents.forEach { (date, events) ->
+                    item(key = "list_head_$date") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp)
+                                .padding(top = 14.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                (if (date == today) "Today · " else "") + dayTitle(date).uppercase(),
+                                style = ReelType.mono(10.5f, FontWeight.W600),
+                                color = if (date == today) c.pri else c.ink2,
+                            )
+                            Box(Modifier.weight(1f).height(1.dp).background(c.line))
+                            Text("${events.size}", style = ReelType.mono(10f), color = c.ink2)
+                        }
+                    }
+                    items(events.size, key = { idx ->
+                        val rel = events[idx]
+                        "list_ev_${date}_${rel.item.id}_${rel.episode?.uniqueId ?: "film"}"
+                    }) { idx ->
+                        val release = events[idx]
+                        ReleaseRow(
+                            release = release,
+                            onClick = { onOpen(release.item) },
+                            onRemind = { reminderFor = release.item },
+                            modifier = Modifier.padding(horizontal = 18.dp),
+                        )
+                    }
+                }
             }
         }
     }
