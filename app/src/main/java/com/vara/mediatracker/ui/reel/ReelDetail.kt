@@ -561,9 +561,12 @@ fun ReelDetail(
                     if (!atTop) return Offset.Zero
                 }
                 val next = (collapse - delta / collapsePx).coerceIn(0f, 1f)
-                val used = (next - collapse) * collapsePx
+                // Consumed delta carries the same sign as `available` (negative when the finger
+                // drags up). Returning the opposite sign made the page list scroll by twice the
+                // drag while the header was still folding.
+                val consumed = -(next - collapse) * collapsePx
                 collapse = next
-                return Offset(0f, used)
+                return Offset(0f, consumed)
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
