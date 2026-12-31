@@ -115,10 +115,10 @@ class MainActivity : ComponentActivity() {
         pendingShortcut = intent?.getStringExtra(EXTRA_SHORTCUT)
         enableEdgeToEdge()
         setContent {
-            var currentThemePreset by remember { mutableIntStateOf(container.preferences.themePreset) }
+            var currentThemePreset by remember { mutableIntStateOf(container.preferences.themePreset.takeIf { it in 0..2 } ?: 0) }
             var currentThemeMode by remember { mutableIntStateOf(container.preferences.themeMode) }
 
-            ReelTheme(themeMode = currentThemeMode) {
+            ReelTheme(themeMode = currentThemeMode, directionIndex = currentThemePreset) {
                 // Single app-wide clock so countdown labels stay live without each
                 // card owning its own ticker coroutine.
                 CompositionLocalProvider(LocalNowMillis provides rememberNowMillis()) {
@@ -129,6 +129,11 @@ class MainActivity : ComponentActivity() {
                             onThemeModeChanged = { newMode ->
                                 container.preferences.themeMode = newMode
                                 currentThemeMode = newMode
+                            },
+                            directionIndex = currentThemePreset,
+                            onDirectionChanged = { newDirection ->
+                                container.preferences.themePreset = newDirection
+                                currentThemePreset = newDirection
                             },
                             initialMediaId = pendingOpenMedia,
                             onInitialMediaOpened = { pendingOpenMedia = null },

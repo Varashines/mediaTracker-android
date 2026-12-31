@@ -199,7 +199,7 @@ fun ReelHome(
             }
         }
 
-        if (home.comingSoonItems.isNotEmpty()) {
+        if (home.loaded) {
             item {
                 ReelSectionHead(
                     title = "Coming soon",
@@ -208,17 +208,38 @@ fun ReelHome(
                     modifier = Modifier.padding(horizontal = 18.dp),
                 )
             }
-            item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(home.comingSoonItems, key = { it.id }) { item ->
-                        ReelPosterCard(
-                            item = item,
-                            subtitle = comingSoonLabel(item, core),
-                            badge = core.badges[item.id]?.badge,
-                            onClick = { onOpen(item) },
+            if (home.comingSoonItems.isNotEmpty()) {
+                item {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(home.comingSoonItems, key = { it.id }) { item ->
+                            ReelPosterCard(
+                                item = item,
+                                subtitle = comingSoonLabel(item, core),
+                                badge = core.badges[item.id]?.badge,
+                                onClick = { onOpen(item) },
+                            )
+                        }
+                    }
+                }
+            } else {
+                item {
+                    Column(
+                        Modifier
+                            .padding(horizontal = 16.dp)
+                            .fillMaxWidth()
+                            .clip(ReelShapes.card)
+                            .background(c.surface)
+                            .padding(14.dp)
+                    ) {
+                        Text("Nothing on the horizon", style = ReelType.body(13.5f, FontWeight.W600), color = c.ink)
+                        Text(
+                            "Upcoming seasons and release dates from your library show up here once their dates are known.",
+                            style = ReelType.body(12f),
+                            color = c.ink2,
+                            modifier = Modifier.padding(top = 3.dp),
                         )
                     }
                 }

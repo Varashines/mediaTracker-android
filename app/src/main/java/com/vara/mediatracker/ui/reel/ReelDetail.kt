@@ -525,12 +525,12 @@ fun ReelDetail(
             }
             if (seasons.isNotEmpty()) {
                 item {
-                    Row(
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .padding(horizontal = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         seasons.forEach { s ->
                             val eps = ordered.filter { it.seasonNumber == s }

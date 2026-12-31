@@ -105,7 +105,7 @@ fun ReelChip(
     onClick: (() -> Unit)? = null,
 ) {
     val c = Reel.colors
-    val shape = RoundedCornerShape(if (small) 10.dp else 12.dp)
+    val shape = if (small) RoundedCornerShape(10.dp) else ReelShapes.chip
     val bg = if (selected) c.pc else c.s2
     val fg = if (selected) c.onPc else c.ink
     Row(
@@ -196,7 +196,7 @@ fun ReelButton(
 ) {
     val c = Reel.colors
     val height = if (small) 38.dp else 50.dp
-    val shape = RoundedCornerShape(if (small) 16.dp else 22.dp)
+    val shape = if (small) ReelShapes.buttonSmall else ReelShapes.button
     val bg = when (style) {
         ReelButtonStyle.Primary -> c.pri
         ReelButtonStyle.Tonal -> c.pc
@@ -530,7 +530,7 @@ fun ReelField(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val c = Reel.colors
-    val shape = RoundedCornerShape(14.dp)
+    val shape = ReelShapes.field
     BasicTextField(
         value = value,
         onValueChange = onValueChange,

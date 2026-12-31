@@ -159,7 +159,7 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         .mapLatest { withContext(Dispatchers.Default) { computeHome(it) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeData())
 
-    private fun computeHome(core: LibraryCore): HomeData {
+    private suspend fun computeHome(core: LibraryCore): HomeData {
         val items = core.items
         val episodesByShow = core.episodesByShow
         val badges = core.badges
@@ -199,12 +199,34 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         val resumeIds = resumeItems.map { it.id }.toSet()
         // Resolve each candidate's next-airing instant once, then filter and sort on it.
         // The previous version recomputed the instant a second time inside the sort.
+        // Seasons with a future air date are a second source for Coming soon. TMDB often knows a
+        // show's next season date before any episode row exists for it, and without this fallback
+        // those titles never leave the library for the Home rail.
+        val seasonAirByShow: Map<String, List<Date>> = runCatching {
+            container.database.seasonDao().getAllSeasons()
+        }.getOrDefault(emptyList()).mapNotNull { season ->
+            val day = season.airDate?.take(10)?.takeIf { it.length >= 10 } ?: return@mapNotNull null
+            val date = runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(day) }.getOrNull()
+                ?: return@mapNotNull null
+            if (!date.after(now)) return@mapNotNull null
+            season.showId to date
+        }.groupBy({ it.first }, { it.second })
+
         val comingSoonItems = items.asSequence()
             .filter { !it.isSoftDeleted && !resumeIds.contains(it.id) }
             .mapNotNull { item ->
                 val key = if (item.type.contains("TV", ignoreCase = true)) MediaIds.tvShowKey(item.id) else null
-                val instant = HomeEligibility.nextAiringInstant(item, key?.let { episodesByShow[it] }.orEmpty(), now)
-                if (HomeEligibility.isComingSoonAt(item, instant, now)) instant to item else null
+                val episodes = key?.let { episodesByShow[it] }.orEmpty()
+                val direct = HomeEligibility.nextAiringInstant(item, episodes, now)
+                val instant = direct?.takeIf { it.after(now) }
+                    ?: key?.let { k -> seasonAirByShow[k]?.minByOrNull { it.time } }
+                // A finished show with an announced next season is the most common "coming soon"
+                // there is, so Completed is allowed when a future date exists. Dropped, On hold
+                // and Disliked titles stay out.
+                val soon = HomeEligibility.isComingSoonAt(item, instant, now) ||
+                    (item.state.equals("Completed", ignoreCase = true) &&
+                        instant != null && instant.after(now) && !Taste.isDislike(item.taste))
+                if (soon) instant to item else null
             }
             .sortedBy { it.first?.time ?: Long.MAX_VALUE }
             .take(15)
