@@ -638,7 +638,8 @@ private fun ReelDetailBody(
                         }
                     }
             ) {
-                Column(Modifier.fillMaxWidth().onSizeChanged { expandedHeaderPx = it.height }) {
+                // Start the hero below the opaque status bar so the cover is not hidden under it.
+                Column(Modifier.fillMaxWidth().onSizeChanged { expandedHeaderPx = it.height }.statusBarsPadding()) {
             // Backdrop with the back button; the poster overlaps its lower edge without leaving a gap.
                 Box(Modifier.fillMaxWidth().stageAlpha(reveal, 0f, 0.35f)) {
                     Box(Modifier.fillMaxWidth().height(176.dp).background(c.s3)) {
@@ -665,7 +666,6 @@ private fun ReelDetailBody(
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .statusBarsPadding()
                                 .padding(start = 12.dp, top = 8.dp)
                                 .size(42.dp)
                                 .clip(CircleShape)
@@ -676,7 +676,7 @@ private fun ReelDetailBody(
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(21.dp))
                         }
                         Row(
-                            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 12.dp, top = 8.dp),
+                            modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp, top = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Box(

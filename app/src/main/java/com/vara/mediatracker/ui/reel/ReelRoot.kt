@@ -98,9 +98,12 @@ import com.vara.mediatracker.ui.common.AppToast
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.ui.platform.LocalConfiguration
 
 private sealed interface ReelOverlay {
     data class Detail(val item: MediaItemEntity) : ReelOverlay
@@ -500,6 +503,20 @@ fun ReelRoot(
                 },
             )
         }
+
+        // Opaque status-bar backdrop. Android 15+ always makes the system bar transparent, so
+        // content (the scrolling Home list, the detail hero backdrop) would otherwise slide under
+        // the status icons and hide them. Paint the page colour over the inset above everything;
+        // the wide layout keeps the nav rail's dock colour starting at the rail's width.
+        val wideLayout = LocalConfiguration.current.screenWidthDp >= 840
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .windowInsetsTopHeight(WindowInsets.statusBars)
+                .then(if (wideLayout) Modifier.padding(start = 76.dp) else Modifier)
+                .background(Reel.colors.bg)
+        )
     }
 }
 
