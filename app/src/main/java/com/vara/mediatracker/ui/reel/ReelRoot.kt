@@ -1,6 +1,8 @@
 package com.vara.mediatracker.ui.reel
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -105,14 +107,52 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.platform.LocalConfiguration
 
+/**
+ * Overlay routes store titles by id rather than by entity, so the stack can be written to saved
+ * instance state and resolved again after recreation (system theme switch, process death).
+ */
 private sealed interface ReelOverlay {
-    data class Detail(val item: MediaItemEntity) : ReelOverlay
-    data class Titles(val title: String, val items: List<MediaItemEntity>) : ReelOverlay
-    data class ComingSoon(val items: List<MediaItemEntity>) : ReelOverlay
+    data class Detail(val itemId: String) : ReelOverlay
+    data class Titles(val title: String, val itemIds: List<String>) : ReelOverlay
+    data class ComingSoon(val itemIds: List<String>) : ReelOverlay
     data object Search : ReelOverlay
     data object History : ReelOverlay
     data class Settings(val openKeys: Boolean = false) : ReelOverlay
 }
+
+private fun encodeOverlay(overlay: ReelOverlay): String = when (overlay) {
+    is ReelOverlay.Detail -> "detail|${Uri.encode(overlay.itemId)}"
+    is ReelOverlay.Titles ->
+        "titles|${Uri.encode(overlay.title)}|${overlay.itemIds.joinToString(",") { Uri.encode(it) }}"
+    is ReelOverlay.ComingSoon ->
+        "coming_soon|${overlay.itemIds.joinToString(",") { Uri.encode(it) }}"
+    ReelOverlay.Search -> "search"
+    ReelOverlay.History -> "history"
+    is ReelOverlay.Settings -> "settings|${if (overlay.openKeys) "1" else "0"}"
+}
+
+private fun decodeIds(raw: String): List<String> =
+    if (raw.isEmpty()) emptyList() else raw.split(",").map { Uri.decode(it) }
+
+private fun decodeOverlay(encoded: String): ReelOverlay? {
+    val parts = encoded.split("|")
+    return when (parts.firstOrNull()) {
+        "detail" -> parts.getOrNull(1)?.let { ReelOverlay.Detail(Uri.decode(it)) }
+        "titles" -> parts.getOrNull(1)?.let { title ->
+            ReelOverlay.Titles(Uri.decode(title), decodeIds(parts.getOrNull(2).orEmpty()))
+        }
+        "coming_soon" -> ReelOverlay.ComingSoon(decodeIds(parts.getOrNull(1).orEmpty()))
+        "search" -> ReelOverlay.Search
+        "history" -> ReelOverlay.History
+        "settings" -> ReelOverlay.Settings(parts.getOrNull(1) == "1")
+        else -> null
+    }
+}
+
+private val OverlayStackSaver = listSaver<List<ReelOverlay>, String>(
+    save = { stack -> stack.map(::encodeOverlay) },
+    restore = { saved -> saved.mapNotNull(::decodeOverlay) },
+)
 
 /**
  * The redesigned app shell: four bottom destinations (Home, Library, Calendar, Explore) and a
@@ -134,9 +174,10 @@ fun ReelRoot(
     val core by libraryVm.core.collectAsStateWithLifecycle()
     val home by libraryVm.home.collectAsStateWithLifecycle()
     val library = core.items
+    val itemsById = remember(library) { library.associateBy { it.id } }
 
     var tab by rememberSaveable { mutableIntStateOf(REEL_TAB_HOME) }
-    var stack by remember { mutableStateOf(listOf<ReelOverlay>()) }
+    var stack by rememberSaveable(stateSaver = OverlayStackSaver) { mutableStateOf(listOf<ReelOverlay>()) }
     val overlay = stack.lastOrNull()
     // Remember which way the stack moved on this recomposition: pushes slide forward,
     // pops slide back. Kept beside the stack so every transition uses one definition.
@@ -156,7 +197,7 @@ fun ReelRoot(
     LaunchedEffect(initialMediaId, library) {
         val id = initialMediaId ?: return@LaunchedEffect
         if (library.isEmpty()) return@LaunchedEffect
-        library.firstOrNull { it.id == id }?.let { stack = listOf(ReelOverlay.Detail(it)) }
+        library.firstOrNull { it.id == id }?.let { stack = listOf(ReelOverlay.Detail(it.id)) }
         onInitialMediaOpened()
     }
 
@@ -164,6 +205,13 @@ fun ReelRoot(
     LaunchedEffect(home.resumeItems.firstOrNull()?.id, home.resumeItems.size) {
         val next = home.resumeItems.firstOrNull()
         UpNextShortcut.update(context, next, next?.let { nextEpisodeSubtitleCompat(it, core) })
+    }
+
+    val topDetailId = (overlay as? ReelOverlay.Detail)?.itemId
+    LaunchedEffect(topDetailId, core.loaded) {
+        if (topDetailId != null && core.loaded && topDetailId !in itemsById) {
+            stack = stack.dropLast(1)
+        }
     }
 
     BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
@@ -179,10 +227,10 @@ fun ReelRoot(
         }
     }
 
-    val openDetail: (MediaItemEntity) -> Unit = { stack = stack + ReelOverlay.Detail(it) }
+    val openDetail: (MediaItemEntity) -> Unit = { stack = stack + ReelOverlay.Detail(it.id) }
     val openSearch: () -> Unit = { stack = stack + ReelOverlay.Search }
     val openTitles: (String, List<MediaItemEntity>) -> Unit = { title, items ->
-        stack = stack + ReelOverlay.Titles(title, items)
+        stack = stack + ReelOverlay.Titles(title, items.map { it.id })
     }
 
     val sectionHolder = rememberSaveableStateHolder()
@@ -201,7 +249,7 @@ fun ReelRoot(
                     onSearch = openSearch,
                     onSettings = { stack = listOf(ReelOverlay.Settings()) },
                     onCalendar = { tab = REEL_TAB_CALENDAR },
-                    onSeeComingSoon = { stack = stack + ReelOverlay.ComingSoon(home.comingSoonItems) },
+                    onSeeComingSoon = { stack = stack + ReelOverlay.ComingSoon(home.comingSoonItems.map { it.id }) },
                 )
                 REEL_TAB_LIBRARY -> ReelLibrary(core = core, onOpen = openDetail, onSearch = openSearch)
                 REEL_TAB_CALENDAR -> ReelCalendar(container = container, core = core, onOpen = openDetail)
@@ -228,8 +276,8 @@ fun ReelRoot(
     }
 
     fun overlayStateKey(current: ReelOverlay): String = when (current) {
-        is ReelOverlay.Detail -> "detail_${current.item.id}"
-        is ReelOverlay.Titles -> "titles_${current.title}_${current.items.size}"
+        is ReelOverlay.Detail -> "detail_${current.itemId}"
+        is ReelOverlay.Titles -> "titles_${current.title}_${current.itemIds.size}"
         is ReelOverlay.ComingSoon -> "coming_soon"
         ReelOverlay.Search -> "search"
         ReelOverlay.History -> "history"
@@ -240,27 +288,29 @@ fun ReelRoot(
     fun OverlayHost(current: ReelOverlay) {
         overlayHolder.SaveableStateProvider(overlayStateKey(current)) {
         when (current) {
-            is ReelOverlay.Detail -> ReelDetail(
-                item = current.item,
-                container = container,
-                badge = core.badges[current.item.id]?.badge,
-                onBack = { stack = stack.dropLast(1) },
-                onOpenMedia = { stack = stack + ReelOverlay.Detail(it) },
-                onRemoved = { removed ->
-                    stack = stack.dropLast(1)
-                    undoRemoved = removed
-                    undoToken += 1
-                },
-            )
+            is ReelOverlay.Detail -> itemsById[current.itemId]?.let { item ->
+                ReelDetail(
+                    item = item,
+                    container = container,
+                    badge = core.badges[item.id]?.badge,
+                    onBack = { stack = stack.dropLast(1) },
+                    onOpenMedia = { stack = stack + ReelOverlay.Detail(it.id) },
+                    onRemoved = { removed ->
+                        stack = stack.dropLast(1)
+                        undoRemoved = removed
+                        undoToken += 1
+                    },
+                )
+            }
             is ReelOverlay.Titles -> ReelTitlesScreen(
                 title = current.title,
-                items = current.items,
+                items = current.itemIds.mapNotNull { itemsById[it] },
                 core = core,
                 onBack = { stack = stack.dropLast(1) },
                 onOpen = openDetail,
             )
             is ReelOverlay.ComingSoon -> ReelComingSoon(
-                items = current.items,
+                items = current.itemIds.mapNotNull { itemsById[it] },
                 core = core,
                 onBack = { stack = stack.dropLast(1) },
                 onOpen = openDetail,
@@ -268,7 +318,7 @@ fun ReelRoot(
             ReelOverlay.Search -> ReelSearch(
                 container = container,
                 library = library,
-                onOpen = { stack = stack + ReelOverlay.Detail(it) },
+                onOpen = { stack = stack + ReelOverlay.Detail(it.id) },
                 onBack = { stack = stack.dropLast(1) },
                 onOpenSettings = { stack = listOf(ReelOverlay.Settings(openKeys = true)) },
             )
@@ -418,18 +468,20 @@ fun ReelRoot(
                         Box(Modifier.fillMaxSize().zIndex(z)) {
                             when (current) {
                                 null -> Box(Modifier.fillMaxSize())
-                                is ReelOverlay.Detail -> CompactDetailArrival(
-                                    item = current.item,
-                                    container = container,
-                                    badge = core.badges[current.item.id]?.badge,
-                                    onBack = { stack = stack.dropLast(1) },
-                                    onOpenMedia = { stack = stack + ReelOverlay.Detail(it) },
-                                    onRemoved = { removed ->
-                                        stack = stack.dropLast(1)
-                                        undoRemoved = removed
-                                        undoToken += 1
-                                    },
-                                )
+                                is ReelOverlay.Detail -> itemsById[current.itemId]?.let { item ->
+                                    CompactDetailArrival(
+                                        item = item,
+                                        container = container,
+                                        badge = core.badges[item.id]?.badge,
+                                        onBack = { stack = stack.dropLast(1) },
+                                        onOpenMedia = { stack = stack + ReelOverlay.Detail(it.id) },
+                                        onRemoved = { removed ->
+                                            stack = stack.dropLast(1)
+                                            undoRemoved = removed
+                                            undoToken += 1
+                                        },
+                                    )
+                                }
                                 else -> OverlayHost(current)
                             }
                         }

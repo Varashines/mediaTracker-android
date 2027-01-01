@@ -67,6 +67,9 @@ internal const val EXTRA_OPEN_MEDIA = "com.vara.mediatracker.extra.OPEN_MEDIA"
 
 private const val CalendarTab = 4
 
+private const val STATE_OPEN_MEDIA = "pending_open_media"
+private const val STATE_SHORTCUT = "pending_shortcut"
+
 class MainActivity : ComponentActivity() {
 
     private val container: AppContainer by lazy { (application as MediaTrackerApp).container }
@@ -108,13 +111,24 @@ class MainActivity : ComponentActivity() {
         pendingShortcut = intent.getStringExtra(EXTRA_SHORTCUT)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_OPEN_MEDIA, pendingOpenMedia)
+        outState.putString(STATE_SHORTCUT, pendingShortcut)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Before super.onCreate: the theme swap has to happen while the window is still being
         // created, or the splash is dismissed into a frame of the wrong background.
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        pendingOpenMedia = intent?.getStringExtra(EXTRA_OPEN_MEDIA)
-        pendingShortcut = intent?.getStringExtra(EXTRA_SHORTCUT)
+        if (savedInstanceState != null) {
+            pendingOpenMedia = savedInstanceState.getString(STATE_OPEN_MEDIA)
+            pendingShortcut = savedInstanceState.getString(STATE_SHORTCUT)
+        } else {
+            pendingOpenMedia = intent?.getStringExtra(EXTRA_OPEN_MEDIA)
+            pendingShortcut = intent?.getStringExtra(EXTRA_SHORTCUT)
+        }
         // Draw edge to edge: both system bars are transparent and the app's own
         // surfaces paint behind them (the list, the dock and detail backdrops all
         // run to the physical edges of the screen).
@@ -161,9 +175,15 @@ class MainActivity : ComponentActivity() {
                                 currentThemePreset = newDirection
                             },
                             initialMediaId = pendingOpenMedia,
-                            onInitialMediaOpened = { pendingOpenMedia = null },
+                            onInitialMediaOpened = {
+                                pendingOpenMedia = null
+                                intent?.removeExtra(EXTRA_OPEN_MEDIA)
+                            },
                             initialShortcut = pendingShortcut,
-                            onInitialShortcutHandled = { pendingShortcut = null }
+                            onInitialShortcutHandled = {
+                                pendingShortcut = null
+                                intent?.removeExtra(EXTRA_SHORTCUT)
+                            }
                         )
                         // The app's only feedback channel. `AppToast.show` has always worked and
                         // its host was always built — it was just never composed, so every sync,
