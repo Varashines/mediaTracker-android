@@ -83,6 +83,7 @@ fun ReelSearch(
     var trending by remember { mutableStateOf(emptyList<TMDBSearchItem>()) }
     var adding by remember { mutableStateOf<String?>(null) }
     var retryToken by remember { mutableStateOf(0) }
+    var offline by remember { mutableStateOf(false) }
     var recent by remember { mutableStateOf(container.preferences.recentSearches) }
     var typeFilter by rememberSaveable { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
@@ -97,16 +98,14 @@ fun ReelSearch(
     }
 
     val owned = remember(library) { library.associateBy { it.id } }
-    val local = remember(library, query) {
-        if (query.isBlank()) emptyList()
-        else library.filter { it.title.contains(query.trim(), ignoreCase = true) }.take(12)
+    val visibleLocal = remember(library, query, typeFilter) {
+        filterLocalTitles(library, query, typeFilter)
     }
     fun typeAccepts(isTv: Boolean): Boolean = when (typeFilter) {
         1 -> !isTv
         2 -> isTv
         else -> true
     }
-    val visibleLocal = remember(local, typeFilter) { local.filter { typeAccepts(it.isTv()) } }
     val visibleRemote = remember(remote, typeFilter) { remote.filter { typeAccepts(it.media_type == "tv") } }
     val visibleTrending = remember(trending, typeFilter) { trending.filter { typeAccepts(it.media_type == "tv") } }
     val typeLabel = when (typeFilter) {
@@ -128,12 +127,14 @@ fun ReelSearch(
             return@LaunchedEffect
         }
         state = SearchState.Searching
+        offline = false
         delay(350)
         val result = container.tmdbClient().searchMulti(term)
         val items = result.getOrNull()?.results.orEmpty()
             .filter { it.media_type == "movie" || it.media_type == "tv" }
             .take(20)
         remote = items
+        offline = result.exceptionOrNull() is java.io.IOException
         state = when {
             result.isFailure -> SearchState.Failed
             items.isEmpty() -> SearchState.NoMatches
@@ -244,14 +245,6 @@ fun ReelSearch(
         }
 
         when (state) {
-            SearchState.NeedsKey -> {
-                ReelEmptyState(
-                    title = "Add a TMDB key",
-                    body = "Searching TMDB needs an API key. Add yours in Settings → Keys, then come back here.",
-                ) {
-                    ReelButton("Open Settings", onClick = onOpenSettings)
-                }
-            }
             SearchState.Idle -> {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -322,67 +315,132 @@ fun ReelSearch(
                     modifier = Modifier.padding(20.dp),
                 )
             }
-            SearchState.Searching -> {
-                Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { ReelSpinner() }
-            }
-            SearchState.Failed -> {
-                ReelEmptyState(title = "Search failed", body = "TMDB did not answer. Check your connection and try again.") {
-                    ReelButton("Try again", onClick = { retryToken++ }, style = ReelButtonStyle.Soft, small = true)
-                }
-            }
-            SearchState.NoMatches -> {
-                if (visibleLocal.isEmpty()) {
-                    ReelEmptyState(
-                        title = "No matches",
-                        body = "Nothing in your library or on TMDB matches “${query.trim()}” among $typeLabel.",
-                    )
-                }
-            }
-            SearchState.Results -> Unit
-        }
-
-        val showResults = state == SearchState.Results || (state == SearchState.NoMatches && visibleLocal.isNotEmpty())
-        if (showResults && visibleLocal.isEmpty() && visibleRemote.isEmpty()) {
-            Text(
-                "No $typeLabel in these results — try All or the other type.",
-                style = ReelType.body(13f),
-                color = c.ink2,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
-            )
-        }
-        if (showResults && (visibleLocal.isNotEmpty() || visibleRemote.isNotEmpty())) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = navBottom + 30.dp),
-            ) {
-                if (visibleLocal.isNotEmpty()) {
-                    item { ReelKicker("In your library", modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)) }
-                    items(visibleLocal, key = { "l_${it.id}" }) { item ->
-                        Box(Modifier.animateItem()) {
-                            SearchOwnedRow(item, core = null, onClick = { keyboard?.hide(); onOpen(item) })
+            else -> {
+                // Local matches are always shown for a real query, even while TMDB is searching,
+                // offline, or unconfigured. Remote state only controls the section below them.
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = navBottom + 30.dp),
+                ) {
+                    if (visibleLocal.isNotEmpty()) {
+                        item { ReelKicker("In your library", modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)) }
+                        items(visibleLocal, key = { "l_${it.id}" }) { item ->
+                            Box(Modifier.animateItem()) {
+                                SearchOwnedRow(item, core = null, onClick = { keyboard?.hide(); onOpen(item) })
+                            }
                         }
                     }
-                }
-                if (visibleRemote.isNotEmpty()) {
-                    item { ReelKicker("From TMDB", modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)) }
-                    items(visibleRemote, key = { "r_${it.media_type}_${it.id}" }) { result ->
-                        val id = remoteId(result)
-                        Box(Modifier.animateItem()) {
-                        SearchRow(
-                            title = result.title ?: result.name.orEmpty(),
-                            meta = remoteMeta(result),
-                            posterPath = result.poster_path,
-                            owned = owned[id] != null,
-                            adding = adding == id,
-                            onOpen = { addOrOpen(result) },
-                            onAdd = { addOrOpen(result) },
-                        )
+
+                    when (state) {
+                        SearchState.Searching -> {
+                            item {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ReelSpinner(Modifier.size(20.dp))
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        if (visibleLocal.isEmpty()) "Searching TMDB…" else "Searching TMDB for more…",
+                                        style = ReelType.body(12.5f),
+                                        color = c.ink2,
+                                    )
+                                }
+                            }
                         }
+                        SearchState.Failed -> {
+                            item {
+                                val title = if (offline) "You're offline" else "Search failed"
+                                val body = if (visibleLocal.isEmpty()) {
+                                    "No titles in your library match “${query.trim()}” among $typeLabel. " +
+                                        (if (offline) "Reconnect to search TMDB." else "TMDB did not answer — try again.")
+                                } else {
+                                    if (offline) "Showing matches from your library. Reconnect to search TMDB."
+                                    else "Showing matches from your library. TMDB did not answer — try again."
+                                }
+                                ReelEmptyState(title = title, body = body) {
+                                    ReelButton("Try again", onClick = { retryToken++ }, style = ReelButtonStyle.Soft, small = true)
+                                }
+                            }
+                        }
+                        SearchState.NeedsKey -> {
+                            item {
+                                val body = if (visibleLocal.isEmpty()) {
+                                    "No titles in your library match “${query.trim()}” among $typeLabel. " +
+                                        "Add a TMDB key in Settings → Keys to search beyond your library."
+                                } else {
+                                    "Add a TMDB key in Settings → Keys to search beyond your library."
+                                }
+                                ReelEmptyState(title = "Add a TMDB key", body = body) {
+                                    ReelButton("Open Settings", onClick = onOpenSettings)
+                                }
+                            }
+                        }
+                        SearchState.Results -> {
+                            if (visibleRemote.isNotEmpty()) {
+                                item { ReelKicker("From TMDB", modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)) }
+                                items(visibleRemote, key = { "r_${it.media_type}_${it.id}" }) { result ->
+                                    val id = remoteId(result)
+                                    Box(Modifier.animateItem()) {
+                                        SearchRow(
+                                            title = result.title ?: result.name.orEmpty(),
+                                            meta = remoteMeta(result),
+                                            posterPath = result.poster_path,
+                                            owned = owned[id] != null,
+                                            adding = adding == id,
+                                            onOpen = { addOrOpen(result) },
+                                            onAdd = { addOrOpen(result) },
+                                        )
+                                    }
+                                }
+                            } else {
+                                item {
+                                    Text(
+                                        "No $typeLabel on TMDB for this search — try All or the other type.",
+                                        style = ReelType.body(13f),
+                                        color = c.ink2,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 18.dp),
+                                    )
+                                }
+                            }
+                        }
+                        SearchState.NoMatches -> {
+                            if (visibleLocal.isEmpty()) {
+                                item {
+                                    ReelEmptyState(
+                                        title = "No matches",
+                                        body = "Nothing in your library or on TMDB matches “${query.trim()}” among $typeLabel.",
+                                    )
+                                }
+                            }
+                        }
+                        else -> Unit
                     }
                 }
             }
         }
     }
+}
+
+internal fun filterLocalTitles(
+    library: List<MediaItemEntity>,
+    query: String,
+    typeFilter: Int,
+): List<MediaItemEntity> {
+    val term = query.trim()
+    if (term.length < 2) return emptyList()
+    return library.asSequence()
+        .filter { it.title.contains(term, ignoreCase = true) }
+        .filter {
+            when (typeFilter) {
+                1 -> !it.isTv()
+                2 -> it.isTv()
+                else -> true
+            }
+        }
+        .take(12)
+        .toList()
 }
 
 private fun remoteMeta(result: TMDBSearchItem): String {
