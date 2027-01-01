@@ -185,6 +185,7 @@ fun ReelRoot(
     val navBack = stack.size < lastStackDepth
     SideEffect { lastStackDepth = stack.size }
     val context = LocalContext.current
+    val expandedLayout = LocalConfiguration.current.screenWidthDp >= 840
 
     LaunchedEffect(initialShortcut) {
         when (initialShortcut) {
@@ -264,8 +265,8 @@ fun ReelRoot(
         AnimatedContent(
             targetState = current,
             transitionSpec = {
-                (fadeIn(tween(240)) + slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it / 16 })
-                    .togetherWith(fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { -it / 16 })
+                (fadeIn(tween(ReelMotion.STANDARD)) + slideInHorizontally(tween(ReelMotion.MEDIUM, easing = FastOutSlowInEasing)) { it / 16 })
+                    .togetherWith(fadeOut(tween(ReelMotion.QUICK)) + slideOutHorizontally(tween(ReelMotion.EXIT)) { -it / 16 })
                     .using(SizeTransform(clip = false))
             },
             label = "sectionTabs",
@@ -350,7 +351,7 @@ fun ReelRoot(
     ) {
         CompositionLocalProvider(LocalReelOverlayOpen provides (overlay != null)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val expanded = maxWidth >= 840.dp
+            val expanded = expandedLayout
             if (expanded) {
                 Row(Modifier.fillMaxSize()) {
                     ReelNavRail(
@@ -368,8 +369,8 @@ fun ReelRoot(
                             AnimatedContent(
                                 targetState = overlay,
                                 transitionSpec = {
-                                    (fadeIn(tween(240)) + slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it / 8 })
-                                        .togetherWith(fadeOut(tween(200)))
+                                    (fadeIn(tween(ReelMotion.STANDARD)) + slideInHorizontally(tween(ReelMotion.MEDIUM, easing = FastOutSlowInEasing)) { it / 8 })
+                                        .togetherWith(fadeOut(tween(ReelMotion.SHORT)))
                                         .using(SizeTransform(clip = false))
                                 },
                                 label = "detailPane",
@@ -385,10 +386,10 @@ fun ReelRoot(
                                     // underneath is already there and stays still. Forward: the
                                     // new screen slides in over the still, existing one.
                                     val exit = slideOutHorizontally(
-                                        tween(280, easing = FastOutSlowInEasing)
+                                        tween(ReelMotion.MEDIUM, easing = FastOutSlowInEasing)
                                     ) { it }
                                     val enter = slideInHorizontally(
-                                        tween(300, easing = FastOutSlowInEasing)
+                                        tween(ReelMotion.ENTER, easing = FastOutSlowInEasing)
                                     ) { it }
                                     if (navBack) {
                                         EnterTransition.None togetherWith exit
@@ -423,8 +424,8 @@ fun ReelRoot(
                     }
                     AnimatedVisibility(
                         visible = overlay == null,
-                        enter = fadeIn(tween(200)) + slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 3 },
-                        exit = fadeOut(tween(160)) + slideOutVertically(tween(220, easing = FastOutSlowInEasing)) { it / 3 },
+                        enter = fadeIn(tween(ReelMotion.SHORT)) + slideInVertically(tween(ReelMotion.PANEL, easing = FastOutSlowInEasing)) { it / 3 },
+                        exit = fadeOut(tween(ReelMotion.FAST)) + slideOutVertically(tween(ReelMotion.EXIT, easing = FastOutSlowInEasing)) { it / 3 },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     ) {
                         ReelNavBar(
@@ -446,15 +447,15 @@ fun ReelRoot(
                             // Back: only the top screen leaves — a detail sheet slides down, any
                             // other screen slides out to the right — revealing the still list.
                             val exit = if (from is ReelOverlay.Detail) {
-                                slideOutVertically(tween(300, easing = FastOutSlowInEasing)) { it }
+                                slideOutVertically(tween(ReelMotion.ENTER, easing = FastOutSlowInEasing)) { it }
                             } else {
-                                slideOutHorizontally(tween(280, easing = FastOutSlowInEasing)) { it }
+                                slideOutHorizontally(tween(ReelMotion.MEDIUM, easing = FastOutSlowInEasing)) { it }
                             }
                             when {
                                 navBack -> EnterTransition.None togetherWith exit
                                 target is ReelOverlay.Detail -> EnterTransition.None togetherWith ExitTransition.None
                                 else -> slideInHorizontally(
-                                    tween(300, easing = FastOutSlowInEasing)
+                                    tween(ReelMotion.ENTER, easing = FastOutSlowInEasing)
                                 ) { it } togetherWith ExitTransition.None
                             }.using(SizeTransform(clip = false))
                         },
@@ -560,13 +561,12 @@ fun ReelRoot(
         // content (the scrolling Home list, the detail hero backdrop) would otherwise slide under
         // the status icons and hide them. Paint the page colour over the inset above everything;
         // the wide layout keeps the nav rail's dock colour starting at the rail's width.
-        val wideLayout = LocalConfiguration.current.screenWidthDp >= 840
         Box(
             Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .windowInsetsTopHeight(WindowInsets.statusBars)
-                .then(if (wideLayout) Modifier.padding(start = REEL_NAV_RAIL_WIDTH) else Modifier)
+                .then(if (expandedLayout) Modifier.padding(start = REEL_NAV_RAIL_WIDTH) else Modifier)
                 .background(Reel.colors.bg)
         )
     }
@@ -647,7 +647,7 @@ private fun ReelTitlesScreen(
             "${items.size} ${if (items.size == 1) "title" else "titles"}".uppercase(),
             style = ReelType.mono(10.5f),
             color = c.ink2,
-            modifier = Modifier.padding(horizontal = 26.dp).padding(bottom = 4.dp),
+            modifier = Modifier.padding(horizontal = ReelSpacing.page).padding(bottom = 4.dp),
         )
         if (items.isEmpty()) {
             ReelEmptyState(title = "Nothing here", body = "No titles in this list yet.")
@@ -713,7 +713,7 @@ private fun ReelWelcome(onFindSomething: () -> Unit, onLookAround: () -> Unit) {
             .background(c.bg)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 26.dp + navBottom),
+            .padding(start = ReelSpacing.page, end = ReelSpacing.page, top = 26.dp, bottom = 26.dp + navBottom),
     ) {
         Box(
             modifier = Modifier

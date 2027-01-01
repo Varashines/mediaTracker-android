@@ -10,7 +10,9 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.compose.ui.graphics.toArgb
 import com.vara.mediatracker.R
+import com.vara.mediatracker.ui.reel.reelColorsForContext
 
 /**
  * Every notification the app posts, in one place.
@@ -30,6 +32,18 @@ object Notify {
 
     /** One button on a notification. Built by the caller, which owns the action's meaning. */
     data class Action(val label: String, val intent: PendingIntent)
+
+
+    /** Notification accent follows the active Reel direction and theme mode. */
+    private fun themedAccent(context: Context): Int {
+        val prefs = context.getSharedPreferences("media_tracker_prefs", Context.MODE_PRIVATE)
+        val colors = reelColorsForContext(
+            context,
+            directionIndex = prefs.getInt("theme_preset", 0),
+            themeMode = prefs.getInt("theme_mode", 1),
+        )
+        return colors.pri.toArgb()
+    }
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -84,7 +98,7 @@ object Notify {
         val builder = NotificationCompat.Builder(context, channel)
             // The Reel brand mark (the film-strip glyph from the adaptive icon).
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setColor(0xFFB3261E.toInt())
+            .setColor(themedAccent(context))
             .setSubText("MediaTracker")
             .setContentTitle(title)
             .setContentText(text)

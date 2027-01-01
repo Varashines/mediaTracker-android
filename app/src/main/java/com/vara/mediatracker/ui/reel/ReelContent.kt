@@ -63,6 +63,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -71,6 +73,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -358,7 +361,7 @@ fun ReelNavBar(
                             .width(48.dp)
                             .height(26.dp)
                             .clip(RoundedCornerShape(13.dp))
-                            .background(animateColorAsState(if (on) c.pc else Color.Transparent, tween(180), label = "navPill").value),
+                            .background(animateColorAsState(if (on) c.pc else Color.Transparent, tween(ReelMotion.QUICK), label = "navPill").value),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -413,7 +416,7 @@ fun ReelNavRail(
                         .width(46.dp)
                         .height(27.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(animateColorAsState(if (on) c.pc else Color.Transparent, tween(180), label = "railPill").value),
+                        .background(animateColorAsState(if (on) c.pc else Color.Transparent, tween(ReelMotion.QUICK), label = "railPill").value),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -449,40 +452,45 @@ fun ReelSearchField(
     placeholder: String,
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
+    focusRequester: FocusRequester? = null,
+    onSearch: (() -> Unit)? = null,
 ) {
     val c = Reel.colors
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(40.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .height(46.dp)
+            .clip(RoundedCornerShape(23.dp))
             .background(c.s2)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Icons.Outlined.Search, null, tint = c.ink2, modifier = Modifier.size(17.dp))
+        Icon(Icons.Outlined.Search, null, tint = c.ink2, modifier = Modifier.size(19.dp))
         BasicTextField(
             value = query,
             onValueChange = onQueryChange,
             singleLine = true,
-            textStyle = ReelType.body(13f, FontWeight.W500).copy(color = c.ink),
+            textStyle = ReelType.body(13.5f, FontWeight.W600).copy(color = c.ink),
             cursorBrush = SolidColor(c.pri),
-            modifier = Modifier.weight(1f),
+            keyboardOptions = KeyboardOptions(
+                imeAction = if (onSearch != null) ImeAction.Search else ImeAction.Default,
+            ),
+            keyboardActions = KeyboardActions(onSearch = { onSearch?.invoke() }),
+            modifier = Modifier.weight(1f).then(
+                if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier,
+            ),
             decorationBox = { inner ->
                 Box {
-                    if (query.isEmpty()) Text(placeholder, style = ReelType.body(13f, FontWeight.W500), color = c.ink2)
+                    if (query.isEmpty()) {
+                        Text(placeholder, style = ReelType.body(13.5f, FontWeight.W500), color = c.ink2)
+                    }
                     inner()
                 }
             },
         )
         trailing?.invoke()
     }
-}
-
-@Composable
-fun ReelInlineText(text: String, modifier: Modifier = Modifier, style: TextStyle, color: Color = Reel.colors.ink) {
-    Text(text, modifier = modifier, style = style, color = color)
 }
 
 @Composable
@@ -495,19 +503,6 @@ fun ReelSpinner(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ReelBackHeader(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
-    ReelTopBar(title = title, onBack = onBack, actions = actions)
-}
-
-@Composable
-fun ReelCloseButton(onClick: () -> Unit) {
-    ReelIconBtn(Icons.Outlined.Close, onClick, size = 32.dp, contentDescription = "Close")
-}
-
-/**
- * The phone top bar from the study: a mono kicker over a serif page title, actions on the right.
- */
-@Composable
 fun ReelPageHeader(
     kicker: String,
     title: String,
@@ -518,7 +513,7 @@ fun ReelPageHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 2.dp),
+            .padding(start = ReelSpacing.page, end = 8.dp, top = 4.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -541,7 +536,7 @@ fun ReelPageHeader(
 fun ReelEmptyState(title: String, body: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
     val c = Reel.colors
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = ReelSpacing.page, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

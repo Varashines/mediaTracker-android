@@ -32,7 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.ViewList
+import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -158,7 +158,7 @@ fun ReelCalendar(
     fun Header() {
         ReelPageHeader(kicker = "Release radar", title = "Calendar") {
             ReelIconBtn(
-                if (listMode) Icons.Outlined.CalendarMonth else Icons.Outlined.ViewList,
+                if (listMode) Icons.Outlined.CalendarMonth else Icons.AutoMirrored.Outlined.ViewList,
                 { listMode = !listMode },
                 style = if (listMode) IconBtnStyle.Tonal else IconBtnStyle.Soft,
                 contentDescription = if (listMode) "Month grid" else "List the whole month",
@@ -225,11 +225,11 @@ fun ReelCalendar(
                 targetState = currentMonth,
                 transitionSpec = {
                     if (monthSlide >= 0) {
-                        (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 3 } + fadeIn(tween(200)))
-                            .togetherWith(slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { -it / 3 } + fadeOut(tween(160)))
+                        (slideInHorizontally(tween(ReelMotion.PANEL, easing = FastOutSlowInEasing)) { it / 3 } + fadeIn(tween(ReelMotion.SHORT)))
+                            .togetherWith(slideOutHorizontally(tween(ReelMotion.EXIT, easing = FastOutSlowInEasing)) { -it / 3 } + fadeOut(tween(ReelMotion.FAST)))
                     } else {
-                        (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it / 3 } + fadeIn(tween(200)))
-                            .togetherWith(slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 3 } + fadeOut(tween(160)))
+                        (slideInHorizontally(tween(ReelMotion.PANEL, easing = FastOutSlowInEasing)) { -it / 3 } + fadeIn(tween(ReelMotion.SHORT)))
+                            .togetherWith(slideOutHorizontally(tween(ReelMotion.EXIT, easing = FastOutSlowInEasing)) { it / 3 } + fadeOut(tween(ReelMotion.FAST)))
                     }
                 },
                 label = "calendarMonth",
@@ -273,7 +273,7 @@ fun ReelCalendar(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
+    Box(Modifier.reelScreen()) {
         if (!listMode) {
             Column(Modifier.fillMaxSize()) {
                 Header()
@@ -304,7 +304,7 @@ fun ReelCalendar(
                                 group = group,
                                 onClick = { onOpen(group.item) },
                                 onRemind = { reminderFor = group.item },
-                                modifier = Modifier.padding(horizontal = 18.dp),
+                                modifier = Modifier.padding(horizontal = ReelSpacing.page),
                             )
                         }
                     }
@@ -330,7 +330,7 @@ fun ReelCalendar(
                             "$monthCount ${if (monthCount == 1) "release" else "releases"} in ${monthTitle(currentMonth)}".uppercase(),
                             style = ReelType.mono(10f),
                             color = c.ink2,
-                            modifier = Modifier.padding(horizontal = 18.dp).padding(top = 6.dp, bottom = 2.dp),
+                            modifier = Modifier.padding(horizontal = ReelSpacing.page).padding(top = 6.dp, bottom = 2.dp),
                         )
                     }
                     monthEvents.forEach { (date, events) ->
@@ -339,7 +339,7 @@ fun ReelCalendar(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(c.bg)
-                                    .padding(horizontal = 18.dp)
+                                    .padding(horizontal = ReelSpacing.page)
                                     .padding(top = 14.dp, bottom = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -360,7 +360,7 @@ fun ReelCalendar(
                                 group = group,
                                 onClick = { onOpen(group.item) },
                                 onRemind = { reminderFor = group.item },
-                                modifier = Modifier.padding(horizontal = 18.dp),
+                                modifier = Modifier.padding(horizontal = ReelSpacing.page),
                             )
                         }
                     }

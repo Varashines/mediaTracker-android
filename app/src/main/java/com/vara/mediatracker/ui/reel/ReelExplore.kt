@@ -98,7 +98,7 @@ fun ReelExplore(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
+    Column(Modifier.reelScreen()) {
         ReelPageHeader(
             kicker = if (tab == 0) "Browse your library" else "${smart.size} smart · ${manual.size} manual",
             title = "Explore",

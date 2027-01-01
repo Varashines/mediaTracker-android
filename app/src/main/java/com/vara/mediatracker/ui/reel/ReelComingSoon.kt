@@ -41,13 +41,13 @@ fun ReelComingSoon(
 ) {
     val c = Reel.colors
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
+    Column(Modifier.reelScreen()) {
         ReelTopBar(title = "Coming soon", onBack = onBack)
         Text(
             "${items.size} ${if (items.size == 1) "title" else "titles"} on the way".uppercase(),
             style = ReelType.mono(10.5f),
             color = c.ink2,
-            modifier = Modifier.padding(horizontal = 26.dp).padding(bottom = 6.dp),
+            modifier = Modifier.padding(horizontal = ReelSpacing.page).padding(bottom = 6.dp),
         )
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

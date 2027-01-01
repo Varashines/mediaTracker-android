@@ -118,7 +118,7 @@ internal fun ReelKeys(container: AppContainer, onBack: () -> Unit) {
     val tmdbConnected = tmdbKey.isNotBlank()
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().padding(bottom = navBottom)) {
+    Column(Modifier.reelScreen().padding(bottom = navBottom)) {
         ReelTopBar(title = "Keys", onBack = {
             prefs.saveCredentials(supabaseUrl, supabaseAnonKey, syncKey, tmdbKey)
             onBack()

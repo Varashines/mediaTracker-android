@@ -1,5 +1,6 @@
 package com.vara.mediatracker.ui.reel
 
+import com.vara.mediatracker.ui.common.rememberHaptics
 import androidx.compose.foundation.background
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -242,6 +243,7 @@ fun ReelChip(
     onClick: (() -> Unit)? = null,
 ) {
     val c = Reel.colors
+    val haptics = rememberHaptics()
     val shape = if (small) RoundedCornerShape(9.dp) else ReelShapes.chip
     val bg = if (selected) c.pc else c.s2
     val fg = if (selected) c.onPc else c.ink
@@ -251,7 +253,7 @@ fun ReelChip(
             .clip(shape)
             .background(bg)
             .semantics { this.selected = selected }
-            .then(if (onClick != null) Modifier.reelClickable(pressScale = 0.94f, role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.reelClickable(pressScale = 0.94f, role = Role.Button) { haptics.tap(); onClick() } else Modifier)
             .padding(horizontal = if (small) 9.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -276,6 +278,7 @@ fun ReelSegmented(
     primary: Boolean = false,
 ) {
     val c = Reel.colors
+    val haptics = rememberHaptics()
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
@@ -297,12 +300,12 @@ fun ReelSegmented(
                                 primary -> c.pri
                                 else -> c.surface
                             },
-                            animationSpec = tween(180),
+                            animationSpec = tween(ReelMotion.QUICK),
                             label = "segmentedBg",
                         ).value
                     )
                     .semantics { this.selected = on }
-                    .reelClickable(pressScale = 0.95f, role = Role.Tab) { onSelect(index) },
+                    .reelClickable(pressScale = 0.95f, role = Role.Tab) { haptics.tap(); onSelect(index) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -430,7 +433,7 @@ fun ReelCheckCircle(
     upcoming: Boolean = false,
 ) {
     val c = Reel.colors
-    val bg by animateColorAsState(if (checked) c.pri else Color.Transparent, tween(200), label = "checkBg")
+    val bg by animateColorAsState(if (checked) c.pri else Color.Transparent, tween(ReelMotion.SHORT), label = "checkBg")
     val fg = when {
         checked -> c.onPri
         upcoming -> c.pri
@@ -471,7 +474,7 @@ fun ReelCheckCircle(
 fun ReelMeter(progress: Float, modifier: Modifier = Modifier, track: Color, fill: Color, height: Dp = 6.dp) {
     val shown by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(260),
+        animationSpec = tween(ReelMotion.PANEL),
         label = "meterFill",
     )
     Box(
@@ -493,8 +496,9 @@ fun ReelMeter(progress: Float, modifier: Modifier = Modifier, track: Color, fill
 @Composable
 fun ReelSwitch(checked: Boolean, modifier: Modifier = Modifier, onCheckedChange: (Boolean) -> Unit) {
     val c = Reel.colors
-    val track by animateColorAsState(if (checked) c.pri else c.s3, tween(200), label = "switchTrack")
-    val knob by animateColorAsState(if (checked) c.onPri else c.outline, tween(200), label = "switchKnob")
+    val haptics = rememberHaptics()
+    val track by animateColorAsState(if (checked) c.pri else c.s3, tween(ReelMotion.SHORT), label = "switchTrack")
+    val knob by animateColorAsState(if (checked) c.onPri else c.outline, tween(ReelMotion.SHORT), label = "switchKnob")
     val pos by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "switchPos")
     val travel = with(LocalDensity.current) { (42.dp - 6.dp - 18.dp).toPx() }
     Box(
@@ -504,7 +508,7 @@ fun ReelSwitch(checked: Boolean, modifier: Modifier = Modifier, onCheckedChange:
                 role = Role.Switch
                 toggleableState = ToggleableState(checked)
             }
-            .reelClickable(pressScale = 0.9f, shape = RoundedCornerShape(22.dp)) { onCheckedChange(!checked) },
+            .reelClickable(pressScale = 0.9f, shape = RoundedCornerShape(22.dp)) { haptics.toggle(); onCheckedChange(!checked) },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -588,8 +592,7 @@ fun ReelTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(46.dp)
-            .padding(horizontal = 8.dp),
+            .padding(start = ReelSpacing.page, end = 8.dp, top = 4.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -600,7 +603,7 @@ fun ReelTopBar(
         }
         ReelAutoTitle(
             text = title,
-            maxSize = 32f,
+            maxSize = 28f,
             minSize = 15f,
             maxLines = 1,
             color = c.ink,
@@ -765,3 +768,8 @@ fun ReelField(
 
 /** Width of the expanded-layout navigation rail; shared with the status-bar backdrop in ReelRoot. */
 val REEL_NAV_RAIL_WIDTH = 76.dp
+
+/** Root modifier for a full-screen Reel surface: page colour, edge-to-edge insets. */
+@Composable
+fun Modifier.reelScreen(): Modifier =
+    this.fillMaxSize().background(Reel.colors.bg).statusBarsPadding()

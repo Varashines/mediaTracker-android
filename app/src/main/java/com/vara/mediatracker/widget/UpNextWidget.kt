@@ -44,7 +44,10 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.vara.mediatracker.EXTRA_OPEN_MEDIA
+import androidx.compose.ui.graphics.toArgb
 import com.vara.mediatracker.MainActivity
+import com.vara.mediatracker.ui.reel.ULTRAVIOLET_DIRECTION
+import com.vara.mediatracker.ui.reel.reelColorsForContext
 
 /**
  * The one widget: what is up next, with a poster.
@@ -90,15 +93,17 @@ fun UpNextWidgetContent() {
     val accentHex = prefs[UpNextWidgetState.accent] ?: "#B3261E"
     val compact = size.width < 220.dp
 
-    // The Reel palette, chosen by the launcher's night mode.
+    // Persisted from the app's active Reel direction/theme mode by UpNextWidgetUpdater.
+    // The fallback covers the tiny window before the updater has written a snapshot.
     val night = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
         Configuration.UI_MODE_NIGHT_YES
-    val bg = Color(if (night) 0xFF15161C.toInt() else 0xFFFDFAF2.toInt())
-    val ink = Color(if (night) 0xFFF5F0E4.toInt() else 0xFF1B1812.toInt())
-    val ink2 = Color(if (night) 0xFFB5AF9F.toInt() else 0xFF5A5346.toInt())
-    val accent = Color(if (night) 0xFFF2C14E.toInt() else 0xFF8A5A00.toInt())
-    val badgeBg = Color(if (night) 0xFF4A3908.toInt() else 0xFFFFE0A0.toInt())
-    val badgeFg = Color(if (night) 0xFFFFE3A6.toInt() else 0xFF2C1F00.toInt())
+    val fallback = reelColorsForContext(context, ULTRAVIOLET_DIRECTION, if (night) 1 else 2)
+    val bg = Color(prefs[UpNextWidgetState.themeBg] ?: fallback.bg.toArgb())
+    val ink = Color(prefs[UpNextWidgetState.themeInk] ?: fallback.ink.toArgb())
+    val ink2 = Color(prefs[UpNextWidgetState.themeInk2] ?: fallback.ink2.toArgb())
+    val accent = Color(prefs[UpNextWidgetState.themeAccent] ?: fallback.pri.toArgb())
+    val badgeBg = Color(prefs[UpNextWidgetState.themeBadgeBg] ?: fallback.pc.toArgb())
+    val badgeFg = Color(prefs[UpNextWidgetState.themeBadgeFg] ?: fallback.onPc.toArgb())
 
     val openIntent = Intent(context, MainActivity::class.java).apply {
         mediaId?.let { putExtra(EXTRA_OPEN_MEDIA, it) }

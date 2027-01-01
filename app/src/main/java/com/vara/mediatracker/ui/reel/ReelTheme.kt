@@ -1,5 +1,7 @@
 package com.vara.mediatracker.ui.reel
 
+import android.content.Context
+import android.content.res.Configuration
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +32,25 @@ const val DAYLIGHT_DIRECTION = 1
 const val PEONY_DIRECTION = 2
 const val EVERGREEN_DIRECTION = 3
 const val LAST_REEL_DIRECTION = EVERGREEN_DIRECTION
+
+/** Shared layout metrics so every Reel screen aligns to the same page gutters. */
+object ReelSpacing {
+    val page = 16.dp
+}
+
+/** Shared motion durations so transitions across screens feel like one system. */
+object ReelMotion {
+    const val FAST = 160
+    const val QUICK = 180
+    const val SHORT = 200
+    const val EXIT = 220
+    const val STANDARD = 240
+    const val PANEL = 260
+    const val MEDIUM = 280
+    const val ENTER = 300
+    const val SLOW = 320
+    const val LONG = 520
+}
 
 @Immutable
 data class ReelColors(
@@ -216,6 +237,17 @@ fun reelColorsFor(direction: Int, dark: Boolean): ReelColors = when (direction) 
     PEONY_DIRECTION -> if (dark) PeonyDark else PeonyLight
     EVERGREEN_DIRECTION -> if (dark) EvergreenDark else EvergreenLight
     else -> if (dark) UltravioletDark else UltravioletLight
+}
+
+/** Resolve the active Reel palette outside composition (widgets, notifications). */
+fun reelColorsForContext(context: Context, directionIndex: Int, themeMode: Int): ReelColors {
+    val dark = when (themeMode) {
+        1 -> true
+        2 -> false
+        else -> (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+    }
+    return reelColorsFor(directionIndex.coerceIn(ULTRAVIOLET_DIRECTION, LAST_REEL_DIRECTION), dark)
 }
 
 val LocalReelColors = staticCompositionLocalOf { UltravioletLight }

@@ -6,6 +6,8 @@ import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import com.vara.mediatracker.MediaTrackerApp
 import com.vara.mediatracker.ui.home.UpNextResolver
+import com.vara.mediatracker.ui.reel.reelColorsForContext
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -25,6 +27,11 @@ object UpNextWidgetUpdater {
         if (ids.isEmpty()) return@withContext
 
         val app = context.applicationContext as? MediaTrackerApp ?: return@withContext
+        val palette = reelColorsForContext(
+            context,
+            directionIndex = app.container.preferences.themePreset,
+            themeMode = app.container.preferences.themeMode,
+        )
         val item = runCatching { UpNextResolver.resolve(app.container) }.getOrNull()
         val poster = item?.let { next ->
             UpNextPosterCache.ensure(context, next.mediaId, next.posterUrl)
@@ -34,6 +41,12 @@ object UpNextWidgetUpdater {
             updateAppWidgetState(context, PreferencesGlanceStateDefinition, id) { current ->
                 current.toMutablePreferences().apply {
                     clear()
+                    this[UpNextWidgetState.themeBg] = palette.bg.toArgb()
+                    this[UpNextWidgetState.themeInk] = palette.ink.toArgb()
+                    this[UpNextWidgetState.themeInk2] = palette.ink2.toArgb()
+                    this[UpNextWidgetState.themeAccent] = palette.pri.toArgb()
+                    this[UpNextWidgetState.themeBadgeBg] = palette.pc.toArgb()
+                    this[UpNextWidgetState.themeBadgeFg] = palette.onPc.toArgb()
                     if (item == null) {
                         this[UpNextWidgetState.hasData] = false
                     } else {

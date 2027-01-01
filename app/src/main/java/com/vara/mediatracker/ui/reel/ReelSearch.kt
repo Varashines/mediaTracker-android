@@ -188,51 +188,34 @@ fun ReelSearch(
     }
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
+    Column(Modifier.reelScreen()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 16.dp, top = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = ReelSpacing.page, end = ReelSpacing.page, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             ReelIconBtn(Icons.Outlined.Close, onBack, style = IconBtnStyle.Soft, contentDescription = "Close search")
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(46.dp)
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(23.dp))
-                    .background(c.s2)
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(Icons.Outlined.Search, null, tint = c.ink2, modifier = Modifier.size(19.dp))
-                Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) {
-                        Text("Search films & shows", style = ReelType.body(13.5f, FontWeight.W500), color = c.ink2)
+            ReelSearchField(
+                query = query,
+                onQueryChange = { query = it.take(80) },
+                placeholder = "Search films & shows",
+                modifier = Modifier.weight(1f),
+                focusRequester = focus,
+                onSearch = {
+                    submitQuery(query)
+                    keyboard?.hide()
+                },
+                trailing = {
+                    if (query.isNotEmpty()) {
+                        Icon(
+                            Icons.Outlined.Close,
+                            "Clear",
+                            tint = c.ink2,
+                            modifier = Modifier.size(18.dp).reelClickable(pressScale = 0.85f) { query = "" },
+                        )
                     }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it.take(80) },
-                        singleLine = true,
-                        textStyle = ReelType.body(13.5f, FontWeight.W600).copy(color = c.ink),
-                        cursorBrush = SolidColor(c.pri),
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
-                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = {
-                            submitQuery(query)
-                            keyboard?.hide()
-                        }),
-                        modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                    )
-                }
-                if (query.isNotEmpty()) {
-                    Icon(
-                        Icons.Outlined.Close,
-                        "Clear",
-                        tint = c.ink2,
-                        modifier = Modifier.size(18.dp).reelClickable(pressScale = 0.85f) { query = "" },
-                    )
-                }
-            }
+                },
+            )
         }
 
         Box(Modifier.padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 2.dp)) {
@@ -326,7 +309,7 @@ fun ReelSearch(
                         item { ReelKicker("In your library", modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)) }
                         items(visibleLocal, key = { "l_${it.id}" }) { item ->
                             Box(Modifier.animateItem()) {
-                                SearchOwnedRow(item, core = null, onClick = { keyboard?.hide(); onOpen(item) })
+                                SearchOwnedRow(item, onClick = { keyboard?.hide(); onOpen(item) })
                             }
                         }
                     }
@@ -450,7 +433,7 @@ private fun remoteMeta(result: TMDBSearchItem): String {
 }
 
 @Composable
-private fun SearchOwnedRow(item: MediaItemEntity, core: com.vara.mediatracker.ui.common.LibraryCore?, onClick: () -> Unit) {
+private fun SearchOwnedRow(item: MediaItemEntity, onClick: () -> Unit) {
     val c = Reel.colors
     Row(
         modifier = Modifier.fillMaxWidth().reelClickable(pressScale = 0.985f, onClick = onClick).padding(vertical = 8.dp),

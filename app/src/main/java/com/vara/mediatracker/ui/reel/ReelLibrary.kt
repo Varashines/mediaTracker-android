@@ -33,7 +33,7 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Sort
+import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -136,7 +136,7 @@ fun ReelLibrary(
     val finished = remember(core.items) { core.items.count { it.state.equals("Completed", ignoreCase = true) } }
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
+    Column(Modifier.reelScreen()) {
         ReelPageHeader(
             kicker = "${core.items.size} titles · $finished finished",
             title = "Library",
@@ -219,7 +219,7 @@ fun ReelLibrary(
             ReelChip(
                 text = sortShortLabel(filters.sort),
                 small = true,
-                icon = Icons.Outlined.Sort,
+                icon = Icons.AutoMirrored.Outlined.Sort,
                 onClick = {
                     val index = LibraryFilters.SORTS.indexOf(filters.sort)
                     filters = filters.copy(sort = LibraryFilters.SORTS[(index + 1) % LibraryFilters.SORTS.size])

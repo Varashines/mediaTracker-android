@@ -347,8 +347,8 @@ internal fun Modifier.tabEnter(tab: Int): Modifier {
     LaunchedEffect(tab) {
         alpha.snapTo(0f)
         shift.snapTo(14f)
-        launch { alpha.animateTo(1f, androidx.compose.animation.core.tween(200)) }
-        shift.animateTo(0f, androidx.compose.animation.core.tween(220))
+        launch { alpha.animateTo(1f, androidx.compose.animation.core.tween(ReelMotion.SHORT)) }
+        shift.animateTo(0f, androidx.compose.animation.core.tween(ReelMotion.EXIT))
     }
     return this.graphicsLayer {
         this.alpha = alpha.value

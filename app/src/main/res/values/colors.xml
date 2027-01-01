@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#B3261E</color>
-    <!-- Matches the default (Mac) palette's page colour, so the splash does not flash a
+    <!-- Matches the default Ultraviolet palette's page colour, so the splash does not flash a
          different shade before the Compose theme paints. -->
-    <color name="splash_background">#F3EFE4</color>
+    <color name="splash_background">#F5F1FF</color>
 </resources>

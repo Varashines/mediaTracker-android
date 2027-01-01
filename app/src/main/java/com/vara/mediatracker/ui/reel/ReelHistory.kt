@@ -124,13 +124,13 @@ fun ReelHistory(
     val byDay = remember(entries) { entries.groupBy { it.at.take(10) } }
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
+    Column(Modifier.reelScreen()) {
         ReelTopBar(title = "Watch history", onBack = onBack)
         Text(
             if (entries.isEmpty()) "Nothing logged yet" else "${entries.size} ${if (entries.size == 1) "watch" else "watches"}",
             style = ReelType.mono(10.5f),
             color = c.ink2,
-            modifier = Modifier.padding(horizontal = 26.dp).padding(bottom = 4.dp),
+            modifier = Modifier.padding(horizontal = ReelSpacing.page).padding(bottom = 4.dp),
         )
         if (entries.isEmpty()) {
             ReelEmptyState(

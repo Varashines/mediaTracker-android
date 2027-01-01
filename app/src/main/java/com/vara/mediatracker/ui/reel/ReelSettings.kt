@@ -247,7 +247,7 @@ private fun ReelSettingsRoot(
     }
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
+    Column(Modifier.reelScreen()) {
         ReelTopBar(title = "Settings", onBack = onBack)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -277,7 +277,6 @@ private fun ReelSettingsRoot(
                             options = listOf("System", "Light", "Dark"),
                             selected = selected,
                             onSelect = { index ->
-                                haptics.tap()
                                 onThemeModeChanged(
                                     when (index) {
                                         1 -> 2
@@ -295,7 +294,6 @@ private fun ReelSettingsRoot(
                         subtitle = if (detailPosterPalette) "Background and accents follow each title's poster" else "Using the app theme background",
                         trailing = {
                             ReelSwitch(detailPosterPalette) { on ->
-                                haptics.toggle()
                                 detailPosterPalette = on
                                 prefs.detailPosterPalette = on
                             }
@@ -319,7 +317,6 @@ private fun ReelSettingsRoot(
                         leading = Icons.Outlined.Notifications,
                         trailing = {
                             ReelSwitch(notificationsEnabled) { on ->
-                                haptics.toggle()
                                 notificationsEnabled = on
                                 prefs.notificationsEnabled = on
                                 if (on) {
@@ -435,7 +432,6 @@ private fun ReelSettingsRoot(
                             trailing = {
                                 ReelSwitch(backgroundSync) { on ->
                                     backgroundSync = on
-                                    haptics.toggle()
                                     SyncScheduler.setEnabled(context, on)
                                     if (on) SyncScheduler.syncNow(context)
                                 }

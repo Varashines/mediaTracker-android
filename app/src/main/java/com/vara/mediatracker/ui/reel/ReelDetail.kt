@@ -757,7 +757,7 @@ private fun ReelDetailBody(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 130.dp)
-                            .padding(horizontal = 18.dp),
+                            .padding(horizontal = ReelSpacing.page),
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(13.dp),
                     ) {
@@ -918,7 +918,7 @@ private fun ReelDetailBody(
                     labels = tabsList,
                     selected = pagerState.currentPage,
                     onSelect = { index -> goToTab(index) },
-                    modifier = Modifier.padding(horizontal = 18.dp).padding(top = 12.dp),
+                    modifier = Modifier.padding(horizontal = ReelSpacing.page).padding(top = 12.dp),
                 )
                 ReelDivider()
             }
@@ -988,7 +988,7 @@ private fun ReelDetailBody(
                     val total = seasonTotal(currentSeason)
                     val watched = seasonWatched(currentSeason)
                     Row(
-                        modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = 18.dp).padding(top = 14.dp),
+                        modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = ReelSpacing.page).padding(top = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
@@ -1034,8 +1034,8 @@ private fun ReelDetailBody(
                     AnimatedContent(
                         targetState = currentSeason,
                         transitionSpec = {
-                            (fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 12 })
-                                .togetherWith(fadeOut(tween(160)) + slideOutVertically(tween(200)) { -it / 12 })
+                            (fadeIn(tween(ReelMotion.EXIT)) + slideInVertically(tween(ReelMotion.STANDARD)) { it / 12 })
+                                .togetherWith(fadeOut(tween(ReelMotion.FAST)) + slideOutVertically(tween(ReelMotion.SHORT)) { -it / 12 })
                         },
                         label = "seasonEpisodes",
                         modifier = Modifier.fillMaxWidth(),
@@ -1080,7 +1080,7 @@ private fun ReelDetailBody(
         // Overview.
         if (live.overview.isNotBlank()) {
             item {
-                Column(Modifier.stageAlpha(reveal, 0.35f, 1f).tabEnter(page).padding(horizontal = 18.dp).padding(top = 18.dp)) {
+                Column(Modifier.stageAlpha(reveal, 0.35f, 1f).tabEnter(page).padding(horizontal = ReelSpacing.page).padding(top = 18.dp)) {
                     Text(
                         live.overview,
                         style = ReelType.body(12.5f),
@@ -1186,7 +1186,7 @@ private fun ReelDetailBody(
         // Film watch history.
         if (!isTv && (firstWatch != null || rewatchCount > 0)) {
             item {
-                Column(Modifier.padding(horizontal = 18.dp).padding(top = 18.dp)) {
+                Column(Modifier.padding(horizontal = ReelSpacing.page).padding(top = 18.dp)) {
                     Text("Your history", style = ReelType.display(22f), color = c.ink)
                     val firstLabel = firstWatch?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull()?.format(longDateFmt) }
                     if (firstLabel != null) {
@@ -1213,7 +1213,7 @@ private fun ReelDetailBody(
         if (cast.isNotEmpty()) {
             item {
                 Column(Modifier.stageAlpha(reveal, 0.35f, 1f).tabEnter(page).padding(top = 22.dp)) {
-                    ReelKicker("Cast", modifier = Modifier.padding(horizontal = 18.dp))
+                    ReelKicker("Cast", modifier = Modifier.padding(horizontal = ReelSpacing.page))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1231,7 +1231,7 @@ private fun ReelDetailBody(
         if ((isTv && page == 2) || (!isTv && page == 1)) {
             item {
                 Row(
-                    modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = 18.dp).padding(top = 20.dp, bottom = 12.dp),
+                    modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = ReelSpacing.page).padding(top = 20.dp, bottom = 12.dp),
                 ) {
                     Text("TMDB RECOMMENDS", style = ReelType.mono(10.5f), color = c.ink2)
                 }

@@ -115,53 +115,51 @@ fun ReelHome(
         }
     }
 
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().background(c.bg),
-        contentPadding = PaddingValues(top = statusTop, bottom = navBottom + 88.dp),
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    ReelKicker(todayLabel())
-                    Text("Up next", style = ReelType.display(32f), color = c.ink, modifier = Modifier.padding(top = 4.dp))
-                }
-                ReelIconBtn(Icons.Outlined.Search, onSearch, contentDescription = "Search")
-                Spacer(Modifier.width(6.dp))
-                if (cloudConnected) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(c.s2)
-                            .reelClickable(enabled = !syncing, pressScale = 0.88f) { syncNow() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (syncing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.2.dp,
-                                color = c.pri,
-                            )
-                        } else {
-                            Icon(
-                                Icons.Outlined.Cloud,
-                                contentDescription = "Sync with cloud",
-                                tint = c.ink,
-                                modifier = Modifier.size(21.dp),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(6.dp))
-                }
-                ReelAvatar(onClick = onSettings)
+    Column(Modifier.reelScreen()) {
+        // Pinned tab header, matching Library, Explore and Calendar.
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                ReelKicker(todayLabel())
+                Text("Up next", style = ReelType.display(32f), color = c.ink, modifier = Modifier.padding(top = 4.dp))
             }
+            ReelIconBtn(Icons.Outlined.Search, onSearch, contentDescription = "Search")
+            Spacer(Modifier.width(6.dp))
+            if (cloudConnected) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(c.s2)
+                        .reelClickable(enabled = !syncing, pressScale = 0.88f) { syncNow() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (syncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.2.dp,
+                            color = c.pri,
+                        )
+                    } else {
+                        Icon(
+                            Icons.Outlined.Cloud,
+                            contentDescription = "Sync with cloud",
+                            tint = c.ink,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(6.dp))
+            }
+            ReelAvatar(onClick = onSettings)
         }
-
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = navBottom + 88.dp),
+        ) {
         if (featured != null) {
             item {
                 Box(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) {
@@ -318,6 +316,7 @@ fun ReelHome(
                 }
             }
         }
+    }
     }
 
     reminderFor?.let { item ->
