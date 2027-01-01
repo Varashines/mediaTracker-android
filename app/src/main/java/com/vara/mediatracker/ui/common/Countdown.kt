@@ -24,8 +24,6 @@ import java.util.Locale
 
 // java.time formatters are immutable and thread-safe, so they are shared instead of
 // allocated per call — these run once per visible card on every countdown tick.
-private val MONTH_DAY_FORMAT = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
-private val WEEKDAY_DAY_FORMAT = DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())
 private val ISO_DAY_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
 
 /**
@@ -165,7 +163,7 @@ fun formatCountdownTimer(targetDate: Date, nowMillis: Long = System.currentTimeM
     if (diffDays <= 60) {
         return if (diffDays == 1) "in 1d" else "in ${diffDays}d"
     }
-    return MONTH_DAY_FORMAT.format(Instant.ofEpochMilli(targetDate.time).atZone(ZoneId.systemDefault()))
+    return LocaleDates.shortMonthDay(Instant.ofEpochMilli(targetDate.time).atZone(ZoneId.systemDefault()).toLocalDate())
 }
 /**
  * Today's date as `yyyy-MM-dd`, recomputed when the calendar day rolls over.
@@ -213,6 +211,6 @@ fun formatReleaseDay(dateString: String?, todayMillis: Long = System.currentTime
     return when (ChronoUnit.DAYS.between(today, date)) {
         0L -> "Today"
         1L -> "Tomorrow"
-        else -> WEEKDAY_DAY_FORMAT.format(date)
+        else -> LocaleDates.weekdayDate(date, separator = " ")
     }
 }

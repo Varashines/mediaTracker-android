@@ -7,7 +7,7 @@ import com.vara.mediatracker.data.model.EpisodeEntity
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
-import java.time.format.DateTimeFormatter
+import com.vara.mediatracker.ui.common.LocaleDates
 import java.util.Locale
 
 /** States in the order the Mac lists them. */
@@ -36,7 +36,10 @@ internal fun openingSeasonFor(episodes: List<EpisodeEntity>): Int {
 }
 
 /** Month cells for a Sunday-first grid, padded with nulls to whole weeks. */
-internal fun monthCells(month: YearMonth, firstDay: DayOfWeek = DayOfWeek.SUNDAY): List<LocalDate?> {
+internal fun monthCells(
+    month: YearMonth,
+    firstDay: DayOfWeek = com.vara.mediatracker.ui.common.LocaleDates.firstDayOfWeek(),
+): List<LocalDate?> {
     val cells = mutableListOf<LocalDate?>()
     val leading = (month.atDay(1).dayOfWeek.value - firstDay.value + 7) % 7
     repeat(leading) { cells.add(null) }
@@ -63,12 +66,10 @@ internal fun ReelBackHandler(enabled: Boolean, onBack: () -> Unit) {
     BackHandler(enabled = enabled && !LocalReelOverlayOpen.current, onBack = onBack)
 }
 
-private val indianDateFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
-
-/** "17 Feb 2022" for an ISO date or timestamp, or null when unparsable. */
-internal fun indianDate(iso: String?): String? {
+/** Region-formatted medium date for an ISO date or timestamp, or null when unparsable. */
+internal fun mediumDate(iso: String?): String? {
     val date = iso?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
-    return date.format(indianDateFmt)
+    return LocaleDates.mediumDate(date)
 }
 
 internal fun tasteEmoji(taste: String?): String = when {

@@ -112,6 +112,7 @@ import com.vara.mediatracker.data.badge.SmartBadge
 import com.vara.mediatracker.data.sync.PlannedRelease
 import com.vara.mediatracker.data.sync.ReleaseReminderPlanner
 import com.vara.mediatracker.data.sync.ReminderOverrides
+import com.vara.mediatracker.ui.common.LocaleDates
 import com.vara.mediatracker.ui.common.rememberCountdownText
 import com.vara.mediatracker.data.sync.EpisodeEnrichment
 import com.vara.mediatracker.di.AppContainer
@@ -138,12 +139,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 
-private val longDateFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
-
 internal fun episodesDateLabel(ep: EpisodeEntity): String? {
     val iso = ep.airstamp?.take(10) ?: ep.airDate ?: return null
     val date = runCatching { LocalDate.parse(iso.take(10)) }.getOrNull() ?: return null
-    return date.format(longDateFmt).uppercase(Locale.US)
+    return LocaleDates.mediumDate(date).uppercase(Locale.getDefault())
 }
 
 @Composable
@@ -546,7 +545,12 @@ private fun ReelDetailBody(
             onPrimary = { markNextOrMovie() }
         }
         isTv && nextTrackable != null -> {
-            val day = java.text.SimpleDateFormat("d MMM", Locale.US).format(nextAirsAt)
+            val day = nextAirsAt?.let {
+                LocaleDates.shortMonthDay(
+                    java.time.Instant.ofEpochMilli(it.time)
+                        .atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
+                )
+            }.orEmpty()
             primaryLabel = "${episodeCode(nextTrackable)} airs $day"
             primaryEnabled = false
             onPrimary = {}
@@ -1098,7 +1102,7 @@ private fun ReelDetailBody(
                 live.network?.let { facts += "Network" to it }
                 live.releaseDate?.take(10)?.let { iso ->
                     runCatching { LocalDate.parse(iso) }.getOrNull()?.let { date ->
-                        facts += "Released" to date.format(longDateFmt)
+                        facts += "Released" to LocaleDates.mediumDate(date)
                     }
                 }
                 if (seasons.isNotEmpty()) {
@@ -1110,16 +1114,16 @@ private fun ReelDetailBody(
                 if (directors.isNotEmpty()) facts += "Director" to directors.joinToString(", ")
                 live.releaseDate?.take(10)?.let { iso ->
                     runCatching { LocalDate.parse(iso) }.getOrNull()?.let { date ->
-                        facts += "Released" to date.format(longDateFmt)
+                        facts += "Released" to LocaleDates.mediumDate(date)
                     }
                 }
                 runtimeText(runtimeMin)?.let { facts += "Runtime" to it }
                 if (genres.isNotEmpty()) facts += "Genres" to genres.take(3).joinToString(", ")
             }
             if (isTv && ordered.isNotEmpty()) facts += "Progress" to "$watchedTotal of $totalEpisodes watched"
-            indianDate(firstWatch)?.let { facts += "First watched" to it }
+            mediumDate(firstWatch)?.let { facts += "First watched" to it }
             if (rewatchCount > 0) facts += "Rewatches" to rewatchCount.toString()
-            indianDate(live.dateAdded)?.let { facts += "Added" to it }
+            mediumDate(live.dateAdded)?.let { facts += "Added" to it }
             if (facts.isNotEmpty()) {
                 Column(
                     modifier = Modifier
@@ -1188,7 +1192,7 @@ private fun ReelDetailBody(
             item {
                 Column(Modifier.padding(horizontal = ReelSpacing.page).padding(top = 18.dp)) {
                     Text("Your history", style = ReelType.display(22f), color = c.ink)
-                    val firstLabel = firstWatch?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull()?.format(longDateFmt) }
+                    val firstLabel = firstWatch?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { LocaleDates.mediumDate(it) }
                     if (firstLabel != null) {
                         Text(
                             "First watched ${firstLabel}",

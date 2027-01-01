@@ -1,5 +1,6 @@
 package com.vara.mediatracker.ui.reel
 
+import com.vara.mediatracker.ui.common.LocaleDates
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -81,10 +82,10 @@ fun ReelAvatar(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
 // Reminders sheet
 // ---------------------------------------------------------------------------
 
-private val reminderDateFmt = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
-
 internal fun formatReminderDate(epochMillis: Long): String =
-    Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).toLocalDate().format(reminderDateFmt)
+    LocaleDates.mediumDate(
+        Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).toLocalDate(),
+    )
 
 @Composable
 fun RemindersSheet(

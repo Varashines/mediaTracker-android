@@ -56,6 +56,8 @@ import com.vara.mediatracker.data.model.MediaIds
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.common.LibraryCore
+import com.vara.mediatracker.ui.common.LocaleDates
+import com.vara.mediatracker.ui.common.rememberIs24HourFormat
 import java.time.LocalDate
 import java.time.YearMonth
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -124,6 +126,9 @@ fun ReelCalendar(
     onOpen: (MediaItemEntity) -> Unit,
 ) {
     val c = Reel.colors
+    val is24Hour = rememberIs24HourFormat()
+    val firstDayOfWeek = remember { LocaleDates.firstDayOfWeek() }
+    val weekdayInitials = remember { LocaleDates.weekdayInitials() }
     val today = remember { LocalDate.now() }
     var month by rememberSaveable { mutableStateOf(YearMonth.from(LocalDate.now()).toString()) }
     var monthSlide by remember { mutableIntStateOf(1) }
@@ -211,7 +216,7 @@ fun ReelCalendar(
     fun MonthBlock() {
         Column(Modifier.padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-                listOf("S", "M", "T", "W", "T", "F", "S").forEach { label ->
+                weekdayInitials.forEach { label ->
                     Text(
                         label,
                         style = ReelType.mono(9.5f),
@@ -235,7 +240,7 @@ fun ReelCalendar(
                 label = "calendarMonth",
             ) { shownMonth ->
                 Column {
-                    monthCells(shownMonth).chunked(7).forEach { week ->
+                    monthCells(shownMonth, firstDayOfWeek).chunked(7).forEach { week ->
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 2.5.dp),
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -305,6 +310,7 @@ fun ReelCalendar(
                                 onClick = { onOpen(group.item) },
                                 onRemind = { reminderFor = group.item },
                                 modifier = Modifier.padding(horizontal = ReelSpacing.page),
+                                is24Hour = is24Hour,
                             )
                         }
                     }
@@ -361,6 +367,7 @@ fun ReelCalendar(
                                 onClick = { onOpen(group.item) },
                                 onRemind = { reminderFor = group.item },
                                 modifier = Modifier.padding(horizontal = ReelSpacing.page),
+                                is24Hour = is24Hour,
                             )
                         }
                     }
@@ -457,6 +464,7 @@ internal fun ReleaseRow(
     onClick: () -> Unit,
     onRemind: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    is24Hour: Boolean = false,
 ) {
     val c = Reel.colors
     val item = group.item
@@ -473,12 +481,12 @@ internal fun ReleaseRow(
         grouped -> listOfNotNull(
             groupedEpisodeSummary(episodes),
             "${episodes.size} episodes",
-            episodes.first().airTime?.let { airTimeLabel(it) },
+            episodes.first().airTime?.let { airTimeLabel(it, is24Hour) },
         ).joinToString(" · ")
         ep != null -> listOfNotNull(
             "S${ep.seasonNumber} E${ep.episodeNumber}",
             runtimeText(ep.runtime),
-            airTimeLabel(ep.airTime),
+            airTimeLabel(ep.airTime, is24Hour),
         ).joinToString(" · ")
         else -> listOfNotNull("Film", yearOf(item)).joinToString(" · ")
     }

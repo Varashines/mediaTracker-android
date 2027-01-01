@@ -1,5 +1,7 @@
 package com.vara.mediatracker.ui.reel
 
+import com.vara.mediatracker.ui.common.LocaleDates
+import com.vara.mediatracker.ui.common.rememberIs24HourFormat
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -145,6 +147,7 @@ private fun ReelSettingsRoot(
 ) {
     val c = Reel.colors
     val context = LocalContext.current
+    val is24Hour = rememberIs24HourFormat()
     val prefs = container.preferences
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
@@ -371,14 +374,14 @@ private fun ReelSettingsRoot(
                             ReelDivider()
                             ReelRow(
                                 title = "Digest day",
-                                subtitle = weekdayName(digestWeekday),
+                                subtitle = LocaleDates.weekdayName(digestWeekday),
                                 trailingText = "Change",
                                 onClick = { digestSheet = "day" },
                             )
                             ReelDivider()
                             ReelRow(
                                 title = "Digest time",
-                                subtitle = clockLabel(digestTime),
+                                subtitle = LocaleDates.timeOfDay(digestTime, is24Hour),
                                 trailingText = "Change",
                                 onClick = { digestSheet = "time" },
                             )
@@ -558,7 +561,7 @@ private fun ReelSettingsRoot(
                     listOf(6, 8, 9, 12, 18, 19, 20, 21, 22).forEach { hour ->
                         val seconds = hour * 3600
                         ReelChip(
-                            text = clockLabel(seconds),
+                            text = LocaleDates.timeOfDay(seconds, is24Hour),
                             small = true,
                             selected = seconds == digestTime,
                             onClick = {
@@ -705,15 +708,3 @@ private fun DirectionPicker(selected: Int, dark: Boolean, onSelect: (Int) -> Uni
     }
 }
 
-private fun weekdayName(macWeekday: Int): String = listOf(
-    "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
-).getOrElse((macWeekday - 1).coerceIn(0, 6)) { "Monday" }
-
-private fun clockLabel(secondsOfDay: Int): String {
-    val totalMinutes = (secondsOfDay / 60).coerceIn(0, 24 * 60 - 1)
-    val hour24 = totalMinutes / 60
-    val minute = totalMinutes % 60
-    val suffix = if (hour24 >= 12) "PM" else "AM"
-    val hour12 = when (val h = hour24 % 12) { 0 -> 12; else -> h }
-    return String.format(java.util.Locale.US, "%d:%02d %s", hour12, minute, suffix)
-}

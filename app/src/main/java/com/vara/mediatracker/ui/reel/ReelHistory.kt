@@ -32,6 +32,7 @@ import com.vara.mediatracker.data.model.MediaIds
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.common.LibraryCore
+import com.vara.mediatracker.ui.common.LocaleDates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -54,18 +55,16 @@ private data class ReelHistoryEntry(
     val item: MediaItemEntity?,
 )
 
-private val historyDayFmt = DateTimeFormatter.ofPattern("EEE · d MMM", Locale.US)
-
 private fun historyDayLabel(day: String): String {
     val date = runCatching { LocalDate.parse(day) }.getOrNull() ?: return day
     val today = LocalDate.now()
     return when (date) {
         today -> "Today"
         today.minusDays(1) -> "Yesterday"
-        else -> {
-            val sameYear = date.year == today.year
-            val fmt = if (sameYear) historyDayFmt else DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
-            date.format(fmt)
+        else -> if (date.year == today.year) {
+            LocaleDates.weekdayDate(date, separator = " · ")
+        } else {
+            LocaleDates.mediumDate(date)
         }
     }
 }

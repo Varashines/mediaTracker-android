@@ -6,9 +6,9 @@ import com.vara.mediatracker.data.model.MediaIds
 import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.Taste
 import com.vara.mediatracker.ui.common.LibraryCore
+import com.vara.mediatracker.ui.common.LocaleDates
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal fun MediaItemEntity.isTv(): Boolean = type.contains("TV", ignoreCase = true)
@@ -50,13 +50,9 @@ internal fun yearOf(item: MediaItemEntity): String? {
     return raw.takeIf { it.length == 4 && it.all(Char::isDigit) }
 }
 
-private val shortDateFmt = DateTimeFormatter.ofPattern("d MMM", Locale.US)
-
-/** "19 JAN" for an ISO date. */
-internal fun shortDate(iso: String?): String? {
-    val date = iso?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() } ?: return null
-    return date.format(shortDateFmt).uppercase(Locale.US)
-}
+/** Region-formatted month/day, uppercase for the meta pill (e.g. "JAN 19" / "19 JAN"). */
+internal fun shortDate(iso: String?): String? =
+    LocaleDates.shortMonthDay(iso)?.uppercase(Locale.getDefault())
 
 /** The sub-line under a poster: "S2 E5 · 13/19" for shows, "FILM · LOVED" for films. */
 internal fun posterSubtitle(item: MediaItemEntity, core: LibraryCore): String? {
@@ -70,7 +66,7 @@ internal fun posterSubtitle(item: MediaItemEntity, core: LibraryCore): String? {
     val parts = mutableListOf("Film")
     if (Taste.isLove(item.taste)) parts += "Loved"
     else yearOf(item)?.let { parts += it }
-    return parts.joinToString(" · ").uppercase(Locale.US)
+    return parts.joinToString(" · ").uppercase(Locale.getDefault())
 }
 
 /** "S2 · 19 JAN" for a coming-soon rail card. */
@@ -87,26 +83,13 @@ internal fun comingSoonLabel(item: MediaItemEntity, core: LibraryCore): String? 
 
 internal fun watchedLabel(count: Int, total: Int): String = "$count of $total watched"
 
-private val todayFmt = DateTimeFormatter.ofPattern("EEE · d MMM", Locale.US)
+internal fun todayLabel(): String = LocaleDates.weekdayDate(LocalDate.now(), separator = " · ")
+internal fun dayTitle(date: LocalDate): String = LocaleDates.weekdayDate(date, separator = " ")
+internal fun monthTitle(month: java.time.YearMonth): String = LocaleDates.monthYear(month)
 
-internal fun todayLabel(): String = LocalDate.now().format(todayFmt)
-
-private val dayTitleFmt = DateTimeFormatter.ofPattern("EEE d MMM", Locale.US)
-private val monthFmt = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
-
-internal fun dayTitle(date: LocalDate): String = date.format(dayTitleFmt)
-internal fun monthTitle(month: java.time.YearMonth): String = month.format(monthFmt)
-
-/** Minutes of an ISO instant's time-of-day, or null. */
-internal fun airTimeLabel(hhmm: String?): String? {
-    if (hhmm.isNullOrBlank()) return null
-    val parts = hhmm.split(":")
-    val h = parts.getOrNull(0)?.toIntOrNull() ?: return null
-    val m = parts.getOrNull(1)?.toIntOrNull() ?: 0
-    val suffix = if (h >= 12) "PM" else "AM"
-    val hour12 = when (val v = h % 12) { 0 -> 12; else -> v }
-    return String.format(Locale.US, "%d:%02d %s", hour12, m, suffix)
-}
+/** Air time in the locale's order and the system's 12/24-hour preference. */
+internal fun airTimeLabel(hhmm: String?, is24Hour: Boolean): String? =
+    LocaleDates.time(hhmm, is24Hour)
 
 internal fun isoDateOf(date: LocalDate): String = date.toString()
 
@@ -129,9 +112,7 @@ internal fun nextReleaseLocalDate(item: MediaItemEntity, core: LibraryCore): Loc
     return parse(item.nextAiringInstant ?: item.releaseDate)
 }
 
-private val comingMonthFmt = DateTimeFormatter.ofPattern("MMM", Locale.US)
-
 internal fun releaseDayParts(item: MediaItemEntity, core: LibraryCore): Pair<String, String>? {
     val date = nextReleaseLocalDate(item, core) ?: return null
-    return date.dayOfMonth.toString() to date.format(comingMonthFmt).uppercase(Locale.US)
+    return date.dayOfMonth.toString() to LocaleDates.shortMonth(date).uppercase(Locale.getDefault())
 }
