@@ -110,6 +110,18 @@ object LibraryBackupService {
      * URI. Nothing needs `WRITE_EXTERNAL_STORAGE`, which has not been grantable for years anyway.
      */
     suspend fun export(container: AppContainer, context: Context): File = withContext(Dispatchers.IO) {
+        val bytes = exportJson(container)
+        val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val dir = File(context.cacheDir, "backups").apply { mkdirs() }
+        // Keep only the newest export; stale exports are deleted before writing a new one.
+        dir.listFiles()?.forEach { it.delete() }
+        val file = File(dir, "mediatracker-$stamp-${System.currentTimeMillis()}.json")
+        file.writeBytes(bytes)
+        file
+    }
+
+    /** Consistent JSON snapshot of the whole library, shared by manual and automatic backups. */
+    suspend fun exportJson(container: AppContainer): ByteArray = withContext(Dispatchers.IO) {
         // One Room transaction gives the file a consistent snapshot across media,
         // episodes, collections, and history instead of mixing six points in time.
         val backup = container.database.withTransaction {
@@ -146,13 +158,7 @@ object LibraryBackupService {
         check(bytes.size <= MAX_BACKUP_BYTES) {
             "This library is too large for a MediaTracker backup file"
         }
-        val stamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-        val dir = File(context.cacheDir, "backups").apply { mkdirs() }
-        // Keep only the newest export; stale exports are deleted before writing a new one.
-        dir.listFiles()?.forEach { it.delete() }
-        val file = File(dir, "mediatracker-$stamp-${System.currentTimeMillis()}.json")
-        file.writeBytes(bytes)
-        file
+        bytes
     }
 
     /**

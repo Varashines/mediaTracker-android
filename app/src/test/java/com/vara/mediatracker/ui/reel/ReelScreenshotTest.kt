@@ -50,7 +50,7 @@ class ReelScreenshotTest {
 }
 
 @androidx.compose.runtime.Composable
-private fun ComponentBoard() {
+internal fun ComponentBoard() {
     val c = Reel.colors
     Column(
         modifier = Modifier.fillMaxSize().background(c.bg).padding(16.dp),

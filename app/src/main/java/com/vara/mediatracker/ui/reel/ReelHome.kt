@@ -275,7 +275,7 @@ fun ReelHome(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(home.comingSoonItems, key = { it.id }) { item ->
-                            val target = comingSoonTarget(item, core)
+                            val target = remember(item, core) { comingSoonTarget(item, core) }
                             val targetDate = target.instant ?: target.date?.let { date ->
                                 runCatching {
                                     Date.from(date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant())
@@ -285,7 +285,7 @@ fun ReelHome(
                             ReelPosterCard(
                                 item = item,
                                 subtitle = listOfNotNull(
-                                    comingSoonLabel(item, core),
+                                    comingSoonLabel(item, core, target),
                                     countdown?.takeIf { it != "Today" },
                                 ).joinToString(" · "),
                                 badge = core.badges[item.id]?.badge,

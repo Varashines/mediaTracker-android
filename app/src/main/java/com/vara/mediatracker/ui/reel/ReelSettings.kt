@@ -72,6 +72,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.vara.mediatracker.BuildConfig
+import com.vara.mediatracker.data.backup.AutoBackupScheduler
+import com.vara.mediatracker.data.backup.AutoBackupService
+import com.vara.mediatracker.data.backup.AutoBackupStore
 import com.vara.mediatracker.data.backup.LibraryBackupService
 import com.vara.mediatracker.data.export.WatchHistoryExportService
 import com.vara.mediatracker.data.sync.DigestScheduler
@@ -167,6 +170,8 @@ private fun ReelSettingsRoot(
     var backgroundSync by remember { mutableStateOf(SyncScheduler.isEnabled(context)) }
     var lastSyncedAt by remember { mutableLongStateOf(SyncScheduler.lastSyncTimestamp(context)) }
     var syncing by remember { mutableStateOf(false) }
+    var autoBackupFolder by remember { mutableStateOf(AutoBackupStore.folderUri(context)) }
+    var autoBackupLast by remember { mutableLongStateOf(AutoBackupStore.lastBackupMillis(context)) }
 
     val isCloudConnected = prefs.supabaseUrl.startsWith("https://") &&
         prefs.supabaseAnonKey.isNotBlank() && prefs.syncKey.isNotBlank()
@@ -211,6 +216,16 @@ private fun ReelSettingsRoot(
                 onFailure = { AppToast.show("Restore failed: ${it.message ?: "bad file"}") },
             )
         }
+    }
+    val autoBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        AutoBackupStore.persistPermission(context, uri)
+        AutoBackupStore.setFolder(context, uri)
+        autoBackupFolder = uri
+        AutoBackupScheduler.schedule(context)
+        AppToast.show("Daily backups enabled")
     }
 
     fun exportBackup() {
@@ -473,6 +488,49 @@ private fun ReelSettingsRoot(
                         subtitle = "Replaces your library with a backup file",
                         onClick = { restoreLauncher.launch(arrayOf("application/json", "*/*")) },
                     )
+                    ReelDivider()
+                    ReelRow(
+                        title = "Automatic backups",
+                        subtitle = when {
+                            autoBackupFolder == null -> "Daily JSON backup to a folder you choose"
+                            autoBackupLast > 0 -> "Daily · last " + LocaleDates.mediumDate(
+                                java.time.Instant.ofEpochMilli(autoBackupLast)
+                                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
+                            )
+                            else -> "Daily backup to the chosen folder"
+                        },
+                        trailing = {
+                            ReelSwitch(autoBackupFolder != null) { on ->
+                                if (on) {
+                                    autoBackupLauncher.launch(null)
+                                } else {
+                                    AutoBackupStore.clearFolder(context)
+                                    AutoBackupScheduler.cancel(context)
+                                    autoBackupFolder = null
+                                    AppToast.show("Automatic backups off")
+                                }
+                            }
+                        },
+                    )
+                    if (autoBackupFolder != null) {
+                        ReelDivider()
+                        ReelRow(
+                            title = "Back up now",
+                            subtitle = "Write a backup to the chosen folder",
+                            leading = Icons.Outlined.Upload,
+                            onClick = {
+                                scope.launch {
+                                    runCatching { AutoBackupService.backup(context, container) }.fold(
+                                        onSuccess = {
+                                            autoBackupLast = AutoBackupStore.lastBackupMillis(context)
+                                            AppToast.show("Backup saved")
+                                        },
+                                        onFailure = { AppToast.show("Backup failed: ${it.message ?: "unknown"}") },
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
             }
 

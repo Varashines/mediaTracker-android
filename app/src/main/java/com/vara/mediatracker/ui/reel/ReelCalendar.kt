@@ -37,6 +37,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -58,6 +59,8 @@ import com.vara.mediatracker.di.AppContainer
 import com.vara.mediatracker.ui.common.LibraryCore
 import com.vara.mediatracker.ui.common.LocaleDates
 import com.vara.mediatracker.ui.common.rememberIs24HourFormat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.YearMonth
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -138,7 +141,11 @@ fun ReelCalendar(
 
     val currentMonth = remember(month) { runCatching { YearMonth.parse(month) }.getOrDefault(YearMonth.from(today)) }
     val selected = remember(selectedIso) { runCatching { LocalDate.parse(selectedIso) }.getOrNull() }
-    val releases = remember(core.items, core.episodesByShow) { buildReelReleases(core) }
+    var releases by remember { mutableStateOf<Map<LocalDate, List<ReelRelease>>>(emptyMap()) }
+    LaunchedEffect(core.items, core.episodesByShow) {
+        // Building the month index walks every episode; keep it off the main thread.
+        releases = withContext(Dispatchers.Default) { buildReelReleases(core) }
+    }
     val dayEvents = selected?.let { releases[it] }.orEmpty()
     val dayGroups = remember(dayEvents) { groupReelReleases(dayEvents) }
     val monthEvents = remember(releases, currentMonth) {

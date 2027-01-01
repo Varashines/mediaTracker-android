@@ -10,6 +10,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import okio.Path.Companion.toOkioPath
 import com.vara.mediatracker.data.TrackingLogic
+import com.vara.mediatracker.data.backup.AutoBackupScheduler
 import com.vara.mediatracker.data.badge.BadgeComputer
 import com.vara.mediatracker.data.db.EpisodeKeyReconciler
 import com.vara.mediatracker.data.db.TasteCanonicalizer
@@ -56,6 +57,7 @@ class MediaTrackerApp : Application(), SingletonImageLoader.Factory {
 
         // Local housekeeping, so it is not gated on cloud sync being configured.
         SyncScheduler.schedulePurge(this)
+        AutoBackupScheduler.ensureScheduled(this)
 
         // Re-registering is idempotent: UPDATE keeps the existing schedule instead of
         // resetting the interval on every process start.

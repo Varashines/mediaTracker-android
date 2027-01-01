@@ -13,8 +13,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -467,8 +465,6 @@ private fun ReelColors.toScheme() = if (isDark) {
     )
 }
 
-private const val UI_SCALE = 1.07f
-
 /**
  * @param themeMode 0 = follow system, 1 = dark, 2 = light (the app's stored preference).
  * @param directionIndex 0 = Ultraviolet, 1 = Daylight, 2 = Peony, 3 = Evergreen.
@@ -484,14 +480,9 @@ fun ReelTheme(themeMode: Int, directionIndex: Int = ULTRAVIOLET_DIRECTION, conte
     val colors = reelColorsFor(direction, dark)
     val shapes = reelShapeSetFor(direction)
     val scheme = colors.toScheme()
-    // Tighter than stock Android metrics: every dp/sp in the Reel UI renders ~7% smaller
-    // so more posters and controls fit on screen without changing the layout code.
-    val base = LocalDensity.current
-    val compact = Density(base.density * UI_SCALE, base.fontScale)
     CompositionLocalProvider(
         LocalReelColors provides colors,
         LocalReelShapes provides shapes,
-        LocalDensity provides compact,
     ) {
         val typography = Typography(
             bodyLarge = ReelType.body(15f),

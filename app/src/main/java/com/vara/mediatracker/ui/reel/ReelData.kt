@@ -180,8 +180,11 @@ internal fun posterSubtitle(item: MediaItemEntity, core: LibraryCore): String? {
 }
 
 /** "S2 · 19 JAN" for a coming-soon rail card. */
-internal fun comingSoonLabel(item: MediaItemEntity, core: LibraryCore): String? {
-    val target = comingSoonTarget(item, core)
+internal fun comingSoonLabel(
+    item: MediaItemEntity,
+    core: LibraryCore,
+    target: ComingSoonTarget = comingSoonTarget(item, core),
+): String? {
     val date = target.date?.let { LocaleDates.shortMonthDay(it).uppercase(Locale.getDefault()) }
     if (item.isTv()) {
         val season = target.episode?.let { "S${it.seasonNumber}" }

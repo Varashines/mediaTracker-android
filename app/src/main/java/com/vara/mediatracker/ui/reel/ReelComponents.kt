@@ -38,6 +38,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -56,7 +64,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -73,8 +80,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -729,37 +734,59 @@ fun ReelField(
 ) {
     val c = Reel.colors
     val shape = ReelShapes.field
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        textStyle = ReelType.body(14f, FontWeight.W600).copy(color = c.ink),
-        cursorBrush = SolidColor(c.pri),
-        visualTransformation = if (secret && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
-        keyboardActions = KeyboardActions(onAny = { onImeAction?.invoke() }),
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(c.s2)
-            .then(if (focused) Modifier.border(2.dp, c.pri, shape) else Modifier),
-        decorationBox = { inner ->
-            Column(
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-            ) {
-                Text(label.uppercase(), style = ReelType.mono(9.5f, FontWeight.W500), color = c.ink2)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) {
-                        if (value.isEmpty()) {
-                            Text(placeholder, style = ReelType.body(14f, FontWeight.W500), color = c.ink2.copy(alpha = 0.6f))
-                        }
-                        inner()
+    val textState = rememberTextFieldState(value)
+    LaunchedEffect(value) {
+        if (textState.text.toString() != value) textState.setTextAndPlaceCursorAtEnd(value)
+    }
+    LaunchedEffect(textState) {
+        snapshotFlow { textState.text.toString() }.collect { next ->
+            if (next != value) onValueChange(next)
+        }
+    }
+    val fieldModifier = modifier
+        .fillMaxWidth()
+        .clip(shape)
+        .background(c.s2)
+        .then(if (focused) Modifier.border(2.dp, c.pri, shape) else Modifier)
+    val decorator = TextFieldDecorator { inner ->
+        Column(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+        ) {
+            Text(label.uppercase(), style = ReelType.mono(9.5f, FontWeight.W500), color = c.ink2)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    if (value.isEmpty()) {
+                        Text(placeholder, style = ReelType.body(14f, FontWeight.W500), color = c.ink2.copy(alpha = 0.6f))
                     }
-                    trailing?.invoke()
+                    inner()
                 }
+                trailing?.invoke()
             }
-        },
-    )
+        }
+    }
+    if (secret) {
+        BasicSecureTextField(
+            state = textState,
+            modifier = fieldModifier,
+            textStyle = ReelType.body(14f, FontWeight.W600).copy(color = c.ink),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
+            onKeyboardAction = { onImeAction?.invoke() },
+            cursorBrush = SolidColor(c.pri),
+            textObfuscationMode = if (revealed) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
+            decorator = decorator,
+        )
+    } else {
+        BasicTextField(
+            state = textState,
+            modifier = fieldModifier,
+            textStyle = ReelType.body(14f, FontWeight.W600).copy(color = c.ink),
+            cursorBrush = SolidColor(c.pri),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
+            onKeyboardAction = { onImeAction?.invoke() },
+            lineLimits = TextFieldLineLimits.SingleLine,
+            decorator = decorator,
+        )
+    }
 }
 
 // ---------------------------------------------------------------------------

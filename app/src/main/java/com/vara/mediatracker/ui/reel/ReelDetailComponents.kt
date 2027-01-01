@@ -203,6 +203,7 @@ internal fun EpisodeCardItem(
     ep: EpisodeEntity,
     isNext: Boolean,
     onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val c = Reel.colors
     val done = ep.isWatched
@@ -216,7 +217,7 @@ internal fun EpisodeCardItem(
         episodesDateLabel(item, ep),
     ).joinToString(" · ")
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(bg)

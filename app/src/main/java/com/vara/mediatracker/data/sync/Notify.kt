@@ -12,7 +12,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.compose.ui.graphics.toArgb
 import com.vara.mediatracker.R
-import com.vara.mediatracker.ui.reel.reelColorsForContext
+import com.vara.mediatracker.data.prefs.ThemeStore
 
 /**
  * Every notification the app posts, in one place.
@@ -35,15 +35,7 @@ object Notify {
 
 
     /** Notification accent follows the active Reel direction and theme mode. */
-    private fun themedAccent(context: Context): Int {
-        val prefs = context.getSharedPreferences("media_tracker_prefs", Context.MODE_PRIVATE)
-        val colors = reelColorsForContext(
-            context,
-            directionIndex = prefs.getInt("theme_preset", 0),
-            themeMode = prefs.getInt("theme_mode", 1),
-        )
-        return colors.pri.toArgb()
-    }
+    private fun themedAccent(context: Context): Int = ThemeStore.reelColors(context).pri.toArgb()
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return

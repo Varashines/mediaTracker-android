@@ -45,7 +45,7 @@ class AppContainer(context: Context) {
             .addMigrations(*Migrations.ALL)
             // Destructive fallback is a development convenience only, so a missing
             // Migration fails loudly in release rather than discarding a synced library.
-            .apply { if (BuildConfig.DEBUG) fallbackToDestructiveMigration() }
+            .apply { if (BuildConfig.DEBUG) fallbackToDestructiveMigration(dropAllTables = true) }
             .build()
     }
 

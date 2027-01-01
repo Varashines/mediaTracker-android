@@ -111,6 +111,7 @@ private data class RawLibrary(
  * [home] is only computed while Home is on screen — but its last value is retained, so
  * returning to Home shows the previous result until the fresh one lands.
  */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class LibraryViewModel(private val container: AppContainer) : ViewModel() {
 
     val core: StateFlow<LibraryCore> = combine(

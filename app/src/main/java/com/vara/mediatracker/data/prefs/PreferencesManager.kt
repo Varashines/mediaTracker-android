@@ -14,13 +14,13 @@ class PreferencesManager private constructor(
     private val cipher: CredentialCipher
 ) {
     constructor(context: Context) : this(
-        context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE),
+        context.getSharedPreferences(ThemeStore.PREFS_FILE, Context.MODE_PRIVATE),
         context.getSharedPreferences(SECRETS_FILE, Context.MODE_PRIVATE),
         AndroidCredentialCipher()
     )
 
     internal constructor(context: Context, cipher: CredentialCipher) : this(
-        context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE),
+        context.getSharedPreferences(ThemeStore.PREFS_FILE, Context.MODE_PRIVATE),
         context.getSharedPreferences(SECRETS_FILE, Context.MODE_PRIVATE),
         cipher
     )
@@ -248,8 +248,8 @@ class PreferencesManager private constructor(
      * Matches the macOS AppThemeCoordinator presets.
      */
     var themePreset: Int
-        get() = prefs.getInt("theme_preset", 0)
-        set(value) = prefs.edit().putInt("theme_preset", value).apply()
+        get() = prefs.getInt(ThemeStore.KEY_PRESET, 0)
+        set(value) = prefs.edit().putInt(ThemeStore.KEY_PRESET, value).apply()
 
     /** Recent search terms, newest first (max 6), persisted as a JSON array. */
     var recentSearches: List<String>
@@ -276,8 +276,8 @@ class PreferencesManager private constructor(
      * 2: Light
      */
     var themeMode: Int
-        get() = prefs.getInt("theme_mode", 1) // default to dark
-        set(value) = prefs.edit().putInt("theme_mode", value).apply()
+        get() = prefs.getInt(ThemeStore.KEY_MODE, 1) // default to dark
+        set(value) = prefs.edit().putInt(ThemeStore.KEY_MODE, value).apply()
 
     /**
      * Set once the one-shot episode key reconciliation has completed successfully.
@@ -472,7 +472,6 @@ private val CREDENTIAL_KEYS = listOf("supabase_url", "supabase_anon_key", "sync_
 private fun ciphertextKey(key: String) = "${key}_ciphertext"
 
 /** Ordinary settings remain eligible for backup. */
-private const val PREFS_FILE = "media_tracker_prefs"
 
 /** The one preferences file the backup rules exclude. */
 private const val SECRETS_FILE = "media_tracker_secrets"

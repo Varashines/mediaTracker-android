@@ -55,7 +55,7 @@ internal val ProviderRegions = listOf(
 )
 
 internal fun regionDisplayName(code: String): String =
-    Locale("", code).getDisplayCountry(Locale.ENGLISH)
+    Locale.Builder().setRegion(code).build().getDisplayCountry(Locale.ENGLISH)
 
 /** True while a full-screen overlay sits above the tab tree (matches the old shell's contract). */
 val LocalReelOverlayOpen = compositionLocalOf { false }

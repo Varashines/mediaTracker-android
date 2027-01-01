@@ -6,7 +6,7 @@ import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import com.vara.mediatracker.MediaTrackerApp
 import com.vara.mediatracker.ui.home.UpNextResolver
-import com.vara.mediatracker.ui.reel.reelColorsForContext
+import com.vara.mediatracker.data.prefs.ThemeStore
 import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -27,11 +27,7 @@ object UpNextWidgetUpdater {
         if (ids.isEmpty()) return@withContext
 
         val app = context.applicationContext as? MediaTrackerApp ?: return@withContext
-        val palette = reelColorsForContext(
-            context,
-            directionIndex = app.container.preferences.themePreset,
-            themeMode = app.container.preferences.themeMode,
-        )
+        val palette = ThemeStore.reelColors(context)
         val item = runCatching { UpNextResolver.resolve(app.container) }.getOrNull()
         val poster = item?.let { next ->
             UpNextPosterCache.ensure(context, next.mediaId, next.posterUrl)
