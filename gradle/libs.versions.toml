@@ -2,20 +2,23 @@
 agp = "9.4.0"
 kotlin = "2.2.10"
 ksp = "2.2.10-2.0.2"
-coreKtx = "1.15.0"
-lifecycleRuntimeKtx = "2.8.7"
-lifecycleViewModel = "2.8.7"
-activityCompose = "1.9.3"
-composeBom = "2026.09.00"
-composeMaterial3 = "1.6.0-alpha03"
+coreKtx = "1.19.1"
+lifecycleRuntimeKtx = "2.11.1"
+lifecycleViewModel = "2.11.1"
+activityCompose = "1.13.0"
+composeBom = "2026.12.00"
+composeMaterial3 = "1.5.0"
 room = "2.8.5"
 coil = "3.6.3"
 ktor = "3.0.1"
 coroutines = "1.9.0"
 serialization = "1.7.3"
 profileinstaller = "1.4.0"
+baselineprofile = "1.5.0"
+uiautomator = "2.3.0"
 splashscreen = "1.0.1"
 glance = "1.2.0"
+paparazzi = "2.0.0-alpha05"
 
 # Testing
 junit = "4.13.2"
@@ -42,8 +45,11 @@ androidx-material3 = { group = "androidx.compose.material3", name = "material3",
 androidx-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended" }
 androidx-profileinstaller = { group = "androidx.profileinstaller", name = "profileinstaller", version.ref = "profileinstaller" }
 androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "splashscreen" }
+androidx-benchmark-macro-junit4 = { group = "androidx.benchmark", name = "benchmark-macro-junit4", version.ref = "baselineprofile" }
+androidx-test-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "uiautomator" }
 androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
 androidx-glance-preview = { group = "androidx.glance", name = "glance-preview", version.ref = "glance" }
+paparazzi = { group = "app.cash.paparazzi", name = "paparazzi", version.ref = "paparazzi" }
 
 # Room SQLite Database
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
@@ -75,6 +81,8 @@ androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-co
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-test = { id = "com.android.test", version.ref = "agp" }
+androidx-baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineprofile" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+paparazzi = { id = "app.cash.paparazzi", version.ref = "paparazzi" }

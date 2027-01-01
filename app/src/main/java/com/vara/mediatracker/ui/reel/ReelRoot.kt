@@ -514,7 +514,7 @@ fun ReelRoot(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .windowInsetsTopHeight(WindowInsets.statusBars)
-                .then(if (wideLayout) Modifier.padding(start = 76.dp) else Modifier)
+                .then(if (wideLayout) Modifier.padding(start = REEL_NAV_RAIL_WIDTH) else Modifier)
                 .background(Reel.colors.bg)
         )
     }

@@ -17,4 +17,4 @@ Lcom/vara/mediatracker/MainActivity;
 HSPLcom/vara/mediatracker/MainActivity;->onCreate(Landroid/os/Bundle;)V
 Lcom/vara/mediatracker/di/AppContainer;
 Lcom/vara/mediatracker/data/db/AppDatabase;
-Lcom/vara/mediatracker/ui/m3e/M3ERoughScreenKt;
+Lcom/vara/mediatracker/ui/reel/ReelRootKt;

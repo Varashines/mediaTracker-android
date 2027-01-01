@@ -7,7 +7,7 @@ on:
       - 'v*'
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -79,3 +79,14 @@ jobs:
           name: MediaTracker-release-${{ github.run_id }}
           path: artifacts/
           retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "artifacts/MediaTracker-${GITHUB_REF_NAME}.apk" \
+            artifacts/mapping.txt \
+            --title "MediaTracker Android ${GITHUB_REF_NAME}" \
+            --generate-notes

@@ -51,10 +51,13 @@ jobs:
           fi
 
       - name: Lint
-        run: ./gradlew :app:lintDebug
+        run: ./gradlew :app:lintDebug :app:lintRelease
 
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest
+
+      - name: Screenshot tests
+        run: ./gradlew :app:verifyPaparazziDebug
 
       - name: Assemble debug
         run: ./gradlew :app:assembleDebug
