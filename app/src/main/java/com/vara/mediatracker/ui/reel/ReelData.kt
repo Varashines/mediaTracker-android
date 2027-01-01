@@ -7,6 +7,11 @@ import com.vara.mediatracker.data.model.MediaItemEntity
 import com.vara.mediatracker.data.model.Taste
 import com.vara.mediatracker.ui.common.LibraryCore
 import com.vara.mediatracker.ui.common.LocaleDates
+import com.vara.mediatracker.ui.home.HomeEligibility
+import com.vara.mediatracker.util.AirTimeResolver
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.Locale
@@ -48,6 +53,42 @@ internal fun runtimeText(minutes: Int?): String? {
 internal fun yearOf(item: MediaItemEntity): String? {
     val raw = item.releaseDate?.take(4) ?: return null
     return raw.takeIf { it.length == 4 && it.all(Char::isDigit) }
+}
+
+/** Calendar date of an episode in the device's timezone, resolved from its real air instant. */
+internal fun episodeLocalDate(item: MediaItemEntity, ep: EpisodeEntity): LocalDate? {
+    HomeEligibility.episodeInstant(item, ep)?.let { instant ->
+        return Instant.ofEpochMilli(instant.time).atZone(ZoneId.systemDefault()).toLocalDate()
+    }
+    return (ep.airDate ?: ep.airstamp)?.take(10)?.let { iso ->
+        runCatching { LocalDate.parse(iso) }.getOrNull()
+    }
+}
+
+/** Clock time of an episode in the device's timezone, formatted for the locale and 12/24h setting. */
+internal fun episodeLocalTime(
+    item: MediaItemEntity,
+    ep: EpisodeEntity,
+    is24Hour: Boolean,
+): String? {
+    HomeEligibility.episodeInstant(item, ep)?.let { instant ->
+        val time = Instant.ofEpochMilli(instant.time).atZone(ZoneId.systemDefault()).toLocalTime()
+        val pattern = if (is24Hour) "H:mm" else "h:mm a"
+        return DateTimeFormatter.ofPattern(pattern, Locale.getDefault()).format(time)
+    }
+    return ep.airTime?.let { LocaleDates.time(it, is24Hour) }
+}
+
+/** Date an item lands locally: an exact next-airing instant wins, else the date-only release date. */
+internal fun releaseLocalDate(item: MediaItemEntity): LocalDate? {
+    val stamp = item.nextAiringInstant?.takeIf { it.isNotBlank() }
+    if (stamp != null) {
+        AirTimeResolver.parseIsoInstant(stamp)?.let { instant ->
+            return Instant.ofEpochMilli(instant.time).atZone(ZoneId.systemDefault()).toLocalDate()
+        }
+        runCatching { LocalDate.parse(stamp.take(10)) }.getOrNull()?.let { return it }
+    }
+    return item.releaseDate?.take(10)?.let { iso -> runCatching { LocalDate.parse(iso) }.getOrNull() }
 }
 
 /** Region-formatted month/day, uppercase for the meta pill (e.g. "JAN 19" / "19 JAN"). */
@@ -101,15 +142,13 @@ private fun keepLocalDateTimeImport(): LocalDateTime? = null
 /** The date a coming-soon title next lands: a show's next airing, or a film's release date. */
 internal fun nextReleaseLocalDate(item: MediaItemEntity, core: LibraryCore): LocalDate? {
     val today = LocalDate.now()
-    fun parse(iso: String?): LocalDate? = iso?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
     if (item.isTv()) {
-        parse(item.nextAiringInstant)?.let { return it }
-        val future = episodesOf(item, core).mapNotNull { ep ->
-            parse(ep.airstamp ?: ep.airDate)
-        }.filter { it >= today }.minOrNull()
-        return future ?: parse(item.releaseDate)
+        releaseLocalDate(item)?.let { return it }
+        val future = episodesOf(item, core).mapNotNull { ep -> episodeLocalDate(item, ep) }
+            .filter { it >= today }.minOrNull()
+        return future ?: item.releaseDate?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     }
-    return parse(item.nextAiringInstant ?: item.releaseDate)
+    return releaseLocalDate(item)
 }
 
 internal fun releaseDayParts(item: MediaItemEntity, core: LibraryCore): Pair<String, String>? {

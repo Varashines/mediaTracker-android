@@ -199,6 +199,7 @@ internal fun PillButton(
 
 @Composable
 internal fun EpisodeCardItem(
+    item: MediaItemEntity,
     ep: EpisodeEntity,
     isNext: Boolean,
     onToggle: () -> Unit,
@@ -212,7 +213,7 @@ internal fun EpisodeCardItem(
     val meta = listOfNotNull(
         "S${ep.seasonNumber} E${ep.episodeNumber}",
         runtimeText(ep.runtime),
-        episodesDateLabel(ep),
+        episodesDateLabel(item, ep),
     ).joinToString(" · ")
     Row(
         modifier = Modifier

@@ -84,13 +84,11 @@ internal fun buildReelReleases(core: LibraryCore): Map<LocalDate, List<ReelRelea
                 ?: core.episodesByShow[item.id]
                 ?: emptyList()
             eps.forEach { ep ->
-                val iso = ep.airstamp?.take(10) ?: ep.airDate
-                val date = iso?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() } ?: return@forEach
+                val date = episodeLocalDate(item, ep) ?: return@forEach
                 add(ReelRelease(item, ep, date))
             }
         } else {
-            val iso = item.nextAiringInstant?.take(10) ?: item.releaseDate?.take(10)
-            val date = iso?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return@forEach
+            val date = releaseLocalDate(item) ?: return@forEach
             add(ReelRelease(item, null, date))
         }
     }
@@ -481,12 +479,12 @@ internal fun ReleaseRow(
         grouped -> listOfNotNull(
             groupedEpisodeSummary(episodes),
             "${episodes.size} episodes",
-            episodes.first().airTime?.let { airTimeLabel(it, is24Hour) },
+            episodeLocalTime(item, episodes.first(), is24Hour),
         ).joinToString(" · ")
         ep != null -> listOfNotNull(
             "S${ep.seasonNumber} E${ep.episodeNumber}",
             runtimeText(ep.runtime),
-            airTimeLabel(ep.airTime, is24Hour),
+            episodeLocalTime(item, ep, is24Hour),
         ).joinToString(" · ")
         else -> listOfNotNull("Film", yearOf(item)).joinToString(" · ")
     }

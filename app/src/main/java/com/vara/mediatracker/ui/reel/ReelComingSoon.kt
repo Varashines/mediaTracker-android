@@ -75,13 +75,11 @@ private fun ComingSoonRow(
     val meta = if (item.isTv()) {
         val eps = episodesOf(item, core)
         val future = eps.firstOrNull { ep ->
-            val ambient = ep.airstamp?.take(10) ?: ep.airDate
-            val date = ambient?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrNull() }
+            val date = episodeLocalDate(item, ep)
             date != null && !date.isBefore(java.time.LocalDate.now())
         }
         val target = future ?: next?.takeIf { ep ->
-            val ambient = ep.airstamp?.take(10) ?: ep.airDate
-            val date = ambient?.let { runCatching { java.time.LocalDate.parse(it.take(10)) }.getOrNull() }
+            val date = episodeLocalDate(item, ep)
             date != null && !date.isBefore(java.time.LocalDate.now())
         }
         listOfNotNull(

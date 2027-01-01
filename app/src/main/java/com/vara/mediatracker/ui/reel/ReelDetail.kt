@@ -139,9 +139,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 
-internal fun episodesDateLabel(ep: EpisodeEntity): String? {
-    val iso = ep.airstamp?.take(10) ?: ep.airDate ?: return null
-    val date = runCatching { LocalDate.parse(iso.take(10)) }.getOrNull() ?: return null
+internal fun episodesDateLabel(item: MediaItemEntity, ep: EpisodeEntity): String? {
+    val date = episodeLocalDate(item, ep) ?: return null
     return LocaleDates.mediumDate(date).uppercase(Locale.getDefault())
 }
 
@@ -1061,6 +1060,7 @@ private fun ReelDetailBody(
                             }
                             eps.forEach { ep ->
                                 EpisodeCardItem(
+                                    item = live,
                                     ep = ep,
                                     isNext = ep.uniqueId == nextEpisode?.uniqueId,
                                     onToggle = { setEpisodeWatched(ep, !ep.isWatched) },
