@@ -46,9 +46,9 @@ running it:
 - `ANDROID_KEY_ALIAS`
 - `ANDROID_KEY_PASSWORD`
 
-The workflow verifies the APK signature and uploads the APK plus R8 `mapping.txt`
-as a 30-day artifact. On `v*` tags it also publishes a GitHub Release with the
-signed APK and `mapping.txt` attached.
+The workflow verifies the APK signature and uploads the APK plus gzipped R8
+`mapping.txt.gz` as a 30-day artifact. On `v*` tags it also publishes a GitHub
+Release with the signed APK and `mapping.txt.gz` attached.
 
 ## Baseline profile
 
