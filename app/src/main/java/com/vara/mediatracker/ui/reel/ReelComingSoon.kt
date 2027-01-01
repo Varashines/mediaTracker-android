@@ -70,27 +70,18 @@ private fun ComingSoonRow(
     onClick: () -> Unit,
 ) {
     val c = Reel.colors
-    val dayParts = releaseDayParts(item, core)
-    val next = if (item.isTv()) nextEpisode(item, core) else null
+    val target = comingSoonTarget(item, core)
+    val dayParts = releaseDayParts(target.date)
     val meta = if (item.isTv()) {
-        val eps = episodesOf(item, core)
-        val future = eps.firstOrNull { ep ->
-            val date = episodeLocalDate(item, ep)
-            date != null && !date.isBefore(java.time.LocalDate.now())
-        }
-        val target = future ?: next?.takeIf { ep ->
-            val date = episodeLocalDate(item, ep)
-            date != null && !date.isBefore(java.time.LocalDate.now())
-        }
         listOfNotNull(
-            target?.let { episodeCode(it) },
-            runtimeText(target?.runtime),
+            target.episode?.let { episodeCode(it) },
+            runtimeText(target.episode?.runtime),
             item.network,
         ).joinToString(" · ")
     } else {
         listOfNotNull("Film", yearOf(item)).joinToString(" · ")
     }
-    val releaseYear = nextReleaseLocalDate(item, core)?.year
+    val releaseYear = target.date?.year
         ?.takeIf { it != java.time.LocalDate.now().year }
     Row(
         modifier = Modifier

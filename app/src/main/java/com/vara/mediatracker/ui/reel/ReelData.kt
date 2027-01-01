@@ -14,6 +14,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.util.Date
 import java.util.Locale
 
 internal fun MediaItemEntity.isTv(): Boolean = type.contains("TV", ignoreCase = true)
@@ -91,6 +92,74 @@ internal fun releaseLocalDate(item: MediaItemEntity): LocalDate? {
     return item.releaseDate?.take(10)?.let { iso -> runCatching { LocalDate.parse(iso) }.getOrNull() }
 }
 
+/**
+ * The episode and local date Coming Soon should present for a title.
+ *
+ * Membership in Coming Soon is decided by [HomeEligibility.comingSoonInstant]. This helper gives
+ * every Coming Soon surface the same target: the next unwatched episode in season/episode order,
+ * resolved to the device's local date; an undated next unwatched episode keeps its code and gets
+ * the soonest known future date; only shows with no unwatched episode fall back to a title-level
+ * airing/release date with no episode code.
+ */
+internal data class ComingSoonTarget(
+    val episode: EpisodeEntity?,
+    val date: LocalDate?,
+    val instant: Date?,
+)
+
+internal fun comingSoonTarget(
+    item: MediaItemEntity,
+    core: LibraryCore,
+    now: Date = Date(),
+): ComingSoonTarget {
+    if (!item.isTv()) {
+        val date = releaseLocalDate(item)
+        val instant = item.nextAiringInstant?.let { AirTimeResolver.parseIsoInstant(it) }
+        return ComingSoonTarget(episode = null, date = date, instant = instant)
+    }
+    val episodes = episodesOf(item, core)
+        .filter { it.seasonNumber > 0 }
+        .sortedWith(compareBy({ it.seasonNumber }, { it.episodeNumber }))
+    val nextUnwatched = episodes.firstOrNull { !it.isWatched }
+    if (nextUnwatched != null) {
+        val instant = HomeEligibility.episodeInstant(item, nextUnwatched)
+        val local = instant?.let {
+            Instant.ofEpochMilli(it.time).atZone(ZoneId.systemDefault()).toLocalDate()
+        }
+        if (instant != null && instant.after(now)) {
+            return ComingSoonTarget(nextUnwatched, local, instant)
+        }
+        if (instant == null) {
+            // The next unwatched row has no date yet. Keep its code and borrow the soonest future
+            // unwatched date, or the title-level next-airing date, so the row still has a day.
+            val future = episodes.asSequence()
+                .filter { !it.isWatched }
+                .mapNotNull { ep ->
+                    HomeEligibility.episodeInstant(item, ep)
+                        ?.takeIf { it.after(now) }
+                        ?.let { epInstant -> epInstant }
+                }
+                .minByOrNull { it.time }
+            val futureDate = future?.let {
+                Instant.ofEpochMilli(it.time).atZone(ZoneId.systemDefault()).toLocalDate()
+            }
+            return ComingSoonTarget(
+                episode = nextUnwatched,
+                date = futureDate ?: releaseLocalDate(item),
+                instant = future,
+            )
+        }
+        // First unwatched already aired: not really upcoming, but if a caller still shows the
+        // item, show the episode that actually drives it rather than a different future one.
+        return ComingSoonTarget(nextUnwatched, local, instant)
+    }
+    return ComingSoonTarget(
+        episode = null,
+        date = releaseLocalDate(item),
+        instant = item.nextAiringInstant?.let { AirTimeResolver.parseIsoInstant(it) },
+    )
+}
+
 /** Region-formatted month/day, uppercase for the meta pill (e.g. "JAN 19" / "19 JAN"). */
 internal fun shortDate(iso: String?): String? =
     LocaleDates.shortMonthDay(iso)?.uppercase(Locale.getDefault())
@@ -112,11 +181,10 @@ internal fun posterSubtitle(item: MediaItemEntity, core: LibraryCore): String? {
 
 /** "S2 · 19 JAN" for a coming-soon rail card. */
 internal fun comingSoonLabel(item: MediaItemEntity, core: LibraryCore): String? {
-    val date = shortDate(item.nextAiringInstant?.take(10) ?: item.releaseDate)
-        ?: shortDate(episodesOf(item, core).firstOrNull { !it.isWatched }?.airDate)
+    val target = comingSoonTarget(item, core)
+    val date = target.date?.let { LocaleDates.shortMonthDay(it).uppercase(Locale.getDefault()) }
     if (item.isTv()) {
-        val next = episodesOf(item, core).firstOrNull { !it.isWatched && it.seasonNumber > 0 }
-        val season = next?.let { "S${it.seasonNumber}" }
+        val season = target.episode?.let { "S${it.seasonNumber}" }
         return listOfNotNull(season, date).joinToString(" · ")
     }
     return listOfNotNull("Film", date).joinToString(" · ")
@@ -140,18 +208,13 @@ internal fun nowIso(): String = TrackingLogic.isoNow()
 private fun keepLocalDateTimeImport(): LocalDateTime? = null
 
 /** The date a coming-soon title next lands: a show's next airing, or a film's release date. */
-internal fun nextReleaseLocalDate(item: MediaItemEntity, core: LibraryCore): LocalDate? {
-    val today = LocalDate.now()
-    if (item.isTv()) {
-        releaseLocalDate(item)?.let { return it }
-        val future = episodesOf(item, core).mapNotNull { ep -> episodeLocalDate(item, ep) }
-            .filter { it >= today }.minOrNull()
-        return future ?: item.releaseDate?.take(10)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-    }
-    return releaseLocalDate(item)
-}
+internal fun nextReleaseLocalDate(item: MediaItemEntity, core: LibraryCore): LocalDate? =
+    comingSoonTarget(item, core).date
 
-internal fun releaseDayParts(item: MediaItemEntity, core: LibraryCore): Pair<String, String>? {
-    val date = nextReleaseLocalDate(item, core) ?: return null
+internal fun releaseDayParts(date: LocalDate?): Pair<String, String>? {
+    date ?: return null
     return date.dayOfMonth.toString() to LocaleDates.shortMonth(date).uppercase(Locale.getDefault())
 }
+
+internal fun releaseDayParts(item: MediaItemEntity, core: LibraryCore): Pair<String, String>? =
+    releaseDayParts(comingSoonTarget(item, core).date)
