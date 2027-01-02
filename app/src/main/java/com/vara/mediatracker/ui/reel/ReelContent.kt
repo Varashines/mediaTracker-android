@@ -434,8 +434,8 @@ fun ReelNavBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -446,7 +446,7 @@ fun ReelNavBar(
                 .background(c.dock.copy(alpha = 1f))
                 .border(1.dp, c.line, pillShape)
                 .padding(6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             navItems.forEach { item ->
@@ -470,13 +470,18 @@ fun ReelNavBar(
                 // clip + background are laid out at the changing width each frame.
                 // (animateContentSize used to report the target size to the clip and
                 // painted square corners while the label expanded.)
-                val horizontalPad by animateDpAsState(
-                    targetValue = if (on) 16.dp else 12.dp,
+                // Symmetric end gutters: inactive icons sit 12dp inside their pill bounds,
+                // so the active pill gets a matching 12dp outer margin. With SpaceBetween,
+                // the pill edge at either capsule end lands at the same inset regardless
+                // of which label is active.
+                val outerInset by animateDpAsState(
+                    targetValue = if (on) 12.dp else 0.dp,
                     animationSpec = if (motionEnabled) tween(ReelMotion.QUICK) else snap(),
-                    label = "navPad",
+                    label = "navOuterInset",
                 )
                 Row(
                     modifier = Modifier
+                        .padding(horizontal = outerInset)
                         .height(44.dp)
                         .shadow(
                             elevation = if (on) 6.dp else 0.dp,
@@ -498,7 +503,7 @@ fun ReelNavBar(
                             haptics.tap()
                             onSelect(item.tab)
                         }
-                        .padding(horizontal = horizontalPad),
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
