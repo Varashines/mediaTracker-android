@@ -141,6 +141,7 @@ fun ReelCalendar(
     var monthSlide by remember { mutableIntStateOf(1) }
     var selectedIso by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     var listMode by rememberSaveable { mutableStateOf(false) }
+    var releaseFilter by rememberSaveable { mutableIntStateOf(0) }
     var reminderFor by remember { mutableStateOf<MediaItemEntity?>(null) }
 
     ReelBackHandler(enabled = listMode) { listMode = false }
@@ -154,10 +155,13 @@ fun ReelCalendar(
     }
     val releaseMap = releases.orEmpty()
     val releasesLoading = releases == null
-    val dayEvents = selected?.let { releaseMap[it] }.orEmpty()
+    val visibleReleases = remember(releaseMap, releaseFilter) {
+        filterReelReleases(releaseMap, releaseFilter)
+    }
+    val dayEvents = selected?.let { visibleReleases[it] }.orEmpty()
     val dayGroups = remember(dayEvents) { groupReelReleases(dayEvents) }
-    val monthEvents = remember(releaseMap, currentMonth) {
-        releaseMap.entries
+    val monthEvents = remember(visibleReleases, currentMonth) {
+        visibleReleases.entries
             .filter { (date, _) -> YearMonth.from(date) == currentMonth }
             .sortedBy { it.key }
             .map { it.key to it.value }
@@ -226,6 +230,19 @@ fun ReelCalendar(
     }
 
     @Composable
+    fun FilterRow() {
+        Box(Modifier.padding(horizontal = ReelSpacing.page).padding(bottom = 6.dp)) {
+            ReelSegmented(
+                options = listOf("All", "Films", "TV"),
+                selected = releaseFilter,
+                onSelect = { releaseFilter = it },
+                primary = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+
+    @Composable
     fun MonthBlock() {
         Column(Modifier.padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
@@ -262,7 +279,7 @@ fun ReelCalendar(
                                 if (date == null) {
                                     Spacer(Modifier.weight(1f).height(42.dp))
                                 } else {
-                                    val count = releaseMap[date]?.size ?: 0
+                                    val count = visibleReleases[date]?.size ?: 0
                                     CalendarDayCell(
                                         date = date,
                                         releaseCount = count,
@@ -296,6 +313,7 @@ fun ReelCalendar(
             Column(Modifier.fillMaxSize()) {
                 Header()
                 MonthRow()
+                FilterRow()
                 MonthBlock()
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
@@ -348,6 +366,7 @@ fun ReelCalendar(
             ) {
                 item { Header() }
                 item { MonthRow() }
+                item { FilterRow() }
                 if (releasesLoading) {
                     item {
                         Row(
@@ -416,6 +435,19 @@ fun ReelCalendar(
     reminderFor?.let { item ->
         RemindersSheet(item = item, container = container, onDismiss = { reminderFor = null })
     }
+}
+
+/** 0 = all, 1 = films, 2 = TV. Empty day buckets are dropped so counts stay honest. */
+internal fun filterReelReleases(
+    releases: Map<LocalDate, List<ReelRelease>>,
+    typeFilter: Int,
+): Map<LocalDate, List<ReelRelease>> {
+    if (typeFilter == 0) return releases
+    return releases.mapValues { (_, list) ->
+        list.filter { event ->
+            if (typeFilter == 1) !event.item.isTv() else event.item.isTv()
+        }
+    }.filterValues { it.isNotEmpty() }
 }
 
 private val RoundedCornerShape10 = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)

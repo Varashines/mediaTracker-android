@@ -2,6 +2,9 @@ package com.vara.mediatracker.ui.reel
 
 import androidx.compose.foundation.background
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.shrinkHorizontally
@@ -85,6 +88,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -214,27 +219,52 @@ fun ReelPosterCard(
     }
 }
 
+private fun parseHexColor(hex: String?): Color? =
+    hex?.takeIf { it.isNotBlank() }?.let {
+        runCatching { Color(android.graphics.Color.parseColor(it.trim())) }.getOrNull()
+    }
+
+@Composable
+private fun placeholderColors(item: MediaItemEntity): Pair<Color, Color> {
+    val c = Reel.colors
+    val start = remember(item.themeColorHex) { parseHexColor(item.themeColorHex) } ?: c.s3
+    val end = remember(item.themeSecondaryColorHex, item.themeMutedColorHex, start) {
+        parseHexColor(item.themeSecondaryColorHex)
+            ?: parseHexColor(item.themeMutedColorHex)
+            ?: lerp(start, if (start.luminance() > 0.55f) Color.Black else Color.White, 0.28f)
+    }
+    return start to end
+}
+
 @Composable
 fun PosterArtwork(item: MediaItemEntity, modifier: Modifier = Modifier) {
     val url = item.customPosterUrl?.takeIf { it.isNotBlank() } ?: item.posterUrl
-    if (!url.isNullOrBlank()) {
-        val context = LocalPlatformContext.current
-        val request = remember(url) {
-            ImageRequest.Builder(context).data(url).crossfade(180).build()
-        }
-        AsyncImage(
-            model = request,
-            contentDescription = item.title,
-            contentScale = ContentScale.Crop,
-            modifier = modifier,
-        )
-    } else {
-        val c = Reel.colors
-        Box(modifier = modifier.background(c.s3), contentAlignment = Alignment.Center) {
+    val (start, end) = placeholderColors(item)
+    val brush = remember(start, end) { Brush.linearGradient(listOf(start, end)) }
+    Box(
+        modifier = modifier.background(brush),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!url.isNullOrBlank()) {
+            val context = LocalPlatformContext.current
+            val request = remember(url) {
+                ImageRequest.Builder(context).data(url).crossfade(180).build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
+        } else {
             Text(
                 item.title.take(1).uppercase(),
                 style = ReelType.display(34f),
-                color = c.ink2
+                color = if (start.luminance() > 0.55f) {
+                    Color.Black.copy(alpha = 0.65f)
+                } else {
+                    Color.White.copy(alpha = 0.9f)
+                },
             )
         }
     }
@@ -243,19 +273,21 @@ fun PosterArtwork(item: MediaItemEntity, modifier: Modifier = Modifier) {
 @Composable
 fun BackdropArtwork(item: MediaItemEntity, modifier: Modifier = Modifier) {
     val url = item.backdropUrl?.takeIf { it.isNotBlank() } ?: item.posterUrl
-    if (!url.isNullOrBlank()) {
-        val context = LocalPlatformContext.current
-        val request = remember(url) {
-            ImageRequest.Builder(context).data(url).crossfade(180).build()
+    val (start, end) = placeholderColors(item)
+    val brush = remember(start, end) { Brush.linearGradient(listOf(start, end)) }
+    Box(modifier = modifier.background(brush)) {
+        if (!url.isNullOrBlank()) {
+            val context = LocalPlatformContext.current
+            val request = remember(url) {
+                ImageRequest.Builder(context).data(url).crossfade(180).build()
+            }
+            AsyncImage(
+                model = request,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize(),
+            )
         }
-        AsyncImage(
-            model = request,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = modifier,
-        )
-    } else {
-        Box(modifier = modifier.background(Reel.colors.s3))
     }
 }
 
@@ -415,6 +447,7 @@ fun ReelNavBar(
 ) {
     val c = Reel.colors
     val haptics = rememberHaptics()
+    val motionEnabled = LocalReelMotionEnabled.current
     val pillShape = RoundedCornerShape(999.dp)
     Row(
         modifier = modifier
@@ -439,21 +472,29 @@ fun ReelNavBar(
                 val on = item.tab == selected
                 val pillBg = animateColorAsState(
                     if (on) c.pri else Color.Transparent,
-                    tween(ReelMotion.QUICK),
+                    if (motionEnabled) tween(ReelMotion.QUICK) else snap(),
                     label = "navPill",
                 ).value
                 val itemShape = RoundedCornerShape(999.dp)
                 val iconScale by animateFloatAsState(
                     targetValue = if (on) 1.06f else 1f,
-                    animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
+                    animationSpec = if (motionEnabled) {
+                        spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow)
+                    } else {
+                        snap()
+                    },
                     label = "navIconScale",
                 )
                 Row(
                     modifier = Modifier
                         .height(44.dp)
-                        .animateContentSize(
-                            animationSpec = tween(ReelMotion.QUICK),
-                            alignment = Alignment.Center,
+                        .then(
+                            if (motionEnabled) {
+                                Modifier.animateContentSize(
+                                    animationSpec = tween(ReelMotion.QUICK),
+                                    alignment = Alignment.Center,
+                                )
+                            } else Modifier,
                         )
                         .shadow(
                             elevation = if (on) 6.dp else 0.dp,
@@ -491,8 +532,16 @@ fun ReelNavBar(
                     )
                     AnimatedVisibility(
                         visible = on,
-                        enter = fadeIn(tween(ReelMotion.QUICK)) + expandHorizontally(tween(ReelMotion.QUICK)),
-                        exit = fadeOut(tween(ReelMotion.FAST)) + shrinkHorizontally(tween(ReelMotion.QUICK)),
+                        enter = if (motionEnabled) {
+                            fadeIn(tween(ReelMotion.QUICK)) + expandHorizontally(tween(ReelMotion.QUICK))
+                        } else {
+                            EnterTransition.None
+                        },
+                        exit = if (motionEnabled) {
+                            fadeOut(tween(ReelMotion.FAST)) + shrinkHorizontally(tween(ReelMotion.QUICK))
+                        } else {
+                            ExitTransition.None
+                        },
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Spacer(Modifier.width(7.dp))
@@ -694,6 +743,10 @@ fun ReelSkeleton(
     shape: Shape = RoundedCornerShape(16.dp),
     color: Color = Reel.colors.s2,
 ) {
+    if (!LocalReelMotionEnabled.current) {
+        Box(modifier.clip(shape).background(color.copy(alpha = 0.8f)))
+        return
+    }
     val transition = rememberInfiniteTransition(label = "skeleton")
     val alpha by transition.animateFloat(
         initialValue = 0.45f,

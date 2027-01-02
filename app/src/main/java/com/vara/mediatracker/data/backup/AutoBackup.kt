@@ -43,6 +43,15 @@ object AutoBackupStore {
     fun lastBackupMillis(context: Context): Long =
         prefs(context).getLong(KEY_LAST, 0L)
 
+    /** Full SAF tree path (e.g. primary:Documents/Backups), or null when unset. */
+    fun folderPath(context: Context): String? {
+        val uri = folderUri(context) ?: return null
+        return runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
+            ?.substringAfter(':')
+            ?.let { Uri.decode(it) }
+            ?: "Selected folder"
+    }
+
     /** Human label for the chosen SAF folder (last path segment), or null when unset. */
     fun folderDisplayName(context: Context): String? {
         val uri = folderUri(context) ?: return null
@@ -99,17 +108,10 @@ object AutoBackupService {
     const val PREFIX = "mediatracker-auto-"
     private const val KEEP = 5
 
-    suspend fun backup(context: Context, container: AppContainer): String = withContext(Dispatchers.IO) {
-        val tree = AutoBackupStore.folderUri(context)
-            ?: error("No automatic backup folder selected")
-        val bytes = LibraryBackupService.exportJson(container)
+    private fun listBackups(context: Context, tree: Uri): List<Pair<String, String>> {
         val resolver = context.contentResolver
         val parentId = DocumentsContract.getTreeDocumentId(tree)
-        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, parentId)
-        val stamp = SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.US).format(Date())
-        val name = "${PREFIX}${stamp}.json"
-
-        val children = mutableListOf<Pair<String, String>>()
+        val out = mutableListOf<Pair<String, String>>()
         resolver.query(
             DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId),
             arrayOf(
@@ -124,10 +126,36 @@ object AutoBackupService {
                 val id = cursor.getString(0) ?: continue
                 val display = cursor.getString(1) ?: continue
                 if (display.startsWith(PREFIX) && display.endsWith(".json")) {
-                    children += id to display
+                    out += id to display
                 }
             }
         }
+        return out.sortedByDescending { it.second }
+    }
+
+    /** Newest automatic backup in the chosen folder, or null when none exists. */
+    suspend fun latestBackup(context: Context): Pair<Uri, String>? = withContext(Dispatchers.IO) {
+        val tree = AutoBackupStore.folderUri(context) ?: return@withContext null
+        val newest = listBackups(context, tree).firstOrNull() ?: return@withContext null
+        DocumentsContract.buildDocumentUriUsingTree(tree, newest.first) to newest.second
+    }
+
+    suspend fun restoreLatest(context: Context, container: AppContainer): ImportSummary {
+        val latest = latestBackup(context) ?: error("No automatic backup found")
+        return LibraryBackupService.import(container, latest.first, context)
+    }
+
+    suspend fun backup(context: Context, container: AppContainer): String = withContext(Dispatchers.IO) {
+        val tree = AutoBackupStore.folderUri(context)
+            ?: error("No automatic backup folder selected")
+        val bytes = LibraryBackupService.exportJson(container)
+        val resolver = context.contentResolver
+        val parentId = DocumentsContract.getTreeDocumentId(tree)
+        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, parentId)
+        val stamp = SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.US).format(Date())
+        val name = "${PREFIX}${stamp}.json"
+
+        val children = listBackups(context, tree)
 
         val docUri = DocumentsContract.createDocument(resolver, parent, "application/json", name)
             ?: error("Could not create backup file in the selected folder")
@@ -135,7 +163,7 @@ object AutoBackupService {
             ?: error("Could not open the backup file for writing")
 
         // Names sort chronologically; drop everything older than the newest KEEP files.
-        children.sortedByDescending { it.second }.drop((KEEP - 1).coerceAtLeast(0)).forEach { (id, _) ->
+        children.drop((KEEP - 1).coerceAtLeast(0)).forEach { (id, _) ->
             runCatching {
                 val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
                 DocumentsContract.deleteDocument(resolver, uri)

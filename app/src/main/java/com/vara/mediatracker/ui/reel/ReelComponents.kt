@@ -6,6 +6,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.TransformOrigin
@@ -98,6 +99,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
@@ -124,15 +126,20 @@ fun Modifier.reelClickable(
 ): Modifier {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val motionEnabled = LocalReelMotionEnabled.current
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) pressScale else 1f,
-        animationSpec = spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = if (motionEnabled) {
+            spring<Float>(dampingRatio = 0.52f, stiffness = Spring.StiffnessMediumLow)
+        } else {
+            snap<Float>()
+        },
         label = "reelPressScale",
     )
     val tint = Reel.colors.ink
     val overlay by animateFloatAsState(
         targetValue = if (pressed && enabled) 1f else 0f,
-        animationSpec = tween(durationMillis = if (pressed) 80 else 180),
+        animationSpec = if (motionEnabled) tween<Float>(durationMillis = if (pressed) 80 else 180) else snap<Float>(),
         label = "reelPressOverlay",
     )
     val cornerShape = shape ?: RoundedCornerShape(14.dp)
@@ -252,6 +259,7 @@ fun ReelChip(
     background: Color? = null,
     foreground: Color? = null,
     shape: Shape? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val c = Reel.colors
     val haptics = rememberHaptics()
@@ -289,6 +297,7 @@ fun ReelChip(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            trailing?.invoke()
         }
     }
 }
@@ -325,7 +334,11 @@ fun ReelSegmented(
                                 primary -> c.pri
                                 else -> c.surface
                             },
-                            animationSpec = tween(ReelMotion.QUICK),
+                            animationSpec = if (LocalReelMotionEnabled.current) {
+                                tween(ReelMotion.QUICK)
+                            } else {
+                                snap()
+                            },
                             label = "segmentedBg",
                         ).value
                     )
@@ -476,9 +489,14 @@ fun ReelCheckCircle(
         else -> c.outline
     }
     val borderColor = if (upcoming) c.pri else c.outline
+    val motionEnabled = LocalReelMotionEnabled.current
     val pop by animateFloatAsState(
         targetValue = if (checked) 1f else 0.86f,
-        animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
+        animationSpec = if (motionEnabled) {
+            spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium)
+        } else {
+            snap()
+        },
         label = "checkPop",
     )
     val haptics = rememberHaptics()
@@ -514,7 +532,7 @@ fun ReelCheckCircle(
 fun ReelMeter(progress: Float, modifier: Modifier = Modifier, track: Color, fill: Color, height: Dp = 6.dp) {
     val shown by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(ReelMotion.PANEL),
+        animationSpec = if (LocalReelMotionEnabled.current) tween<Float>(ReelMotion.PANEL) else snap<Float>(),
         label = "meterFill",
     )
     Box(
@@ -537,9 +555,15 @@ fun ReelMeter(progress: Float, modifier: Modifier = Modifier, track: Color, fill
 fun ReelSwitch(checked: Boolean, modifier: Modifier = Modifier, onCheckedChange: (Boolean) -> Unit) {
     val c = Reel.colors
     val haptics = rememberHaptics()
-    val track by animateColorAsState(if (checked) c.pri else c.s3, tween(ReelMotion.SHORT), label = "switchTrack")
-    val knob by animateColorAsState(if (checked) c.onPri else c.outline, tween(ReelMotion.SHORT), label = "switchKnob")
-    val pos by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow), label = "switchPos")
+    val motionEnabled = LocalReelMotionEnabled.current
+    val colorSpec = if (motionEnabled) tween<Color>(ReelMotion.SHORT) else snap<Color>()
+    val track by animateColorAsState(if (checked) c.pri else c.s3, colorSpec, label = "switchTrack")
+    val knob by animateColorAsState(if (checked) c.onPri else c.outline, colorSpec, label = "switchKnob")
+    val pos by animateFloatAsState(
+        if (checked) 1f else 0f,
+        if (motionEnabled) spring<Float>(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow) else snap<Float>(),
+        label = "switchPos",
+    )
     val travel = with(LocalDensity.current) { (42.dp - 6.dp - 18.dp).toPx() }
     Box(
         modifier = modifier
@@ -582,13 +606,18 @@ fun ReelSectionHead(
     onAction: (() -> Unit)? = null,
 ) {
     val c = Reel.colors
+    val actionText = actionLabel ?: "See all"
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(top = 16.dp, bottom = 8.dp)
             .then(
                 if (onAction != null) {
-                    Modifier.reelClickable(pressScale = 0.985f, role = Role.Button, onClick = onAction)
+                    Modifier
+                        .semantics(mergeDescendants = true) {
+                            contentDescription = "$title, $actionText"
+                        }
+                        .reelClickable(pressScale = 0.985f, role = Role.Button, onClick = onAction)
                 } else Modifier
             ),
         verticalAlignment = Alignment.CenterVertically,
@@ -602,20 +631,34 @@ fun ReelSectionHead(
             modifier = Modifier.weight(1f),
         )
         if (onAction != null) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(c.s2),
-                contentAlignment = Alignment.Center,
+                    .clip(RoundedCornerShape(50))
+                    .background(c.s2)
+                    .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
+                Text(
+                    actionText,
+                    style = ReelType.body(11.5f, FontWeight.W600),
+                    color = c.ink,
+                    maxLines = 1,
+                )
                 Icon(
                     Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                     contentDescription = null,
                     tint = c.ink2,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(15.dp),
                 )
             }
+        } else if (actionLabel != null) {
+            Text(
+                actionLabel,
+                style = ReelType.meta(FontWeight.W600),
+                color = c.ink2,
+                maxLines = 1,
+            )
         }
     }
 }

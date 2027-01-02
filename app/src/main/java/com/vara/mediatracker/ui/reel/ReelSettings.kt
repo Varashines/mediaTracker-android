@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Notifications
@@ -172,6 +173,15 @@ private fun ReelSettingsRoot(
     var syncing by remember { mutableStateOf(false) }
     var autoBackupFolder by remember { mutableStateOf(AutoBackupStore.folderUri(context)) }
     var autoBackupLast by remember { mutableLongStateOf(AutoBackupStore.lastBackupMillis(context)) }
+    var autoBackupLatest by remember { mutableStateOf<String?>(null) }
+    var folderSheetOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(autoBackupFolder, autoBackupLast) {
+        autoBackupLatest = if (autoBackupFolder == null) {
+            null
+        } else {
+            runCatching { AutoBackupService.latestBackup(context)?.second }.getOrNull()
+        }
+    }
 
     val isCloudConnected = prefs.supabaseUrl.startsWith("https://") &&
         prefs.supabaseAnonKey.isNotBlank() && prefs.syncKey.isNotBlank()
@@ -493,18 +503,14 @@ private fun ReelSettingsRoot(
                         title = "Automatic backups",
                         subtitle = when {
                             autoBackupFolder == null -> "Daily JSON backup to a folder you choose"
-                            else -> {
-                                val folder = AutoBackupStore.folderDisplayName(context) ?: "Selected folder"
-                                if (autoBackupLast > 0) {
-                                    val zoned = java.time.Instant.ofEpochMilli(autoBackupLast)
-                                        .atZone(java.time.ZoneId.systemDefault())
-                                    val minutes = zoned.hour * 60 + zoned.minute
-                                    val time = LocaleDates.timeOfDay(minutes * 60, is24Hour)
-                                    "Daily to $folder · last ${LocaleDates.mediumDate(zoned.toLocalDate())} $time"
-                                } else {
-                                    "Daily to $folder"
-                                }
+                            autoBackupLast > 0 -> {
+                                val zoned = java.time.Instant.ofEpochMilli(autoBackupLast)
+                                    .atZone(java.time.ZoneId.systemDefault())
+                                val minutes = zoned.hour * 60 + zoned.minute
+                                val time = LocaleDates.timeOfDay(minutes * 60, is24Hour)
+                                "Daily · last ${LocaleDates.mediumDate(zoned.toLocalDate())} $time"
                             }
+                            else -> "Daily backup is on"
                         },
                         trailing = {
                             ReelSwitch(autoBackupFolder != null) { on ->
@@ -522,6 +528,14 @@ private fun ReelSettingsRoot(
                     if (autoBackupFolder != null) {
                         ReelDivider()
                         ReelRow(
+                            title = "Backup folder",
+                            subtitle = AutoBackupStore.folderDisplayName(context) ?: "Selected folder",
+                            leading = Icons.Outlined.Folder,
+                            onClick = { folderSheetOpen = true },
+                            chevron = true,
+                        )
+                        ReelDivider()
+                        ReelRow(
                             title = "Back up now",
                             subtitle = "Write a backup to the chosen folder",
                             leading = Icons.Outlined.Upload,
@@ -537,6 +551,22 @@ private fun ReelSettingsRoot(
                                 }
                             },
                         )
+                        autoBackupLatest?.let { latestName ->
+                            ReelDivider()
+                            ReelRow(
+                                title = "Restore latest backup",
+                                subtitle = latestName,
+                                leading = Icons.Outlined.Download,
+                                onClick = {
+                                    scope.launch {
+                                        runCatching { AutoBackupService.restoreLatest(context, container) }.fold(
+                                            onSuccess = { summary -> AppToast.show("Restored ${summary.media} titles") },
+                                            onFailure = { AppToast.show("Restore failed: ${it.message ?: "bad file"}") },
+                                        )
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -590,6 +620,42 @@ private fun ReelSettingsRoot(
                         chevron = true,
                     )
                 }
+            }
+        }
+    }
+
+    if (folderSheetOpen) {
+        ReelSheet(onDismiss = { folderSheetOpen = false }, title = "Backup folder") {
+            Text(
+                "Automatic backups are written to:",
+                style = ReelType.body(12.5f),
+                color = c.ink2,
+            )
+            Text(
+                AutoBackupStore.folderPath(context) ?: "Not set",
+                style = ReelType.body(14f, FontWeight.W600),
+                color = c.ink,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ReelButton(
+                    "Change folder",
+                    onClick = {
+                        folderSheetOpen = false
+                        autoBackupLauncher.launch(null)
+                    },
+                    style = ReelButtonStyle.Tonal,
+                    modifier = Modifier.weight(1f),
+                )
+                ReelButton(
+                    "Close",
+                    onClick = { folderSheetOpen = false },
+                    style = ReelButtonStyle.Soft,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }

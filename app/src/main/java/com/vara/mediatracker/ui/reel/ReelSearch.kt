@@ -3,6 +3,9 @@ package com.vara.mediatracker.ui.reel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -66,6 +69,7 @@ private enum class SearchState { Idle, TooShort, Searching, Results, NoMatches, 
 private fun remoteId(result: TMDBSearchItem): String =
     (if (result.media_type == "movie") "movie_" else "tv_") + result.id
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReelSearch(
     container: AppContainer,
@@ -81,6 +85,7 @@ fun ReelSearch(
     var remote by remember { mutableStateOf(emptyList<TMDBSearchItem>()) }
     var state by remember { mutableStateOf(SearchState.Idle) }
     var trending by remember { mutableStateOf(emptyList<TMDBSearchItem>()) }
+    var trendingLoading by remember { mutableStateOf(true) }
     var adding by remember { mutableStateOf<String?>(null) }
     var retryToken by remember { mutableStateOf(0) }
     var offline by remember { mutableStateOf(false) }
@@ -95,6 +100,7 @@ fun ReelSearch(
         }.getOrNull().orEmpty()
             .filter { it.media_type == "movie" || it.media_type == "tv" }
             .take(10)
+        trendingLoading = false
     }
 
     val owned = remember(library) { library.associateBy { it.id } }
@@ -242,36 +248,51 @@ fun ReelSearch(
                 ) {
                     if (recent.isNotEmpty()) {
                         item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ReelKicker("Recent searches", modifier = Modifier.weight(1f))
-                                Text(
-                                    "Clear",
-                                    style = ReelType.meta(),
-                                    color = c.ink2,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .reelClickable(pressScale = 0.92f, role = androidx.compose.ui.semantics.Role.Button) {
-                                            recent = emptyList()
-                                            container.preferences.recentSearches = emptyList()
-                                        }
-                                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                                )
-                            }
+                            ReelSectionHead(
+                                title = "Recent searches",
+                                actionLabel = "Clear",
+                                onAction = {
+                                    recent = emptyList()
+                                    container.preferences.recentSearches = emptyList()
+                                },
+                                modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+                            )
                         }
                         item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                recent.take(4).forEach { term ->
-                                    ReelChip(term, small = true, onClick = { query = term })
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                recent.forEach { term ->
+                                    ReelChip(
+                                        text = term,
+                                        small = true,
+                                        onClick = { query = term },
+                                        trailing = {
+                                            Icon(
+                                                Icons.Outlined.Close,
+                                                contentDescription = "Remove recent search",
+                                                tint = c.ink2,
+                                                modifier = Modifier
+                                                    .size(16.dp)
+                                                    .clip(CircleShape)
+                                                    .reelClickable(pressScale = 0.82f) {
+                                                        val next = recent.filterNot { it == term }
+                                                        recent = next
+                                                        container.preferences.recentSearches = next
+                                                    },
+                                            )
+                                        },
+                                    )
                                 }
                             }
                         }
                     }
                     if (visibleTrending.isNotEmpty()) {
                         item {
-                            ReelKicker("Trending this week", modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
+                            ReelSectionHead(
+                                title = "Trending this week",
+                                modifier = Modifier.padding(top = 8.dp, bottom = 0.dp),
+                            )
                         }
                         items(visibleTrending, key = { "t_${it.media_type}_${it.id}" }) { result ->
                             Box(Modifier.animateItem()) {
@@ -285,6 +306,17 @@ fun ReelSearch(
                                 onAdd = { addOrOpen(result) },
                             )
                             }
+                        }
+                    } else if (trendingLoading) {
+                        item {
+                            ReelSectionHead(
+                                title = "Trending this week",
+                                modifier = Modifier.padding(top = 8.dp, bottom = 0.dp),
+                            )
+                        }
+                        items(3) { index ->
+                            if (index > 0) Spacer(Modifier.height(2.dp))
+                            SearchSkeletonRow()
                         }
                     }
                     item {
@@ -431,6 +463,30 @@ internal fun filterLocalTitles(
         }
         .take(12)
         .toList()
+}
+
+@Composable
+private fun SearchSkeletonRow() {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ReelSkeleton(
+            modifier = Modifier.width(46.dp).height(69.dp),
+            shape = ReelShapes.small,
+        )
+        Column(Modifier.weight(1f)) {
+            ReelSkeleton(
+                modifier = Modifier.fillMaxWidth(0.65f).height(14.dp),
+                shape = RoundedCornerShape(4.dp),
+            )
+            ReelSkeleton(
+                modifier = Modifier.padding(top = 6.dp).width(76.dp).height(10.dp),
+                shape = RoundedCornerShape(4.dp),
+            )
+        }
+    }
 }
 
 private fun remoteMeta(result: TMDBSearchItem): String {

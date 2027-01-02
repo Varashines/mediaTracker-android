@@ -11,8 +11,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -248,6 +250,22 @@ fun reelColorsForContext(context: Context, directionIndex: Int, themeMode: Int):
     return reelColorsFor(directionIndex.coerceIn(ULTRAVIOLET_DIRECTION, LAST_REEL_DIRECTION), dark)
 }
 
+/** False when the system "Remove animations" / animator scale is off. */
+val LocalReelMotionEnabled = staticCompositionLocalOf { true }
+
+@Composable
+fun rememberReelMotionEnabled(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) > 0f
+        }.getOrDefault(true)
+    }
+}
 val LocalReelColors = staticCompositionLocalOf { UltravioletLight }
 
 object Reel {
@@ -486,9 +504,11 @@ fun ReelTheme(themeMode: Int, directionIndex: Int = ULTRAVIOLET_DIRECTION, conte
     val colors = reelColorsFor(direction, dark)
     val shapes = reelShapeSetFor(direction)
     val scheme = colors.toScheme()
+    val motionEnabled = rememberReelMotionEnabled()
     CompositionLocalProvider(
         LocalReelColors provides colors,
         LocalReelShapes provides shapes,
+        LocalReelMotionEnabled provides motionEnabled,
     ) {
         val typography = Typography(
             bodyLarge = ReelType.body(15f),
