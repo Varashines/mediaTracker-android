@@ -20,7 +20,7 @@ plugins {
  * Scheme: major * 10000 + minor * 100 + patch, so 1.0.0 → 10000, 1.0.1 → 10001, 1.2.0 → 10200.
  * It must only ever increase; a downgrade is not installable over the previous build.
  */
-val appVersionName = "1.3.6"
+val appVersionName = "1.3.7"
 val appVersionCode = run {
     val parts = appVersionName.split(".").map { it.toIntOrNull() ?: 0 }
     require(parts.size >= 3) { "versionName must be major.minor.patch, was $appVersionName" }

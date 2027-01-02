@@ -1,8 +1,10 @@
 package com.vara.mediatracker.ui.reel
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
@@ -84,6 +86,22 @@ class ReelScreensScreenshotTest {
                     onBack = {},
                     onOpen = {},
                 )
+            }
+        }
+    }
+
+    @Test
+    fun floatingNavBar() {
+        paparazzi.snapshot {
+            ReelTheme(themeMode = 2, directionIndex = ULTRAVIOLET_DIRECTION) {
+                Box(Modifier.reelScreen()) {
+                    ReelNavBar(
+                        selected = REEL_TAB_HOME,
+                        onSelect = {},
+                        onSearch = {},
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
             }
         }
     }

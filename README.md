@@ -21,7 +21,8 @@ Native Android companion app for [MediaTracker](https://github.com/Varashines/me
 Screenshot tests live in `app/src/test/snapshots/` and render the Reel design system,
 the Coming Soon screen and Detail episode rows without a device — no emulator and no
 app data involved. The large-font golden renders the component board at a 1.3 font
-scale to catch clipping. The app no longer overrides Compose's density (the old 1.07
+scale to catch clipping. The screen goldens also cover Coming Soon, Detail
+episode rows and the floating navigation capsule. The app no longer overrides Compose's density (the old 1.07
 global scale), so device display/font settings behave normally.
 
 Automatic backups: Settings → Data → Automatic backups lets you pick a folder with

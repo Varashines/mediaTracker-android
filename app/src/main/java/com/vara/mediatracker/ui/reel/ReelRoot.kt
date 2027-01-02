@@ -359,6 +359,8 @@ fun ReelRoot(
                             stack = emptyList()
                             tab = it
                         },
+                        onSearch = openSearch,
+                        searching = overlay == ReelOverlay.Search,
                         modifier = Modifier.fillMaxHeight(),
                     )
                     if (overlay is ReelOverlay.Detail) {
@@ -433,6 +435,7 @@ fun ReelRoot(
                                 stack = emptyList()
                                 tab = it
                             },
+                            onSearch = openSearch,
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }

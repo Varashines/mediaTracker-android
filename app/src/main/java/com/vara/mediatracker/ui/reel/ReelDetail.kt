@@ -95,6 +95,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.DpOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.vara.mediatracker.data.TrackingLogic
@@ -214,7 +216,8 @@ private fun ReelDetailBody(
     var declaredSeasons by remember(item.id) { mutableStateOf(emptyList<TVSeasonEntity>()) }
     var season by rememberSaveable(item.id) { mutableStateOf<Int?>(null) }
     var pickerOpen by remember(item.id) { mutableStateOf(false) }
-    var seasonSheet by remember(item.id) { mutableStateOf(false) }
+    var seasonPickerOpen by remember(item.id) { mutableStateOf(false) }
+    var seasonBarWidthPx by remember { mutableIntStateOf(0) }
     var remindersOpen by remember(item.id) { mutableStateOf(false) }
     var collectionsOpen by remember(item.id) { mutableStateOf(false) }
     var overflowOpen by remember(item.id) { mutableStateOf(false) }
@@ -946,36 +949,144 @@ private fun ReelDetailBody(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
+                    Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(ReelShapes.field)
-                            .background(c.s2)
-                            .reelClickable(pressScale = 0.98f) { seasonSheet = true }
-                            .padding(start = 8.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            .onSizeChanged { seasonBarWidthPx = it.width },
                     ) {
-                        Box(
+                        val barShape = ReelShapes.field
+                        Row(
                             modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(c.pri),
-                            contentAlignment = Alignment.Center,
+                                .fillMaxWidth()
+                                .clip(barShape)
+                                .background(if (seasonPickerOpen) c.surface else c.s2)
+                                .then(
+                                    if (seasonPickerOpen) Modifier.border(1.dp, c.pri, barShape)
+                                    else Modifier,
+                                )
+                                .reelClickable(pressScale = 0.98f, role = Role.Button) {
+                                    haptics.tap()
+                                    seasonPickerOpen = !seasonPickerOpen
+                                }
+                                .padding(start = 8.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp),
                         ) {
-                            Text(currentSeason.toString(), style = ReelType.display(21f), color = c.onPri)
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text("SEASON $currentSeason", style = ReelType.mono(9f), color = c.ink2)
-                            Text(
-                                "$watched of $total watched",
-                                style = ReelType.body(12.5f, FontWeight.W600),
-                                color = c.ink,
-                                maxLines = 1,
-                                modifier = Modifier.padding(top = 1.dp),
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(c.pri),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(currentSeason.toString(), style = ReelType.display(21f), color = c.onPri)
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text("SEASON $currentSeason", style = ReelType.mono(9f), color = c.ink2)
+                                Text(
+                                    "$watched of $total watched",
+                                    style = ReelType.body(12.5f, FontWeight.W600),
+                                    color = c.ink,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(top = 1.dp),
+                                )
+                            }
+                            Icon(
+                                Icons.Outlined.KeyboardArrowDown,
+                                contentDescription = "Choose season",
+                                tint = if (seasonPickerOpen) c.pri else c.ink2,
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .graphicsLayer { rotationZ = if (seasonPickerOpen) 180f else 0f },
                             )
                         }
-                        Icon(Icons.Outlined.KeyboardArrowDown, "Choose season", tint = c.ink2, modifier = Modifier.size(20.dp))
+                        val menuWidth = with(LocalDensity.current) { seasonBarWidthPx.toDp() }
+                        DropdownMenu(
+                            expanded = seasonPickerOpen,
+                            onDismissRequest = { seasonPickerOpen = false },
+                            offset = DpOffset(0.dp, 6.dp),
+                            containerColor = c.surface,
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.width(menuWidth),
+                        ) {
+                            seasons.forEach { s ->
+                                val sWatched = seasonWatched(s)
+                                val sTotal = seasonTotal(s)
+                                val selected = s == currentSeason
+                                val rowShape = RoundedCornerShape(14.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        .clip(rowShape)
+                                        .background(if (selected) c.pc else Color.Transparent)
+                                        .then(
+                                            if (selected) Modifier.border(1.dp, c.pri.copy(alpha = 0.35f), rowShape)
+                                            else Modifier,
+                                        )
+                                        .reelClickable(pressScale = 0.97f, role = Role.Button) {
+                                            haptics.tap()
+                                            season = s
+                                            seasonPickerOpen = false
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(11.dp))
+                                            .background(if (selected) c.pri else c.s2),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            s.toString(),
+                                            style = ReelType.display(17f),
+                                            color = if (selected) c.onPri else c.ink,
+                                        )
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            "Season $s",
+                                            style = ReelType.body(13f, FontWeight.W600),
+                                            color = if (selected) c.onPc else c.ink,
+                                        )
+                                        Text(
+                                            "$sTotal episodes · $sWatched watched".uppercase(),
+                                            style = ReelType.mono(9f),
+                                            color = if (selected) c.onPc.copy(alpha = 0.75f) else c.ink2,
+                                            modifier = Modifier.padding(top = 2.dp),
+                                        )
+                                        Box(
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 5.dp)
+                                                .height(4.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(if (selected) c.onPc.copy(alpha = 0.18f) else c.s2),
+                                        ) {
+                                            if (sTotal > 0 && sWatched > 0) {
+                                                Box(
+                                                    Modifier
+                                                        .fillMaxWidth(sWatched.toFloat() / sTotal.toFloat())
+                                                        .height(4.dp)
+                                                        .background(if (selected) c.onPc else c.pri),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (selected) {
+                                        Icon(
+                                            Icons.Outlined.Check,
+                                            contentDescription = "Current season",
+                                            tint = c.onPc,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                     ReelChip(
                         text = if (allWatched) "Clear season" else "Watch season",
@@ -1264,31 +1375,6 @@ private fun ReelDetailBody(
         }
     }
 
-    if (seasonSheet) {
-        ReelSheet(onDismiss = { seasonSheet = false }, title = "Seasons") {
-            seasons.forEach { s ->
-                val watched = seasonWatched(s)
-                val total = seasonTotal(s)
-                val finishLabel = when {
-                    seasonFinished(s) -> "Finished"
-                    watched == 0 -> "Not started"
-                    else -> "In progress"
-                }
-                ReelRow(
-                    title = "Season $s",
-                    subtitle = "$watched of $total watched · $finishLabel",
-                    trailing = if (s == currentSeason) {
-                        { Icon(Icons.Outlined.Check, "Current season", tint = c.pri, modifier = Modifier.size(20.dp)) }
-                    } else null,
-                    onClick = {
-                        season = s
-                        seasonSheet = false
-                    },
-                )
-                if (s != seasons.last()) ReelDivider()
-            }
-        }
-    }
     if (confirmRemove) {
         ReelSheet(onDismiss = { confirmRemove = false }, title = "Remove ${live.title}?") {
             Text(

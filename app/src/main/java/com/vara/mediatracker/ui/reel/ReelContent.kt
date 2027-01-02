@@ -92,6 +92,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.vara.mediatracker.data.badge.SmartBadge
 import com.vara.mediatracker.data.model.MediaItemEntity
+import com.vara.mediatracker.ui.common.rememberHaptics
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
@@ -316,73 +317,112 @@ const val REEL_TAB_LIBRARY = 1
 const val REEL_TAB_CALENDAR = 2
 const val REEL_TAB_EXPLORE = 3
 
-internal data class NavItem(val label: String, val icon: ImageVector)
+internal data class NavItem(val label: String, val icon: ImageVector, val tab: Int)
 
+// Order and icons follow the pre-redesign floating capsule: Home, Calendar, Library, Explore.
 internal val navItems = listOf(
-    NavItem("Home", Icons.Outlined.Home),
-    NavItem("Library", Icons.Outlined.GridView),
-    NavItem("Calendar", Icons.Outlined.CalendarMonth),
-    NavItem("Explore", Icons.Outlined.Explore),
+    NavItem("Home", Icons.Outlined.Home, REEL_TAB_HOME),
+    NavItem("Calendar", Icons.Outlined.CalendarMonth, REEL_TAB_CALENDAR),
+    NavItem("Library", Icons.Outlined.GridView, REEL_TAB_LIBRARY),
+    NavItem("Explore", Icons.Outlined.Explore, REEL_TAB_EXPLORE),
 )
 
 @Composable
 fun ReelNavBar(
     selected: Int,
     onSelect: (Int) -> Unit,
+    onSearch: () -> Unit,
     modifier: Modifier = Modifier,
+    searching: Boolean = false,
 ) {
     val c = Reel.colors
-    val shape = RoundedCornerShape(24.dp)
-    Box(
+    val haptics = rememberHaptics()
+    val pillShape = RoundedCornerShape(999.dp)
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .shadow(10.dp, shape)
-                .clip(shape)
+                .weight(1f, fill = false)
+                .shadow(10.dp, pillShape)
+                .clip(pillShape)
                 .background(c.dock.copy(alpha = 1f))
-                .border(1.dp, c.line, shape)
-                .padding(horizontal = 6.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
+                .border(1.dp, c.line, pillShape)
+                .padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            navItems.forEachIndexed { index, item ->
-                val on = index == selected
-                Column(
+            navItems.forEach { item ->
+                val on = item.tab == selected
+                val pillBg = animateColorAsState(
+                    if (on) c.pc else Color.Transparent,
+                    tween(ReelMotion.QUICK),
+                    label = "navPill",
+                ).value
+                val itemShape = RoundedCornerShape(999.dp)
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .semantics { this.selected = on }
-                        .reelClickable(pressScale = 0.92f, role = Role.Tab) { onSelect(index) }
-                        .padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(1.dp),
+                        .height(44.dp)
+                        .clip(itemShape)
+                        .background(pillBg)
+                        .then(
+                            if (on) Modifier.border(1.dp, c.pri.copy(alpha = 0.38f), itemShape)
+                            else Modifier,
+                        )
+                        .semantics {
+                            this.selected = on
+                            stateDescription = item.label
+                        }
+                        .reelClickable(pressScale = 0.92f, role = Role.Tab) {
+                            haptics.tap()
+                            onSelect(item.tab)
+                        }
+                        .padding(horizontal = if (on) 16.dp else 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .width(48.dp)
-                            .height(26.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(animateColorAsState(if (on) c.pc else Color.Transparent, tween(ReelMotion.QUICK), label = "navPill").value),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            item.icon,
-                            contentDescription = null,
-                            tint = if (on) c.onPc else c.ink2,
-                            modifier = Modifier.size(19.dp),
+                    Icon(
+                        item.icon,
+                        contentDescription = item.label,
+                        tint = if (on) c.onPc else c.ink2,
+                        modifier = Modifier.size(21.dp),
+                    )
+                    if (on) {
+                        Spacer(Modifier.width(7.dp))
+                        Text(
+                            item.label,
+                            style = ReelType.body(12.5f, FontWeight.W600),
+                            color = c.onPc,
+                            maxLines = 1,
                         )
                     }
-                    Text(
-                        item.label,
-                        style = ReelType.body(10f, FontWeight.W600),
-                        color = if (on) c.ink else c.ink2,
-                    )
                 }
             }
+        }
+        // Search is an action, not a destination: its own elevated circle beside the capsule.
+        Box(
+            modifier = Modifier
+                .size(50.dp)
+                .shadow(10.dp, CircleShape)
+                .clip(CircleShape)
+                .background(if (searching) c.pc else c.dock.copy(alpha = 1f))
+                .border(1.dp, if (searching) c.pri.copy(alpha = 0.35f) else c.line, CircleShape)
+                .reelClickable(pressScale = 0.88f, shape = CircleShape, role = Role.Button) {
+                    haptics.tap()
+                    onSearch()
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Outlined.Search,
+                contentDescription = "Search",
+                tint = if (searching) c.pri else c.ink2,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
@@ -391,53 +431,91 @@ fun ReelNavBar(
 fun ReelNavRail(
     selected: Int,
     onSelect: (Int) -> Unit,
+    onSearch: () -> Unit,
     modifier: Modifier = Modifier,
+    searching: Boolean = false,
 ) {
     val c = Reel.colors
-    Column(
+    val haptics = rememberHaptics()
+    Box(
         modifier = modifier
             .width(REEL_NAV_RAIL_WIDTH)
-            .background(c.dock)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 6.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 8.dp, vertical = 10.dp),
     ) {
-        navItems.forEachIndexed { index, item ->
-            val on = index == selected
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .semantics { this.selected = on }
-                    .reelClickable(pressScale = 0.93f, role = Role.Tab) { onSelect(index) }
-                    .padding(vertical = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(46.dp)
-                        .height(27.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(animateColorAsState(if (on) c.pc else Color.Transparent, tween(ReelMotion.QUICK), label = "railPill").value),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        item.icon,
-                        contentDescription = null,
-                        tint = if (on) c.onPc else c.ink2,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
-                Text(
-                    item.label,
-                    style = ReelType.body(10f, FontWeight.W600),
-                    color = if (on) c.ink else c.ink2,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .shadow(10.dp, RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(28.dp))
+                .background(c.dock.copy(alpha = 1f))
+                .border(1.dp, c.line, RoundedCornerShape(28.dp))
+                .padding(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            navItems.forEach { item ->
+                val on = item.tab == selected
+                RailItem(
+                    icon = item.icon,
+                    label = item.label,
+                    selected = on,
+                    onClick = {
+                        haptics.tap()
+                        onSelect(item.tab)
+                    },
                 )
             }
+            Spacer(Modifier.height(2.dp))
+            ReelDivider()
+            Spacer(Modifier.height(2.dp))
+            RailItem(
+                icon = Icons.Outlined.Search,
+                label = "Search",
+                selected = searching,
+                onClick = {
+                    haptics.tap()
+                    onSearch()
+                },
+            )
         }
+    }
+}
+
+@Composable
+private fun RailItem(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val c = Reel.colors
+    val itemShape = RoundedCornerShape(18.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(itemShape)
+            .background(if (selected) c.pc else Color.Transparent)
+            .then(if (selected) Modifier.border(1.dp, c.pri.copy(alpha = 0.32f), itemShape) else Modifier)
+            .semantics { this.selected = selected }
+            .reelClickable(pressScale = 0.93f, role = Role.Tab, onClick = onClick)
+            .padding(vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            tint = if (selected) c.onPc else c.ink2,
+            modifier = Modifier.size(21.dp),
+        )
+        Text(
+            label,
+            style = ReelType.body(9.5f, FontWeight.W600),
+            color = if (selected) c.onPc else c.ink2,
+            maxLines = 1,
+        )
     }
 }
 

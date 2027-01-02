@@ -126,8 +126,6 @@ fun ReelHome(
                 ReelKicker(todayLabel())
                 Text("Up next", style = ReelType.display(32f), color = c.ink, modifier = Modifier.padding(top = 4.dp))
             }
-            ReelIconBtn(Icons.Outlined.Search, onSearch, contentDescription = "Search")
-            Spacer(Modifier.width(6.dp))
             if (cloudConnected) {
                 Box(
                     modifier = Modifier
