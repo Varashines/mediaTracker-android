@@ -258,9 +258,7 @@ fun ReelLibrary(
                             item = item,
                             width = null,
                             modifier = Modifier.animateItem(),
-                            subtitle = posterSubtitle(item, core),
                             badge = core.badges[item.id]?.badge,
-                            progress = watchProgress(item, core),
                             onClick = { onOpen(item) },
                         )
                     }

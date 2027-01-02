@@ -377,7 +377,8 @@ fun ReelRoot(
                                 label = "detailPane",
                                 modifier = Modifier.fillMaxSize(),
                             ) { current ->
-                                Box(Modifier.fillMaxSize().reelBlockTouches()) {
+                                Box(Modifier.fillMaxSize()) {
+                                    Box(Modifier.matchParentSize().reelBlockTouches())
                                     OverlayHost(current)
                                 }
                             }
@@ -413,7 +414,8 @@ fun ReelRoot(
                                     if (current == null) {
                                         SectionSwitcher(tab)
                                     } else {
-                                        Box(Modifier.fillMaxSize().reelBlockTouches()) {
+                                        Box(Modifier.fillMaxSize()) {
+                                            Box(Modifier.matchParentSize().reelBlockTouches())
                                             OverlayHost(current)
                                         }
                                     }
@@ -482,7 +484,8 @@ fun ReelRoot(
                             if (current == null) {
                                 Box(Modifier.fillMaxSize())
                             } else {
-                                Box(Modifier.fillMaxSize().reelBlockTouches()) {
+                                Box(Modifier.fillMaxSize()) {
+                                    Box(Modifier.matchParentSize().reelBlockTouches())
                                     when (current) {
                                         is ReelOverlay.Detail -> itemsById[current.itemId]?.let { item ->
                                             CompactDetailArrival(

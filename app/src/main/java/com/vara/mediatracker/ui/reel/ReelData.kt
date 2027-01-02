@@ -179,7 +179,7 @@ internal fun posterSubtitle(item: MediaItemEntity, core: LibraryCore): String? {
     return parts.joinToString(" · ").uppercase(Locale.getDefault())
 }
 
-/** "S2 · 19 JAN" for a coming-soon rail card. */
+/** "S2 E1 · 19 JAN" for a coming-soon rail card (next episode code + local air date). */
 internal fun comingSoonLabel(
     item: MediaItemEntity,
     core: LibraryCore,
@@ -187,8 +187,8 @@ internal fun comingSoonLabel(
 ): String? {
     val date = target.date?.let { LocaleDates.shortMonthDay(it).uppercase(Locale.getDefault()) }
     if (item.isTv()) {
-        val season = target.episode?.let { "S${it.seasonNumber}" }
-        return listOfNotNull(season, date).joinToString(" · ")
+        val episode = target.episode?.let { episodeCode(it) }
+        return listOfNotNull(episode, date).joinToString(" · ")
     }
     return listOfNotNull("Film", date).joinToString(" · ")
 }

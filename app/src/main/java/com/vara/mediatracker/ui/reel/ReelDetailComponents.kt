@@ -192,8 +192,9 @@ internal fun EpisodeCardItem(
     val bg = if (isNext) c.pc else c.surface
     val fg = if (isNext) c.onPc else if (done) c.ink2 else c.ink
     val sub = if (isNext) c.onPc.copy(alpha = 0.82f) else c.ink2
+    // The season is in the bar above and the episode number is in the left pill, so the
+    // meta line only carries runtime and air date.
     val meta = listOfNotNull(
-        "S${ep.seasonNumber} E${ep.episodeNumber}",
         runtimeText(ep.runtime),
         episodesDateLabel(item, ep),
     ).joinToString(" · ")

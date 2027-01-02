@@ -310,16 +310,17 @@ fun ReelCalendar(
 
     Box(Modifier.reelScreen()) {
         if (!listMode) {
-            Column(Modifier.fillMaxSize()) {
-                Header()
-                MonthRow()
-                FilterRow()
-                MonthBlock()
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentPadding = PaddingValues(bottom = navBottom + 88.dp),
-                ) {
-                    stickyHeader(key = "agenda_head_$selectedIso", contentType = "agenda_head") {
+            // One scroll container for the month grid and the agenda, so the fixed header
+            // stack (now including the type filter) can never crowd the agenda off-screen.
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = navBottom + 88.dp),
+            ) {
+                item(key = "cal_header") { Header() }
+                item(key = "cal_month_row") { MonthRow() }
+                item(key = "cal_filter") { FilterRow() }
+                item(key = "cal_month_block") { MonthBlock() }
+                stickyHeader(key = "agenda_head_$selectedIso", contentType = "agenda_head") {
                         Column(Modifier.fillMaxWidth().background(c.bg).padding(horizontal = 16.dp).padding(top = 6.dp)) {
                             ReelSectionHead(title = selected?.let { dayTitle(it) } ?: "Agenda")
                         }
@@ -357,7 +358,6 @@ fun ReelCalendar(
                             )
                         }
                     }
-                }
             }
         } else {
             LazyColumn(

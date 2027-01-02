@@ -888,13 +888,14 @@ fun Modifier.reelScreen(): Modifier =
     this.fillMaxSize().background(Reel.colors.bg).statusBarsPadding()
 
 /**
- * Consumes pointer events in an overlay's empty space so taps cannot reach the screen still
- * composed underneath. Runs in the Final pass so children handle their own clicks/scrolls first.
+ * Full-size hit blocker for an overlay. Place it as a sibling BEHIND the overlay content (never
+ * as a parent wrapper): it catches touches on empty space so they cannot reach the still-composed
+ * screen underneath, while the content's LazyColumns own their scroll gestures uninterrupted.
  */
 fun Modifier.reelBlockTouches(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
-            awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
+            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
         }
     }
 }

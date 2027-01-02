@@ -84,6 +84,15 @@ class ComingSoonTargetTest {
     }
 
     @Test
+    fun `coming soon card label names the next episode and its local date`() {
+        val watched = ep(1, watched = true, airstamp = "2027-01-10T12:00:00Z")
+        val next = ep(2, airstamp = "2027-01-17T12:00:00Z")
+        val library = core(watched, next)
+        val label = comingSoonLabel(show, library, comingSoonTarget(show, library, now))
+        assertEquals("S1 E2 · JAN 17", label)
+    }
+
+    @Test
     fun `no unwatched episodes falls back to the title-level date without an episode`() {
         val watched = ep(1, watched = true, airstamp = "2027-01-03T19:30:00Z")
         val item = show.copy(nextAiringInstant = "2027-01-10T19:30:00Z")

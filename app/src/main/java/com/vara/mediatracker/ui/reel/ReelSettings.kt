@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Tv
@@ -284,9 +285,14 @@ private fun ReelSettingsRoot(
     }
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // Main and More are different pages; keep their scroll positions separate so switching
+    // pages always opens the next one at the top instead of inheriting the other's offset.
+    val mainListState = rememberLazyListState()
+    val moreListState = rememberLazyListState()
     Column(Modifier.reelScreen()) {
         ReelTopBar(title = if (showMore) "More settings" else "Settings", onBack = onBack)
         LazyColumn(
+            state = if (showMore) moreListState else mainListState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = navBottom + 40.dp),
         ) {

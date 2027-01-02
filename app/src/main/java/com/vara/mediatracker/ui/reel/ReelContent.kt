@@ -134,7 +134,6 @@ fun ReelPosterCard(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     badge: SmartBadge? = null,
-    progress: Float? = null,
     width: Dp? = 98.dp,
     titleInside: Boolean = false,
     onClick: (() -> Unit)? = null,
@@ -168,32 +167,13 @@ fun ReelPosterCard(
                 Column(
                     Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 9.dp, end = 9.dp, bottom = if (progress != null) 16.dp else 9.dp)
+                        .padding(start = 9.dp, end = 9.dp, bottom = 9.dp)
                 ) {
                     Text(item.title, style = ReelType.display(15f), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (badge != null) {
                 Box(Modifier.align(Alignment.TopStart).padding(8.dp)) { SmartBadgeTag(badge) }
-            }
-            if (progress != null) {
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(start = 8.dp, end = 8.dp, bottom = 7.dp)
-                        .fillMaxWidth()
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color.White.copy(alpha = 0.28f))
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(progress.coerceIn(0f, 1f))
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color.White)
-                    )
-                }
             }
         }
         if (!titleInside) {
