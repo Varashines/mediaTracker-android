@@ -32,6 +32,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.DoneAll
@@ -114,8 +118,9 @@ fun ReelSettings(
     openKeys: Boolean = false,
     onOpenKeysHandled: () -> Unit = {},
 ) {
+    // 0 = main settings, 1 = keys, 2 = more settings
     var page by rememberSaveable { mutableIntStateOf(if (openKeys) 1 else 0) }
-    androidx.activity.compose.BackHandler(enabled = page == 1) { page = 0 }
+    androidx.activity.compose.BackHandler(enabled = page != 0) { page = 0 }
     LaunchedEffect(openKeys) {
         if (openKeys) {
             page = 1
@@ -130,7 +135,9 @@ fun ReelSettings(
             onThemeModeChanged = onThemeModeChanged,
             directionIndex = directionIndex,
             onDirectionChanged = onDirectionChanged,
-            onBack = onBack,
+            showMore = page == 2,
+            onOpenMore = { page = 2 },
+            onBack = { if (page == 2) page = 0 else onBack() },
             onOpenHistory = onOpenHistory,
             onOpenKeys = { page = 1 },
         )
@@ -145,6 +152,8 @@ private fun ReelSettingsRoot(
     onThemeModeChanged: (Int) -> Unit,
     directionIndex: Int,
     onDirectionChanged: (Int) -> Unit,
+    showMore: Boolean,
+    onOpenMore: () -> Unit,
     onBack: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenKeys: () -> Unit,
@@ -276,187 +285,267 @@ private fun ReelSettingsRoot(
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(Modifier.reelScreen()) {
-        ReelTopBar(title = "Settings", onBack = onBack)
+        ReelTopBar(title = if (showMore) "More settings" else "Settings", onBack = onBack)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = navBottom + 40.dp),
         ) {
-            item {
-                ReelGroup(title = "Appearance") {
-                    Column(Modifier.padding(vertical = 10.dp)) {
-                        Text("Direction", style = ReelType.body(14f, FontWeight.W600), color = c.ink)
-                        Spacer(Modifier.height(8.dp))
-                        DirectionPicker(
-                            selected = directionIndex,
-                            dark = c.isDark,
-                            onSelect = { haptics.tap(); onDirectionChanged(it) },
+            if (!showMore) {
+                item {
+                    ReelGroup(title = "Appearance") {
+                        Column(Modifier.padding(vertical = 10.dp)) {
+                            Text("Direction", style = ReelType.body(14f, FontWeight.W600), color = c.ink)
+                            Spacer(Modifier.height(8.dp))
+                            DirectionPicker(
+                                selected = directionIndex,
+                                dark = c.isDark,
+                                onSelect = { haptics.tap(); onDirectionChanged(it) },
+                            )
+                        }
+                        ReelDivider()
+                        Column(Modifier.padding(vertical = 10.dp)) {
+                            Text("Theme", style = ReelType.body(14f, FontWeight.W600), color = c.ink)
+                            Spacer(Modifier.height(8.dp))
+                            val selected = when (themeMode) {
+                                2 -> 1
+                                1 -> 2
+                                else -> 0
+                            }
+                            ReelSegmented(
+                                options = listOf("System", "Light", "Dark"),
+                                selected = selected,
+                                onSelect = { index ->
+                                    onThemeModeChanged(
+                                        when (index) {
+                                            1 -> 2
+                                            2 -> 1
+                                            else -> 0
+                                        }
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        ReelDivider()
+                        ReelRow(
+                            title = "Poster colours on detail",
+                            subtitle = if (detailPosterPalette) "Background and accents follow each title's poster" else "Using the app theme background",
+                            leading = Icons.Outlined.Movie,
+                            trailing = {
+                                ReelSwitch(detailPosterPalette) { on ->
+                                    detailPosterPalette = on
+                                    prefs.detailPosterPalette = on
+                                }
+                            },
                         )
                     }
-                    ReelDivider()
-                    Column(Modifier.padding(vertical = 10.dp)) {
-                        Text("Theme", style = ReelType.body(14f, FontWeight.W600), color = c.ink)
-                        Spacer(Modifier.height(8.dp))
-                        val selected = when (themeMode) {
-                            2 -> 1
-                            1 -> 2
-                            else -> 0
-                        }
-                        ReelSegmented(
-                            options = listOf("System", "Light", "Dark"),
-                            selected = selected,
-                            onSelect = { index ->
-                                onThemeModeChanged(
-                                    when (index) {
-                                        1 -> 2
-                                        2 -> 1
-                                        else -> 0
+                }
+
+                item {
+                    ReelGroup(title = "Notifications") {
+                        ReelRow(
+                            title = "Release notifications",
+                            subtitle = if (notificationsEnabled) "On" else "Off",
+                            leading = Icons.Outlined.Notifications,
+                            trailing = {
+                                ReelSwitch(notificationsEnabled) { on ->
+                                    notificationsEnabled = on
+                                    prefs.notificationsEnabled = on
+                                    if (on) {
+                                        if (hasNotificationPermission(context)) reschedule()
+                                        else permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        NotificationScheduler.cancelAll(context.applicationContext)
                                     }
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    ReelDivider()
-                    ReelRow(
-                        title = "Poster colours on detail",
-                        subtitle = if (detailPosterPalette) "Background and accents follow each title's poster" else "Using the app theme background",
-                        trailing = {
-                            ReelSwitch(detailPosterPalette) { on ->
-                                detailPosterPalette = on
-                                prefs.detailPosterPalette = on
-                            }
-                        },
-                    )
-                    ReelDivider()
-                    ReelRow(
-                        title = "Streaming region",
-                        subtitle = providerRegion.takeIf { it.isNotBlank() }?.let { "${regionDisplayName(it)} ($it)" } ?: "Automatic",
-                        onClick = { regionSheet = true },
-                        chevron = true,
-                    )
-                }
-            }
-
-            item {
-                ReelGroup(title = "Play & notify") {
-                    ReelRow(
-                        title = "Release notifications",
-                        subtitle = if (notificationsEnabled) "On" else "Off",
-                        leading = Icons.Outlined.Notifications,
-                        trailing = {
-                            ReelSwitch(notificationsEnabled) { on ->
-                                notificationsEnabled = on
-                                prefs.notificationsEnabled = on
-                                if (on) {
-                                    if (hasNotificationPermission(context)) reschedule()
-                                    else permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    NotificationScheduler.cancelAll(context.applicationContext)
-                                }
-                            }
-                        },
-                    )
-                    if (notificationsEnabled) {
-                        ReelDivider()
-                        ReelRow(
-                            title = "Films",
-                            subtitle = "Release day for films on your wishlist",
-                            trailing = {
-                                ReelSwitch(notificationsMovies) { on ->
-                                    notificationsMovies = on
-                                    prefs.notificationsMovies = on
-                                    reschedule()
                                 }
                             },
                         )
-                        ReelDivider()
-                        ReelRow(
-                            title = "TV episodes",
-                            subtitle = "New episodes of shows you follow",
-                            trailing = {
-                                ReelSwitch(notificationsTv) { on ->
-                                    notificationsTv = on
-                                    prefs.notificationsTv = on
-                                    reschedule()
-                                }
-                            },
-                        )
-                        ReelDivider()
-                        ReelRow(
-                            title = "Weekly digest",
-                            subtitle = "A summary of what's airing and leaving",
-                            trailing = {
-                                ReelSwitch(digestEnabled) { on ->
-                                    digestEnabled = on
-                                    prefs.digestEnabled = on
-                                    val appContext = context.applicationContext
-                                    if (on) DigestScheduler.schedule(appContext, digestWeekday, digestTime)
-                                    else DigestScheduler.cancel(appContext)
-                                }
-                            },
-                        )
-                        if (digestEnabled) {
+                        if (notificationsEnabled) {
                             ReelDivider()
                             ReelRow(
-                                title = "Digest day",
-                                subtitle = LocaleDates.weekdayName(digestWeekday),
-                                trailingText = "Change",
-                                onClick = { digestSheet = "day" },
+                                title = "Films",
+                                subtitle = "Release day for films on your wishlist",
+                                leading = Icons.Outlined.Movie,
+                                trailing = {
+                                    ReelSwitch(notificationsMovies) { on ->
+                                        notificationsMovies = on
+                                        prefs.notificationsMovies = on
+                                        reschedule()
+                                    }
+                                },
                             )
                             ReelDivider()
                             ReelRow(
-                                title = "Digest time",
-                                subtitle = LocaleDates.timeOfDay(digestTime, is24Hour),
-                                trailingText = "Change",
-                                onClick = { digestSheet = "time" },
+                                title = "TV episodes",
+                                subtitle = "New episodes of shows you follow",
+                                leading = Icons.Outlined.Tv,
+                                trailing = {
+                                    ReelSwitch(notificationsTv) { on ->
+                                        notificationsTv = on
+                                        prefs.notificationsTv = on
+                                        reschedule()
+                                    }
+                                },
                             )
                         }
                     }
-                    ReelDivider()
-                    ReelRow(
-                        title = "Auto-mark aired episodes",
-                        subtitle = "When a show completes, tick any remaining aired episodes",
-                        leading = Icons.Outlined.DoneAll,
-                        trailing = {
-                            ReelSwitch(autoMark) { on ->
-                                autoMark = on
-                                prefs.autoMarkEpisodesWatched = on
-                            }
-                        },
-                    )
                 }
-            }
 
-            item {
-                ReelGroup(title = "Sync") {
-                    ReelRow(
-                        title = if (isCloudConnected) "Cloud sync" else "Connect cloud sync",
-                        subtitle = if (isCloudConnected) lastSyncLabel else "Add your Supabase URL and sync key",
-                        leading = Icons.Outlined.Cloud,
-                        trailingText = if (isCloudConnected) "CONNECTED" else null,
-                        onClick = onOpenKeys,
-                        chevron = true,
+                item {
+                    Text(
+                        "SYNC",
+                        style = ReelType.meta(FontWeight.W500),
+                        color = c.ink2,
+                        modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 6.dp),
                     )
-                    ReelDivider()
-                    ReelRow(
-                        title = "Keys",
-                        subtitle = "TMDB, Supabase and sync key",
-                        leading = Icons.Outlined.Key,
-                        onClick = onOpenKeys,
-                        chevron = true,
-                    )
-                    if (isCloudConnected) {
-                        ReelDivider()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(ReelShapes.card)
+                            .background(c.surface)
+                            .padding(12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .reelClickable(pressScale = 0.985f) {
+                                    haptics.tap()
+                                    onOpenKeys()
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(c.sc),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Outlined.Cloud, null, tint = c.onSc, modifier = Modifier.size(19.dp))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (isCloudConnected) "Cloud connected" else "Connect cloud sync",
+                                    style = ReelType.body(14f, FontWeight.W600),
+                                    color = c.ink,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    if (isCloudConnected) lastSyncLabel else "Add your Supabase URL and sync key",
+                                    style = ReelType.body(11.5f),
+                                    color = c.ink2,
+                                    maxLines = 2,
+                                )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text("Keys", style = ReelType.body(11.5f), color = c.ink2)
+                                Icon(
+                                    Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = c.ink2,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        if (isCloudConnected) {
+                            Spacer(Modifier.height(10.dp))
+                            ReelButton(
+                                text = if (syncing) "Syncing…" else "Sync now",
+                                onClick = { if (!syncing) syncNow() },
+                                icon = Icons.Outlined.Refresh,
+                                enabled = !syncing,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+
+                item {
+                    ReelGroup(title = "More") {
                         ReelRow(
-                            title = if (syncing) "Syncing…" else "Sync now",
-                            subtitle = "Push and pull library changes",
-                            leading = Icons.Outlined.Refresh,
-                            onClick = { if (!syncing) syncNow() },
+                            title = "More settings",
+                            subtitle = "Digest · backups · refresh · about",
+                            leading = Icons.AutoMirrored.Outlined.List,
+                            onClick = onOpenMore,
+                            chevron = true,
                         )
-                        ReelDivider()
+                    }
+                }
+            } else {
+                item {
+                    ReelGroup(title = "Notifications & playback") {
+                        if (notificationsEnabled) {
+                            ReelRow(
+                                title = "Weekly digest",
+                                subtitle = "A summary of what's airing and leaving",
+                                leading = Icons.Outlined.CalendarMonth,
+                                trailing = {
+                                    ReelSwitch(digestEnabled) { on ->
+                                        digestEnabled = on
+                                        prefs.digestEnabled = on
+                                        val appContext = context.applicationContext
+                                        if (on) DigestScheduler.schedule(appContext, digestWeekday, digestTime)
+                                        else DigestScheduler.cancel(appContext)
+                                    }
+                                },
+                            )
+                            if (digestEnabled) {
+                                ReelDivider()
+                                ReelRow(
+                                    title = "Digest day",
+                                    subtitle = LocaleDates.weekdayName(digestWeekday),
+                                    leading = Icons.Outlined.CalendarMonth,
+                                    trailingText = "Change",
+                                    onClick = { digestSheet = "day" },
+                                )
+                                ReelDivider()
+                                ReelRow(
+                                    title = "Digest time",
+                                    subtitle = LocaleDates.timeOfDay(digestTime, is24Hour),
+                                    leading = Icons.Outlined.CalendarMonth,
+                                    trailingText = "Change",
+                                    onClick = { digestSheet = "time" },
+                                )
+                            }
+                            ReelDivider()
+                        }
+                        ReelRow(
+                            title = "Auto-mark aired episodes",
+                            subtitle = "When a show completes, tick any remaining aired episodes",
+                            leading = Icons.Outlined.DoneAll,
+                            trailing = {
+                                ReelSwitch(autoMark) { on ->
+                                    autoMark = on
+                                    prefs.autoMarkEpisodesWatched = on
+                                }
+                            },
+                        )
+                    }
+                }
+
+                item {
+                    ReelGroup(title = "Appearance") {
+                        ReelRow(
+                            title = "Streaming region",
+                            subtitle = providerRegion.takeIf { it.isNotBlank() }?.let { "${regionDisplayName(it)} ($it)" } ?: "Automatic",
+                            leading = Icons.Outlined.CalendarMonth,
+                            onClick = { regionSheet = true },
+                            chevron = true,
+                        )
+                    }
+                }
+
+                item {
+                    ReelGroup(title = "Sync") {
                         ReelRow(
                             title = "Background sync",
                             subtitle = if (backgroundSync) "Periodic sync and badge refresh on" else "Off",
+                            leading = Icons.Outlined.Refresh,
                             trailing = {
                                 ReelSwitch(backgroundSync) { on ->
                                     backgroundSync = on
@@ -467,158 +556,161 @@ private fun ReelSettingsRoot(
                         )
                     }
                 }
-            }
 
-            item {
-                ReelGroup(title = "Data") {
-                    ReelRow(
-                        title = "Watch history",
-                        subtitle = "Every watch, grouped by day",
-                        leading = Icons.Outlined.History,
-                        onClick = onOpenHistory,
-                        chevron = true,
-                    )
-                    ReelDivider()
-                    ReelRow(
-                        title = "Export watch history",
-                        subtitle = "CSV for a spreadsheet",
-                        leading = Icons.Outlined.Download,
-                        onClick = { csvLauncher.launch("mediatracker-watch-history.csv") },
-                    )
-                    ReelDivider()
-                    ReelRow(
-                        title = "Back up library",
-                        subtitle = "A JSON file you can restore anywhere",
-                        leading = Icons.Outlined.Upload,
-                        onClick = { exportBackup() },
-                    )
-                    ReelDivider()
-                    ReelRow(
-                        title = "Restore backup",
-                        subtitle = "Replaces your library with a backup file",
-                        onClick = { restoreLauncher.launch(arrayOf("application/json", "*/*")) },
-                    )
-                    ReelDivider()
-                    ReelRow(
-                        title = "Automatic backups",
-                        subtitle = when {
-                            autoBackupFolder == null -> "Daily JSON backup to a folder you choose"
-                            autoBackupLast > 0 -> {
-                                val zoned = java.time.Instant.ofEpochMilli(autoBackupLast)
-                                    .atZone(java.time.ZoneId.systemDefault())
-                                val minutes = zoned.hour * 60 + zoned.minute
-                                val time = LocaleDates.timeOfDay(minutes * 60, is24Hour)
-                                "Daily · last ${LocaleDates.mediumDate(zoned.toLocalDate())} $time"
-                            }
-                            else -> "Daily backup is on"
-                        },
-                        trailing = {
-                            ReelSwitch(autoBackupFolder != null) { on ->
-                                if (on) {
-                                    autoBackupLauncher.launch(null)
-                                } else {
-                                    AutoBackupStore.clearFolder(context)
-                                    AutoBackupScheduler.cancel(context)
-                                    autoBackupFolder = null
-                                    AppToast.show("Automatic backups off")
-                                }
-                            }
-                        },
-                    )
-                    if (autoBackupFolder != null) {
-                        ReelDivider()
+                item {
+                    ReelGroup(title = "Data") {
                         ReelRow(
-                            title = "Backup folder",
-                            subtitle = AutoBackupStore.folderDisplayName(context) ?: "Selected folder",
-                            leading = Icons.Outlined.Folder,
-                            onClick = { folderSheetOpen = true },
+                            title = "Watch history",
+                            subtitle = "Every watch, grouped by day",
+                            leading = Icons.Outlined.History,
+                            onClick = onOpenHistory,
                             chevron = true,
                         )
                         ReelDivider()
                         ReelRow(
-                            title = "Back up now",
-                            subtitle = "Write a backup to the chosen folder",
+                            title = "Export watch history",
+                            subtitle = "CSV for a spreadsheet",
+                            leading = Icons.Outlined.Download,
+                            onClick = { csvLauncher.launch("mediatracker-watch-history.csv") },
+                        )
+                        ReelDivider()
+                        ReelRow(
+                            title = "Back up library",
+                            subtitle = "A JSON file you can restore anywhere",
                             leading = Icons.Outlined.Upload,
-                            onClick = {
-                                scope.launch {
-                                    runCatching { AutoBackupService.backup(context, container) }.fold(
-                                        onSuccess = {
-                                            autoBackupLast = AutoBackupStore.lastBackupMillis(context)
-                                            AppToast.show("Backup saved")
-                                        },
-                                        onFailure = { AppToast.show("Backup failed: ${it.message ?: "unknown"}") },
-                                    )
+                            onClick = { exportBackup() },
+                        )
+                        ReelDivider()
+                        ReelRow(
+                            title = "Restore backup",
+                            subtitle = "Replaces your library with a backup file",
+                            leading = Icons.Outlined.Download,
+                            onClick = { restoreLauncher.launch(arrayOf("application/json", "*/*")) },
+                        )
+                        ReelDivider()
+                        ReelRow(
+                            title = "Automatic backups",
+                            subtitle = when {
+                                autoBackupFolder == null -> "Daily JSON backup to a folder you choose"
+                                autoBackupLast > 0 -> {
+                                    val zoned = java.time.Instant.ofEpochMilli(autoBackupLast)
+                                        .atZone(java.time.ZoneId.systemDefault())
+                                    val minutes = zoned.hour * 60 + zoned.minute
+                                    val time = LocaleDates.timeOfDay(minutes * 60, is24Hour)
+                                    "Daily · last ${LocaleDates.mediumDate(zoned.toLocalDate())} $time"
+                                }
+                                else -> "Daily backup is on"
+                            },
+                            leading = Icons.Outlined.Cloud,
+                            trailing = {
+                                ReelSwitch(autoBackupFolder != null) { on ->
+                                    if (on) {
+                                        autoBackupLauncher.launch(null)
+                                    } else {
+                                        AutoBackupStore.clearFolder(context)
+                                        AutoBackupScheduler.cancel(context)
+                                        autoBackupFolder = null
+                                        AppToast.show("Automatic backups off")
+                                    }
                                 }
                             },
                         )
-                        autoBackupLatest?.let { latestName ->
+                        if (autoBackupFolder != null) {
                             ReelDivider()
                             ReelRow(
-                                title = "Restore latest backup",
-                                subtitle = latestName,
-                                leading = Icons.Outlined.Download,
+                                title = "Backup folder",
+                                subtitle = AutoBackupStore.folderDisplayName(context) ?: "Selected folder",
+                                leading = Icons.Outlined.Folder,
+                                onClick = { folderSheetOpen = true },
+                                chevron = true,
+                            )
+                            ReelDivider()
+                            ReelRow(
+                                title = "Back up now",
+                                subtitle = "Write a backup to the chosen folder",
+                                leading = Icons.Outlined.Upload,
                                 onClick = {
                                     scope.launch {
-                                        runCatching { AutoBackupService.restoreLatest(context, container) }.fold(
-                                            onSuccess = { summary -> AppToast.show("Restored ${summary.media} titles") },
-                                            onFailure = { AppToast.show("Restore failed: ${it.message ?: "bad file"}") },
+                                        runCatching { AutoBackupService.backup(context, container) }.fold(
+                                            onSuccess = {
+                                                autoBackupLast = AutoBackupStore.lastBackupMillis(context)
+                                                AppToast.show("Backup saved")
+                                            },
+                                            onFailure = { AppToast.show("Backup failed: ${it.message ?: "unknown"}") },
                                         )
                                     }
                                 },
                             )
+                            autoBackupLatest?.let { latestName ->
+                                ReelDivider()
+                                ReelRow(
+                                    title = "Restore latest backup",
+                                    subtitle = latestName,
+                                    leading = Icons.Outlined.Download,
+                                    onClick = {
+                                        scope.launch {
+                                            runCatching { AutoBackupService.restoreLatest(context, container) }.fold(
+                                                onSuccess = { summary -> AppToast.show("Restored ${summary.media} titles") },
+                                                onFailure = { AppToast.show("Restore failed: ${it.message ?: "bad file"}") },
+                                            )
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            item {
-                ReelGroup(title = "Maintenance") {
-                    ReelRow(
-                        title = "Refresh metadata",
-                        subtitle = "Re-fetch posters, genres, networks and runtimes from TMDB",
-                        leading = Icons.Outlined.Refresh,
-                        onClick = {
-                            SyncScheduler.enrichMetadataNow(context)
-                            AppToast.show("Refreshing metadata…")
-                        },
-                    )
-                    ReelDivider()
-                    ReelRow(
-                        title = "Refresh episodes",
-                        subtitle = "Re-fetch seasons and air dates for every show",
-                        leading = Icons.Outlined.Refresh,
-                        onClick = {
-                            SyncScheduler.enrichEpisodesNow(context, forceAll = true)
-                            AppToast.show("Refreshing episodes…")
-                        },
-                    )
-                    ReelDivider()
-                    ReelRow(
-                        title = "Refresh badges",
-                        subtitle = "Recompute NEW, SOON, FINALE and the rest",
-                        leading = Icons.Outlined.BugReport,
-                        onClick = {
-                            SyncScheduler.refreshBadgesNow(context)
-                            AppToast.show("Refreshing badges…")
-                        },
-                    )
+                item {
+                    ReelGroup(title = "Maintenance") {
+                        ReelRow(
+                            title = "Refresh metadata",
+                            subtitle = "Re-fetch posters, genres, networks and runtimes from TMDB",
+                            leading = Icons.Outlined.Refresh,
+                            onClick = {
+                                SyncScheduler.enrichMetadataNow(context)
+                                AppToast.show("Refreshing metadata…")
+                            },
+                        )
+                        ReelDivider()
+                        ReelRow(
+                            title = "Refresh episodes",
+                            subtitle = "Re-fetch seasons and air dates for every show",
+                            leading = Icons.Outlined.Refresh,
+                            onClick = {
+                                SyncScheduler.enrichEpisodesNow(context, forceAll = true)
+                                AppToast.show("Refreshing episodes…")
+                            },
+                        )
+                        ReelDivider()
+                        ReelRow(
+                            title = "Refresh badges",
+                            subtitle = "Recompute NEW, SOON, FINALE and the rest",
+                            leading = Icons.Outlined.BugReport,
+                            onClick = {
+                                SyncScheduler.refreshBadgesNow(context)
+                                AppToast.show("Refreshing badges…")
+                            },
+                        )
+                    }
                 }
-            }
 
-            item {
-                ReelGroup(title = "About") {
-                    ReelRow(
-                        title = "MediaTracker",
-                        subtitle = "Version ${BuildConfig.VERSION_NAME}",
-                    )
-                    ReelDivider()
-                    ReelRow(
-                        title = "Open-source licenses",
-                        subtitle = "Libraries this app is built with",
-                        leading = Icons.Outlined.Description,
-                        onClick = { licensesOpen = true },
-                        chevron = true,
-                    )
+                item {
+                    ReelGroup(title = "About") {
+                        ReelRow(
+                            title = "MediaTracker",
+                            subtitle = "Version ${BuildConfig.VERSION_NAME}",
+                            leading = Icons.Outlined.Movie,
+                        )
+                        ReelDivider()
+                        ReelRow(
+                            title = "Open-source licenses",
+                            subtitle = "Libraries this app is built with",
+                            leading = Icons.Outlined.Description,
+                            onClick = { licensesOpen = true },
+                            chevron = true,
+                        )
+                    }
                 }
             }
         }

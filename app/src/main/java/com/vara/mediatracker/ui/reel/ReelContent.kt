@@ -16,6 +16,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -485,17 +486,18 @@ fun ReelNavBar(
                     },
                     label = "navIconScale",
                 )
+                // The label's AnimatedVisibility drives the row width, so the pill's
+                // clip + background are laid out at the changing width each frame.
+                // (animateContentSize used to report the target size to the clip and
+                // painted square corners while the label expanded.)
+                val horizontalPad by animateDpAsState(
+                    targetValue = if (on) 16.dp else 12.dp,
+                    animationSpec = if (motionEnabled) tween(ReelMotion.QUICK) else snap(),
+                    label = "navPad",
+                )
                 Row(
                     modifier = Modifier
                         .height(44.dp)
-                        .then(
-                            if (motionEnabled) {
-                                Modifier.animateContentSize(
-                                    animationSpec = tween(ReelMotion.QUICK),
-                                    alignment = Alignment.Center,
-                                )
-                            } else Modifier,
-                        )
                         .shadow(
                             elevation = if (on) 6.dp else 0.dp,
                             shape = itemShape,
@@ -512,11 +514,11 @@ fun ReelNavBar(
                             this.selected = on
                             stateDescription = item.label
                         }
-                        .reelClickable(pressScale = 0.86f, role = Role.Tab) {
+                        .reelClickable(pressScale = 0.86f, shape = itemShape, role = Role.Tab) {
                             haptics.tap()
                             onSelect(item.tab)
                         }
-                        .padding(horizontal = if (on) 16.dp else 12.dp),
+                        .padding(horizontal = horizontalPad),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(

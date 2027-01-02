@@ -83,6 +83,27 @@ data class TMDBSearchResponse(
     val total_results: Int = 0
 )
 
+/**
+ * Typed TMDB endpoints (/search/movie, /trending/tv, …) omit `media_type` from
+ * each result because the endpoint already fixes it. Fill it in so callers can
+ * keep treating every result uniformly.
+ */
+internal fun normalizeTypedResults(
+    response: TMDBSearchResponse,
+    kind: String,
+): TMDBSearchResponse {
+    val mediaType = when (kind) {
+        "movie" -> "movie"
+        "tv" -> "tv"
+        else -> return response
+    }
+    return response.copy(
+        results = response.results.map { item ->
+            if (item.media_type.isNullOrBlank()) item.copy(media_type = mediaType) else item
+        }
+    )
+}
+
 @Serializable
 data class TMDBNetwork(
     val id: Int? = null,
@@ -361,12 +382,34 @@ class TMDBClient(
         }.body()
     }
 
-    /** Trending across movies + TV (window: "day" or "week"). */
-    suspend fun getTrending(window: String = "week"): Result<TMDBSearchResponse> = runCatching {
-        client.get("https://api.themoviedb.org/3/trending/all/$window") {
+    suspend fun searchMovies(query: String): Result<TMDBSearchResponse> = runCatching {
+        client.get("https://api.themoviedb.org/3/search/movie") {
             applyAuth()
-        }.body()
-    }
+            parameter("query", query)
+            parameter("include_adult", false)
+        }.body<TMDBSearchResponse>()
+    }.typed("movie")
+
+    suspend fun searchTv(query: String): Result<TMDBSearchResponse> = runCatching {
+        client.get("https://api.themoviedb.org/3/search/tv") {
+            applyAuth()
+            parameter("query", query)
+            parameter("include_adult", false)
+        }.body<TMDBSearchResponse>()
+    }.typed("tv")
+
+    /**
+     * Trending titles (kind: "all", "movie" or "tv"; window: "day" or "week").
+     * Typed endpoints return their own 20 results without diluting across media types.
+     */
+    suspend fun getTrending(
+        kind: String = "all",
+        window: String = "week",
+    ): Result<TMDBSearchResponse> = runCatching {
+        client.get("https://api.themoviedb.org/3/trending/$kind/$window") {
+            applyAuth()
+        }.body<TMDBSearchResponse>()
+    }.typed(kind)
 
     suspend fun getMovieRecommendations(id: Int): Result<TMDBSearchResponse> = runCatching {
         client.get("https://api.themoviedb.org/3/movie/$id/recommendations") {
@@ -391,6 +434,9 @@ class TMDBClient(
             applyAuth()
         }.body()
     }
+
+    private fun Result<TMDBSearchResponse>.typed(kind: String): Result<TMDBSearchResponse> =
+        map { normalizeTypedResults(it, kind) }
 
     companion object {
         /**

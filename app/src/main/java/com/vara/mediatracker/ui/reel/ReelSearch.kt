@@ -66,6 +66,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 
 private enum class SearchState { Idle, TooShort, Searching, Results, NoMatches, Failed, NeedsKey }
 
+/** Maps the All / Films / TV segmented filter to TMDB's trending kind path. */
+internal fun trendingKind(filter: Int): String = when (filter) {
+    1 -> "movie"
+    2 -> "tv"
+    else -> "all"
+}
+
 private fun remoteId(result: TMDBSearchItem): String =
     (if (result.media_type == "movie") "movie_" else "tv_") + result.id
 
@@ -84,8 +91,7 @@ fun ReelSearch(
     var query by rememberSaveable { mutableStateOf("") }
     var remote by remember { mutableStateOf(emptyList<TMDBSearchItem>()) }
     var state by remember { mutableStateOf(SearchState.Idle) }
-    var trending by remember { mutableStateOf(emptyList<TMDBSearchItem>()) }
-    var trendingLoading by remember { mutableStateOf(true) }
+    var trendingCache by remember { mutableStateOf<Map<Int, List<TMDBSearchItem>>>(emptyMap()) }
     var adding by remember { mutableStateOf<String?>(null) }
     var retryToken by remember { mutableStateOf(0) }
     var offline by remember { mutableStateOf(false) }
@@ -95,12 +101,21 @@ fun ReelSearch(
 
     LaunchedEffect(Unit) {
         if (query.isBlank()) runCatching { focus.requestFocus() }
-        trending = runCatching {
-            container.tmdbClient().getTrending().getOrNull()?.results
-        }.getOrNull().orEmpty()
-            .filter { it.media_type == "movie" || it.media_type == "tv" }
-            .take(10)
-        trendingLoading = false
+    }
+
+    // Each filter has its own TMDB trending endpoint, cached per filter. Switching
+    // between All / Films / TV never filters a single mixed "all" response.
+    LaunchedEffect(typeFilter) {
+        if (trendingCache.containsKey(typeFilter)) return@LaunchedEffect
+        val fetched = try {
+            container.tmdbClient().getTrending(trendingKind(typeFilter))
+                .getOrNull()?.results.orEmpty()
+                .filter { it.media_type == "movie" || it.media_type == "tv" }
+                .take(10)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        }
+        trendingCache = trendingCache + (typeFilter to fetched)
     }
 
     val owned = remember(library) { library.associateBy { it.id } }
@@ -113,14 +128,15 @@ fun ReelSearch(
         else -> true
     }
     val visibleRemote = remember(remote, typeFilter) { remote.filter { typeAccepts(it.media_type == "tv") } }
-    val visibleTrending = remember(trending, typeFilter) { trending.filter { typeAccepts(it.media_type == "tv") } }
+    val activeTrending = trendingCache[typeFilter]
+    val visibleTrending = activeTrending.orEmpty()
     val typeLabel = when (typeFilter) {
         1 -> "films"
         2 -> "TV"
         else -> "titles"
     }
 
-    LaunchedEffect(query, retryToken) {
+    LaunchedEffect(query, retryToken, typeFilter) {
         val term = query.trim()
         if (term.length < 2) {
             remote = emptyList()
@@ -135,7 +151,11 @@ fun ReelSearch(
         state = SearchState.Searching
         offline = false
         delay(350)
-        val result = container.tmdbClient().searchMulti(term)
+        val result = when (typeFilter) {
+            1 -> container.tmdbClient().searchMovies(term)
+            2 -> container.tmdbClient().searchTv(term)
+            else -> container.tmdbClient().searchMulti(term)
+        }
         val items = result.getOrNull()?.results.orEmpty()
             .filter { it.media_type == "movie" || it.media_type == "tv" }
             .take(20)
@@ -307,7 +327,7 @@ fun ReelSearch(
                             )
                             }
                         }
-                    } else if (trendingLoading) {
+                    } else if (activeTrending == null) {
                         item {
                             ReelSectionHead(
                                 title = "Trending this week",
