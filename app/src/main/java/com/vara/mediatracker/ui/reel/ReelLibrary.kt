@@ -301,12 +301,14 @@ fun ReelLibrary(
                 title = "Filters",
                 subtitle = "$draftCount of ${core.items.size} titles",
                 headerAction = {
-                    ReelChip("Reset", small = true, onClick = { draft = LibraryFilters() })
+                    // Type is toggled on the Library screen itself; sheet Reset keeps it.
+                    ReelChip("Reset", small = true, onClick = { draft = LibraryFilters(type = draft.type) })
                 },
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState())
                         .padding(bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -327,17 +329,6 @@ fun ReelLibrary(
                                 )
                             }
                         }
-                    }
-
-                    Column {
-                        ReelKicker("Type")
-                        Spacer(Modifier.height(6.dp))
-                        ReelSegmented(
-                            options = listOf("All", "Films", "TV"),
-                            selected = typeValues.indexOf(draft.type).coerceAtLeast(0),
-                            onSelect = { draft = draft.copy(type = typeValues[it]) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
                     }
 
                     Column {
@@ -431,22 +422,28 @@ fun ReelLibrary(
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ReelButton(
-                            "Clear all",
-                            onClick = { draft = LibraryFilters() },
-                            style = ReelButtonStyle.Soft,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ReelButton(
-                            "Show $draftCount ${if (draftCount == 1) "title" else "titles"}",
-                            onClick = {
-                                filters = draft
-                                sheetOpen = false
-                            },
-                            modifier = Modifier.weight(1.5f),
-                        )
-                    }
+                }
+
+                // Pinned footer: the sheet body scrolls above it, so the action buttons never
+                // cover the last filter row (Providers / Any) on shorter screens or large fonts.
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ReelButton(
+                        "Clear all",
+                        onClick = { draft = LibraryFilters(type = draft.type) },
+                        style = ReelButtonStyle.Soft,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ReelButton(
+                        "Show $draftCount ${if (draftCount == 1) "title" else "titles"}",
+                        onClick = {
+                            filters = draft
+                            sheetOpen = false
+                        },
+                        modifier = Modifier.weight(1.5f),
+                    )
                 }
             }
         } else {
@@ -470,6 +467,7 @@ fun ReelLibrary(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState())
                         .padding(bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -488,24 +486,28 @@ fun ReelLibrary(
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ReelButton(
-                            "Clear",
-                            onClick = {
-                                var next = draft
-                                selected.forEach { next = next.toggle(activeFacet, it) }
-                                draft = next
-                            },
-                            style = ReelButtonStyle.Soft,
-                            enabled = selected.isNotEmpty(),
-                            modifier = Modifier.weight(1f),
-                        )
-                        ReelButton(
-                            "Done",
-                            onClick = { openFacet = null },
-                            modifier = Modifier.weight(1.5f),
-                        )
-                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ReelButton(
+                        "Clear",
+                        onClick = {
+                            var next = draft
+                            selected.forEach { next = next.toggle(activeFacet, it) }
+                            draft = next
+                        },
+                        style = ReelButtonStyle.Soft,
+                        enabled = selected.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                    )
+                    ReelButton(
+                        "Done",
+                        onClick = { openFacet = null },
+                        modifier = Modifier.weight(1.5f),
+                    )
                 }
             }
         }
