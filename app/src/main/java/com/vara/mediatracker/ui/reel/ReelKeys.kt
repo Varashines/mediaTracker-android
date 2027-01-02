@@ -132,7 +132,7 @@ internal fun ReelKeys(container: AppContainer, onBack: () -> Unit) {
                 StatusPill("TMDB", tmdbConnected)
                 Spacer(Modifier.weight(1f))
                 if (saved) {
-                    Text("Saved", style = ReelType.mono(10f), color = c.ink2)
+                    Text("Saved", style = ReelType.meta(FontWeight.Medium), color = c.ink2)
                 }
             }
             Text(
@@ -206,7 +206,7 @@ internal fun StatusPill(label: String, connected: Boolean) {
     ) {
         Text(
             "$label · ${if (connected) "Connected" else "Not set"}",
-            style = ReelType.mono(9.5f, FontWeight.W600),
+            style = ReelType.meta(),
             color = if (connected) c.onGc else c.ink2,
         )
     }
@@ -214,10 +214,18 @@ internal fun StatusPill(label: String, connected: Boolean) {
 
 @Composable
 internal fun RevealIcon(revealed: Boolean, onToggle: () -> Unit) {
-    Icon(
-        if (revealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-        if (revealed) "Hide" else "Show",
-        tint = Reel.colors.ink2,
-        modifier = Modifier.size(20.dp).clip(ReelShapes.small).reelClickable(pressScale = 0.85f, onClick = onToggle),
-    )
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(ReelShapes.small)
+            .reelClickable(pressScale = 0.85f, onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            if (revealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+            contentDescription = if (revealed) "Hide" else "Show",
+            tint = Reel.colors.ink2,
+            modifier = Modifier.size(20.dp),
+        )
+    }
 }

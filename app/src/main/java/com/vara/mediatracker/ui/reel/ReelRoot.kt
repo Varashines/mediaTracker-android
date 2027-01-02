@@ -376,7 +376,11 @@ fun ReelRoot(
                                 },
                                 label = "detailPane",
                                 modifier = Modifier.fillMaxSize(),
-                            ) { current -> OverlayHost(current) }
+                            ) { current ->
+                                Box(Modifier.fillMaxSize().reelBlockTouches()) {
+                                    OverlayHost(current)
+                                }
+                            }
                         }
                     } else {
                         Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -406,7 +410,13 @@ fun ReelRoot(
                                     else -> if (navBack) 1f else 0f
                                 }
                                 Box(Modifier.fillMaxSize().zIndex(z)) {
-                                    if (current == null) SectionSwitcher(tab) else OverlayHost(current)
+                                    if (current == null) {
+                                        SectionSwitcher(tab)
+                                    } else {
+                                        Box(Modifier.fillMaxSize().reelBlockTouches()) {
+                                            OverlayHost(current)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -469,23 +479,28 @@ fun ReelRoot(
                             else -> if (navBack) 1f else 0f
                         }
                         Box(Modifier.fillMaxSize().zIndex(z)) {
-                            when (current) {
-                                null -> Box(Modifier.fillMaxSize())
-                                is ReelOverlay.Detail -> itemsById[current.itemId]?.let { item ->
-                                    CompactDetailArrival(
-                                        item = item,
-                                        container = container,
-                                        badge = core.badges[item.id]?.badge,
-                                        onBack = { stack = stack.dropLast(1) },
-                                        onOpenMedia = { stack = stack + ReelOverlay.Detail(it.id) },
-                                        onRemoved = { removed ->
-                                            stack = stack.dropLast(1)
-                                            undoRemoved = removed
-                                            undoToken += 1
-                                        },
-                                    )
+                            if (current == null) {
+                                Box(Modifier.fillMaxSize())
+                            } else {
+                                Box(Modifier.fillMaxSize().reelBlockTouches()) {
+                                    when (current) {
+                                        is ReelOverlay.Detail -> itemsById[current.itemId]?.let { item ->
+                                            CompactDetailArrival(
+                                                item = item,
+                                                container = container,
+                                                badge = core.badges[item.id]?.badge,
+                                                onBack = { stack = stack.dropLast(1) },
+                                                onOpenMedia = { stack = stack + ReelOverlay.Detail(it.id) },
+                                                onRemoved = { removed ->
+                                                    stack = stack.dropLast(1)
+                                                    undoRemoved = removed
+                                                    undoToken += 1
+                                                },
+                                            )
+                                        }
+                                        else -> OverlayHost(current)
+                                    }
                                 }
-                                else -> OverlayHost(current)
                             }
                         }
                     }
@@ -689,7 +704,7 @@ private fun ReelTitlesScreen(
                             )
                             Text(
                                 posterSubtitle(item, core).orEmpty().uppercase(),
-                                style = ReelType.mono(9.5f),
+                                style = ReelType.meta(FontWeight.Medium),
                                 color = c.ink2,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -760,7 +775,7 @@ private fun ReelWelcome(onFindSomething: () -> Unit, onLookAround: () -> Unit) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Outlined.Cloud, null, tint = c.onPc, modifier = Modifier.size(18.dp))
-                Text("GOT THE MAC APP TOO?", style = ReelType.mono(10f, FontWeight.W500), color = c.onPc)
+                Text("GOT THE MAC APP TOO?", style = ReelType.meta(FontWeight.W500), color = c.onPc)
             }
             Text(
                 "Open Settings → Keys on both and paste the same Sync key. Everything follows — library, progress, watch history and collections.",

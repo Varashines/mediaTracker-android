@@ -49,6 +49,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.onClick as semanticsOnClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -141,15 +147,17 @@ fun ReelCalendar(
 
     val currentMonth = remember(month) { runCatching { YearMonth.parse(month) }.getOrDefault(YearMonth.from(today)) }
     val selected = remember(selectedIso) { runCatching { LocalDate.parse(selectedIso) }.getOrNull() }
-    var releases by remember { mutableStateOf<Map<LocalDate, List<ReelRelease>>>(emptyMap()) }
+    var releases by remember { mutableStateOf<Map<LocalDate, List<ReelRelease>>?>(null) }
     LaunchedEffect(core.items, core.episodesByShow) {
         // Building the month index walks every episode; keep it off the main thread.
         releases = withContext(Dispatchers.Default) { buildReelReleases(core) }
     }
-    val dayEvents = selected?.let { releases[it] }.orEmpty()
+    val releaseMap = releases.orEmpty()
+    val releasesLoading = releases == null
+    val dayEvents = selected?.let { releaseMap[it] }.orEmpty()
     val dayGroups = remember(dayEvents) { groupReelReleases(dayEvents) }
-    val monthEvents = remember(releases, currentMonth) {
-        releases.entries
+    val monthEvents = remember(releaseMap, currentMonth) {
+        releaseMap.entries
             .filter { (date, _) -> YearMonth.from(date) == currentMonth }
             .sortedBy { it.key }
             .map { it.key to it.value }
@@ -224,7 +232,7 @@ fun ReelCalendar(
                 weekdayInitials.forEach { label ->
                     Text(
                         label,
-                        style = ReelType.mono(9.5f),
+                        style = ReelType.meta(FontWeight.Medium),
                         color = c.ink2,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f),
@@ -254,7 +262,7 @@ fun ReelCalendar(
                                 if (date == null) {
                                     Spacer(Modifier.weight(1f).height(42.dp))
                                 } else {
-                                    val count = releases[date]?.size ?: 0
+                                    val count = releaseMap[date]?.size ?: 0
                                     CalendarDayCell(
                                         date = date,
                                         releaseCount = count,
@@ -278,7 +286,7 @@ fun ReelCalendar(
                 LegendDot(c.seq2, "1 release")
                 LegendDot(c.seq3, "2 or more")
                 Box(Modifier.size(10.dp).clip(RoundedCornerShape10).background(c.pri))
-                Text("Selected", style = ReelType.mono(9.5f), color = c.ink2)
+                Text("Selected", style = ReelType.meta(FontWeight.Medium), color = c.ink2)
             }
         }
     }
@@ -298,13 +306,25 @@ fun ReelCalendar(
                             ReelSectionHead(title = selected?.let { dayTitle(it) } ?: "Agenda")
                         }
                     }
-                    if (dayEvents.isEmpty()) {
+                    if (releasesLoading) {
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = ReelSpacing.page, vertical = 18.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ReelSpinner(Modifier.size(20.dp))
+                                Spacer(Modifier.width(10.dp))
+                                Text("Building release radar…", style = ReelType.body(12.5f), color = c.ink2)
+                            }
+                        }
+                    } else if (dayEvents.isEmpty()) {
                         item {
                             Text(
                                 "Nothing opens or airs this day.",
                                 style = ReelType.body(13f),
                                 color = c.ink2,
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = ReelSpacing.page, vertical = 6.dp),
                             )
                         }
                     } else {
@@ -328,7 +348,19 @@ fun ReelCalendar(
             ) {
                 item { Header() }
                 item { MonthRow() }
-                if (monthEvents.isEmpty()) {
+                if (releasesLoading) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ReelSpinner(Modifier.size(20.dp))
+                            Spacer(Modifier.width(10.dp))
+                            Text("Building release radar…", style = ReelType.body(12.5f), color = c.ink2)
+                        }
+                    }
+                } else if (monthEvents.isEmpty()) {
                     item {
                         ReelEmptyState(
                             title = "Nothing in ${monthTitle(currentMonth)}",
@@ -339,7 +371,7 @@ fun ReelCalendar(
                     item {
                         Text(
                             "$monthCount ${if (monthCount == 1) "release" else "releases"} in ${monthTitle(currentMonth)}".uppercase(),
-                            style = ReelType.mono(10f),
+                            style = ReelType.meta(FontWeight.Medium),
                             color = c.ink2,
                             modifier = Modifier.padding(horizontal = ReelSpacing.page).padding(top = 6.dp, bottom = 2.dp),
                         )
@@ -361,7 +393,7 @@ fun ReelCalendar(
                                     color = if (date == today) c.pri else c.ink2,
                                 )
                                 Box(Modifier.weight(1f).height(1.dp).background(c.line))
-                                Text("${events.size}", style = ReelType.mono(10f), color = c.ink2)
+                                Text("${events.size}", style = ReelType.meta(FontWeight.Medium), color = c.ink2)
                             }
                         }
                         val groups = groupReelReleases(events)
@@ -392,7 +424,7 @@ private val RoundedCornerShape10 = androidx.compose.foundation.shape.RoundedCorn
 private fun LegendDot(color: Color, label: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Box(Modifier.size(10.dp).clip(RoundedCornerShape10).background(color))
-        Text(label, style = ReelType.mono(9.5f), color = Reel.colors.ink2)
+        Text(label, style = ReelType.meta(FontWeight.Medium), color = Reel.colors.ink2)
     }
 }
 
@@ -419,13 +451,34 @@ private fun CalendarDayCell(
         !inMonth -> c.outline
         else -> c.ink
     }
+    val describedAs = buildString {
+        append(LocaleDates.mediumDate(date))
+        append(", ")
+        append(
+            when (releaseCount) {
+                0 -> "no releases"
+                1 -> "1 release"
+                else -> "$releaseCount releases"
+            },
+        )
+        if (today) append(", today")
+    }
     Box(
         modifier = modifier
-            .height(42.dp)
+            .height(44.dp)
             .clip(RoundedCornerShape10)
             .background(bg)
             .then(if (today) Modifier.border(2.dp, if (selected) c.onPri else c.ink, RoundedCornerShape10) else Modifier)
-            .reelClickable(pressScale = 0.9f, onClick = onClick),
+            .reelClickable(pressScale = 0.9f, onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = describedAs
+                this.selected = selected
+                role = Role.Button
+                semanticsOnClick(label = null) {
+                    onClick()
+                    true
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -531,7 +584,7 @@ internal fun ReleaseRow(
             )
             Text(
                 meta.uppercase(),
-                style = ReelType.mono(9.5f),
+                style = ReelType.meta(FontWeight.Medium),
                 color = c.ink2,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

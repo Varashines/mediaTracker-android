@@ -207,12 +207,19 @@ fun ReelSearch(
                 },
                 trailing = {
                     if (query.isNotEmpty()) {
-                        Icon(
-                            Icons.Outlined.Close,
-                            "Clear",
-                            tint = c.ink2,
-                            modifier = Modifier.size(18.dp).reelClickable(pressScale = 0.85f) { query = "" },
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .reelClickable(pressScale = 0.85f) { query = "" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Outlined.Close,
+                                contentDescription = "Clear",
+                                tint = c.ink2,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 },
             )
@@ -242,7 +249,7 @@ fun ReelSearch(
                                 ReelKicker("Recent searches", modifier = Modifier.weight(1f))
                                 Text(
                                     "Clear",
-                                    style = ReelType.mono(10f, FontWeight.W600),
+                                    style = ReelType.meta(),
                                     color = c.ink2,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
@@ -447,7 +454,7 @@ private fun SearchOwnedRow(item: MediaItemEntity, onClick: () -> Unit) {
             Text(item.title, style = ReelType.body(14f, FontWeight.W600), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 (listOfNotNull(if (item.isTv()) "TV" else "Film", yearOf(item), stateLabel(item.state)).joinToString(" · ")).uppercase(),
-                style = ReelType.mono(9.5f),
+                style = ReelType.meta(FontWeight.Medium),
                 color = c.ink2,
                 modifier = Modifier.padding(top = 2.dp),
             )
@@ -484,7 +491,7 @@ private fun SearchRow(
         }
         Column(Modifier.weight(1f)) {
             Text(title, style = ReelType.body(14f, FontWeight.W600), color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(meta.uppercase(), style = ReelType.mono(9.5f), color = c.ink2, modifier = Modifier.padding(top = 2.dp))
+            Text(meta.uppercase(), style = ReelType.meta(FontWeight.Medium), color = c.ink2, modifier = Modifier.padding(top = 2.dp))
         }
         when {
             owned -> ReelBadge("IN LIBRARY", c.sc, c.onSc)

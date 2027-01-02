@@ -44,20 +44,27 @@ fun ReelComingSoon(
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(Modifier.reelScreen()) {
         ReelTopBar(title = "Coming soon", onBack = onBack)
-        Text(
-            "${items.size} ${if (items.size == 1) "title" else "titles"} on the way".uppercase(),
-            style = ReelType.mono(10.5f),
-            color = c.ink2,
-            modifier = Modifier.padding(horizontal = ReelSpacing.page).padding(bottom = 6.dp),
-        )
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = navBottom + 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(items, key = { it.id }) { item ->
-                Box(Modifier.animateItem()) {
-                    ComingSoonRow(item = item, core = core, onClick = { onOpen(item) })
+        if (items.isEmpty()) {
+            ReelEmptyState(
+                title = "Nothing on the way",
+                body = "Upcoming premieres and episode air dates from your library will show up here.",
+            )
+        } else {
+            Text(
+                "${items.size} ${if (items.size == 1) "title" else "titles"} on the way".uppercase(),
+                style = ReelType.mono(10.5f),
+                color = c.ink2,
+                modifier = Modifier.padding(horizontal = ReelSpacing.page).padding(bottom = 6.dp),
+            )
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = navBottom + 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(items, key = { it.id }) { item ->
+                    Box(Modifier.animateItem()) {
+                        ComingSoonRow(item = item, core = core, onClick = { onOpen(item) })
+                    }
                 }
             }
         }
@@ -110,7 +117,7 @@ private fun ComingSoonRow(
                 )
                 Text(
                     listOfNotNull(dayParts?.second, releaseYear?.toString()).joinToString(" "),
-                    style = ReelType.mono(8.5f, FontWeight.W600),
+                    style = ReelType.meta(),
                     color = c.onPc.copy(alpha = 0.8f),
                 )
             }
@@ -135,7 +142,7 @@ private fun ComingSoonRow(
             if (meta.isNotBlank()) {
                 Text(
                     meta.uppercase(),
-                    style = ReelType.mono(9.5f),
+                    style = ReelType.meta(FontWeight.Medium),
                     color = c.ink2,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

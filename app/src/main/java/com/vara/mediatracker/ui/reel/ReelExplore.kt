@@ -272,7 +272,7 @@ private fun ExploreTab(
                                         )
                                         Text(
                                             "$count ${if (count == 1) "title" else "titles"}".uppercase(),
-                                            style = ReelType.mono(9f),
+                                            style = ReelType.micro(),
                                             color = c.ink2,
                                             maxLines = 1,
                                             modifier = Modifier.padding(top = 1.dp),
@@ -336,7 +336,7 @@ private fun ExploreTab(
                                     )
                                     Text(
                                         "$count ${if (count == 1) "title" else "titles"}".uppercase(),
-                                        style = ReelType.mono(9.5f),
+                                        style = ReelType.meta(FontWeight.Medium),
                                         color = fg.copy(alpha = 0.8f),
                                         modifier = Modifier.padding(top = 6.dp),
                                     )
@@ -390,7 +390,7 @@ private fun ShelfTile(
         Text(label, style = ReelType.display(22f), color = fg, maxLines = 1)
         Text(
             "$count ${if (count == 1) "title" else "titles"}".uppercase(),
-            style = ReelType.mono(9.5f),
+            style = ReelType.meta(FontWeight.Medium),
             color = fg.copy(alpha = 0.8f),
             modifier = Modifier.padding(top = 6.dp),
         )
@@ -453,7 +453,7 @@ private fun CollectionsTab(
                             )
                             Text(
                                 "$count ${if (count == 1) "TITLE" else "TITLES"} · PINNED",
-                                style = ReelType.mono(9.5f),
+                                style = ReelType.meta(FontWeight.Medium),
                                 color = fg.copy(alpha = 0.8f),
                                 modifier = Modifier.padding(top = 6.dp),
                             )
@@ -531,7 +531,7 @@ private fun CollectionsTab(
             item {
                 Text(
                     "Smart rules are edited on the Mac and sync here.",
-                    style = ReelType.mono(9.5f),
+                    style = ReelType.meta(FontWeight.Medium),
                     color = c.ink2,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                 )
@@ -576,7 +576,7 @@ private fun CollectionRow(
             )
             Text(
                 subtitle,
-                style = ReelType.mono(10f),
+                style = ReelType.meta(FontWeight.Medium),
                 color = c.ink2,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

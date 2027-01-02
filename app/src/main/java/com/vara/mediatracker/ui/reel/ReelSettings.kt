@@ -493,11 +493,18 @@ private fun ReelSettingsRoot(
                         title = "Automatic backups",
                         subtitle = when {
                             autoBackupFolder == null -> "Daily JSON backup to a folder you choose"
-                            autoBackupLast > 0 -> "Daily · last " + LocaleDates.mediumDate(
-                                java.time.Instant.ofEpochMilli(autoBackupLast)
-                                    .atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
-                            )
-                            else -> "Daily backup to the chosen folder"
+                            else -> {
+                                val folder = AutoBackupStore.folderDisplayName(context) ?: "Selected folder"
+                                if (autoBackupLast > 0) {
+                                    val zoned = java.time.Instant.ofEpochMilli(autoBackupLast)
+                                        .atZone(java.time.ZoneId.systemDefault())
+                                    val minutes = zoned.hour * 60 + zoned.minute
+                                    val time = LocaleDates.timeOfDay(minutes * 60, is24Hour)
+                                    "Daily to $folder · last ${LocaleDates.mediumDate(zoned.toLocalDate())} $time"
+                                } else {
+                                    "Daily to $folder"
+                                }
+                            }
                         },
                         trailing = {
                             ReelSwitch(autoBackupFolder != null) { on ->

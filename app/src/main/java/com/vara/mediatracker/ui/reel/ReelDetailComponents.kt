@@ -147,30 +147,14 @@ internal fun OverflowItem(
     highlighted: Boolean = false,
     danger: Boolean = false,
 ) {
-    val c = Reel.colors
-    val fg = when {
-        !enabled -> c.ink2.copy(alpha = 0.45f)
-        danger -> c.err
-        else -> c.ink
-    }
-    Row(
-        modifier = Modifier
-            .padding(horizontal = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (highlighted && enabled) c.pc else Color.Transparent)
-            .reelClickable(enabled = enabled, pressScale = 0.96f, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(icon, null, tint = if (highlighted && enabled) c.onPc else fg, modifier = Modifier.size(18.dp))
-        Text(
-            text,
-            style = ReelType.body(12.5f, FontWeight.W600),
-            color = if (highlighted && enabled) c.onPc else fg,
-            maxLines = 1,
-        )
-    }
+    ReelMenuItem(
+        icon = icon,
+        text = text,
+        onClick = onClick,
+        enabled = enabled,
+        highlighted = highlighted,
+        danger = danger,
+    )
 }
 
 @Composable
@@ -182,19 +166,16 @@ internal fun PillButton(
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = modifier
-            .height(26.dp)
-            .clip(RoundedCornerShape(13.dp))
-            .background(bg)
-            .reelClickable(pressScale = 0.98f, onClick = onClick)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(13.dp))
-        Text(text, style = ReelType.body(11.5f, FontWeight.W600), color = fg, maxLines = 1)
-    }
+    ReelChip(
+        text = text,
+        small = true,
+        icon = icon,
+        modifier = modifier,
+        onClick = onClick,
+        background = bg,
+        foreground = fg,
+        shape = RoundedCornerShape(50),
+    )
 }
 
 @Composable
@@ -264,7 +245,7 @@ internal fun EpisodeCardItem(
                 )
                 if (isNext) ReelBadge("UP NEXT", c.pri, c.onPri)
             }
-            Text(meta, style = ReelType.mono(9.5f), color = sub, modifier = Modifier.padding(top = 2.dp))
+            Text(meta, style = ReelType.meta(FontWeight.Medium), color = sub, modifier = Modifier.padding(top = 2.dp))
         }
         Box(
             modifier = Modifier
@@ -404,7 +385,7 @@ internal fun CastCard(member: TMDBCastMember) {
         member.character?.takeIf { it.isNotBlank() }?.let { role ->
             Text(
                 role.uppercase(Locale.US),
-                style = ReelType.mono(8.5f),
+                style = ReelType.micro(),
                 color = c.ink2,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -447,7 +428,7 @@ internal fun RelatedGridCard(result: TMDBSearchItem, modifier: Modifier = Modifi
         )
         Text(
             listOfNotNull(kind, year).joinToString(" · "),
-            style = ReelType.mono(9.5f),
+            style = ReelType.meta(FontWeight.Medium),
             color = c.ink2,
             maxLines = 1,
             modifier = Modifier.padding(top = 2.dp),

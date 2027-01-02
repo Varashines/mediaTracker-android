@@ -2,7 +2,17 @@ package com.vara.mediatracker.ui.reel
 
 import androidx.compose.foundation.background
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -57,6 +67,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -84,6 +95,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -191,7 +203,7 @@ fun ReelPosterCard(
             if (subtitle != null) {
                 Text(
                     subtitle.uppercase(),
-                    style = ReelType.mono(9.5f),
+                    style = ReelType.meta(FontWeight.Medium),
                     color = c.ink2,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -309,6 +321,72 @@ fun ReelSheet(
 }
 
 // ---------------------------------------------------------------------------
+// Menus
+// ---------------------------------------------------------------------------
+
+/** Shared dropdown surface for overflow and picker menus. */
+@Composable
+fun ReelMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = Reel.colors
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier,
+        offset = DpOffset(0.dp, 6.dp),
+        containerColor = c.surface,
+        shape = RoundedCornerShape(20.dp),
+        content = content,
+    )
+}
+
+@Composable
+fun ReelMenuItem(
+    icon: ImageVector,
+    text: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    highlighted: Boolean = false,
+    danger: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val c = Reel.colors
+    val haptics = rememberHaptics()
+    val fg = when {
+        !enabled -> c.ink2.copy(alpha = 0.45f)
+        danger -> c.err
+        else -> c.ink
+    }
+    Row(
+        modifier = Modifier
+            .padding(horizontal = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (highlighted && enabled) c.pc else Color.Transparent)
+            .reelClickable(enabled = enabled, pressScale = 0.96f) {
+                haptics.tap()
+                onClick()
+            }
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(icon, null, tint = if (highlighted && enabled) c.onPc else fg, modifier = Modifier.size(18.dp))
+        Text(
+            text,
+            style = ReelType.body(12.5f, FontWeight.W600),
+            color = if (highlighted && enabled) c.onPc else fg,
+            maxLines = 1,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        trailing?.invoke()
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Navigation bar
 // ---------------------------------------------------------------------------
 
@@ -365,9 +443,18 @@ fun ReelNavBar(
                     label = "navPill",
                 ).value
                 val itemShape = RoundedCornerShape(999.dp)
+                val iconScale by animateFloatAsState(
+                    targetValue = if (on) 1.06f else 1f,
+                    animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
+                    label = "navIconScale",
+                )
                 Row(
                     modifier = Modifier
                         .height(44.dp)
+                        .animateContentSize(
+                            animationSpec = tween(ReelMotion.QUICK),
+                            alignment = Alignment.Center,
+                        )
                         .shadow(
                             elevation = if (on) 6.dp else 0.dp,
                             shape = itemShape,
@@ -384,27 +471,38 @@ fun ReelNavBar(
                             this.selected = on
                             stateDescription = item.label
                         }
-                        .reelClickable(pressScale = 0.88f, role = Role.Tab) {
+                        .reelClickable(pressScale = 0.86f, role = Role.Tab) {
                             haptics.tap()
                             onSelect(item.tab)
                         }
-                        .padding(horizontal = if (on) 16.dp else 11.dp),
+                        .padding(horizontal = if (on) 16.dp else 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         item.icon,
                         contentDescription = item.label,
                         tint = if (on) c.onPri else c.ink2,
-                        modifier = Modifier.size(21.dp),
+                        modifier = Modifier
+                            .size(21.dp)
+                            .graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            },
                     )
-                    if (on) {
-                        Spacer(Modifier.width(7.dp))
-                        Text(
-                            item.label,
-                            style = ReelType.body(12.5f, FontWeight.Bold),
-                            color = c.onPri,
-                            maxLines = 1,
-                        )
+                    AnimatedVisibility(
+                        visible = on,
+                        enter = fadeIn(tween(ReelMotion.QUICK)) + expandHorizontally(tween(ReelMotion.QUICK)),
+                        exit = fadeOut(tween(ReelMotion.FAST)) + shrinkHorizontally(tween(ReelMotion.QUICK)),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(Modifier.width(7.dp))
+                            Text(
+                                item.label,
+                                style = ReelType.body(12.5f, FontWeight.Bold),
+                                color = c.onPri,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
@@ -588,6 +686,25 @@ fun ReelSearchField(
         )
         trailing?.invoke()
     }
+}
+
+@Composable
+fun ReelSkeleton(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(16.dp),
+    color: Color = Reel.colors.s2,
+) {
+    val transition = rememberInfiniteTransition(label = "skeleton")
+    val alpha by transition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(850, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "skeletonAlpha",
+    )
+    Box(modifier.clip(shape).background(color.copy(alpha = alpha)))
 }
 
 @Composable

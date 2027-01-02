@@ -441,6 +441,12 @@ object ReelType {
         lineHeight = (size * 1.35f).sp,
         letterSpacing = (size * 0.05f).sp,
     )
+
+    /** Standard metadata line (counts, chips, captions) — minimum 10sp for legibility. */
+    fun meta(weight: FontWeight = FontWeight.W600): TextStyle = mono(10f, weight)
+
+    /** Smallest allowed label (badges, dense counters) — never below 9.5sp. */
+    fun micro(weight: FontWeight = FontWeight.W500): TextStyle = mono(9.5f, weight)
 }
 
 private fun ReelColors.toScheme() = if (isDark) {
@@ -492,7 +498,7 @@ fun ReelTheme(themeMode: Int, directionIndex: Int = ULTRAVIOLET_DIRECTION, conte
             titleMedium = ReelType.body(15f, FontWeight.W600),
             labelLarge = ReelType.body(14f, FontWeight.W700),
             labelMedium = ReelType.mono(11f, FontWeight.W600),
-            labelSmall = ReelType.mono(9.5f, FontWeight.W600),
+            labelSmall = ReelType.meta(),
         )
         MaterialTheme(colorScheme = scheme, typography = typography, content = content)
     }

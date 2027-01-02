@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -75,6 +76,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
@@ -228,7 +231,7 @@ fun ReelBadge(text: String, background: Color, foreground: Color, modifier: Modi
             .height(18.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = ReelType.mono(9f, FontWeight.W600), color = foreground, maxLines = 1)
+        Text(text, style = ReelType.meta(), color = foreground, maxLines = 1)
     }
 }
 
@@ -246,31 +249,47 @@ fun ReelChip(
     icon: ImageVector? = null,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    background: Color? = null,
+    foreground: Color? = null,
+    shape: Shape? = null,
 ) {
     val c = Reel.colors
     val haptics = rememberHaptics()
-    val shape = if (small) RoundedCornerShape(9.dp) else ReelShapes.chip
-    val bg = if (selected) c.pc else c.s2
-    val fg = if (selected) c.onPc else c.ink
-    Row(
+    val visualShape = shape ?: if (small) RoundedCornerShape(9.dp) else ReelShapes.chip
+    val bg = background ?: if (selected) c.pc else c.s2
+    val fg = foreground ?: if (selected) c.onPc else c.ink
+    Box(
         modifier = modifier
-            .height(if (small) 26.dp else 31.dp)
-            .clip(shape)
-            .background(bg)
+            .then(if (onClick != null) Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp) else Modifier)
             .semantics { this.selected = selected }
-            .then(if (onClick != null) Modifier.reelClickable(pressScale = 0.94f, role = Role.Button) { haptics.tap(); onClick() } else Modifier)
-            .padding(horizontal = if (small) 9.dp else 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+            .then(
+                if (onClick != null) {
+                    Modifier.reelClickable(pressScale = 0.94f, role = Role.Button) {
+                        haptics.tap()
+                        onClick()
+                    }
+                } else Modifier,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(14.dp))
-        Text(
-            text,
-            style = ReelType.body(if (small) 11f else 12f, FontWeight.W600),
-            color = fg,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+            modifier = Modifier
+                .height(if (small) 26.dp else 31.dp)
+                .clip(visualShape)
+                .background(bg)
+                .padding(horizontal = if (small) 9.dp else 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(14.dp))
+            Text(
+                text,
+                style = ReelType.body(if (small) 11f else 12f, FontWeight.W600),
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -286,9 +305,10 @@ fun ReelSegmented(
     val haptics = rememberHaptics()
     Row(
         modifier = modifier
+            .height(44.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(c.s2)
-            .padding(3.dp),
+            .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         options.forEachIndexed { index, label ->
@@ -296,8 +316,8 @@ fun ReelSegmented(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(28.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(9.dp))
                     .background(
                         animateColorAsState(
                             targetValue = when {
@@ -346,7 +366,6 @@ fun ReelButton(
     icon: ImageVector? = null,
 ) {
     val c = Reel.colors
-    val height = if (small) 34.dp else 44.dp
     val shape = if (small) ReelShapes.buttonSmall else ReelShapes.button
     val bg = when (style) {
         ReelButtonStyle.Primary -> c.pri
@@ -360,9 +379,10 @@ fun ReelButton(
         ReelButtonStyle.Soft -> c.ink
         ReelButtonStyle.Outline -> c.ink
     }.let { if (enabled) it else it.copy(alpha = 0.45f) }
+    val haptics = rememberHaptics()
     Row(
         modifier = modifier
-            .height(height)
+            .height(44.dp)
             .clip(shape)
             .background(bg)
             .then(
@@ -370,7 +390,14 @@ fun ReelButton(
                     Modifier.border(1.5.dp, c.outline.copy(alpha = if (enabled) 1f else 0.45f), shape)
                 } else Modifier
             )
-            .reelClickable(enabled = enabled, pressScale = if (small) 0.94f else 0.965f, role = Role.Button, onClick = onClick)
+            .reelClickable(
+                enabled = enabled,
+                pressScale = if (small) 0.94f else 0.965f,
+                role = Role.Button,
+            ) {
+                haptics.tap()
+                onClick()
+            }
             .padding(horizontal = if (small) 12.dp else 17.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -414,10 +441,14 @@ fun ReelIconBtn(
         IconBtnStyle.Plain -> c.ink
     }
     val hit = if (size < 44.dp) 44.dp else size
+    val haptics = rememberHaptics()
     Box(
         modifier = modifier
             .size(hit)
-            .reelClickable(pressScale = 0.86f, shape = CircleShape, role = Role.Button, onClick = onClick),
+            .reelClickable(pressScale = 0.86f, shape = CircleShape, role = Role.Button) {
+                haptics.tap()
+                onClick()
+            },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -450,14 +481,18 @@ fun ReelCheckCircle(
         animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
         label = "checkPop",
     )
+    val haptics = rememberHaptics()
     Box(
         modifier = modifier
-            .size(40.dp)
+            .size(44.dp)
             .semantics {
                 role = Role.Checkbox
                 toggleableState = ToggleableState(checked)
             }
-            .reelClickable(pressScale = 0.86f, shape = CircleShape, onClick = onClick),
+            .reelClickable(pressScale = 0.86f, shape = CircleShape) {
+                haptics.tap()
+                onClick()
+            },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -632,10 +667,18 @@ fun ReelRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val c = Reel.colors
+    val haptics = rememberHaptics()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (onClick != null) Modifier.reelClickable(pressScale = 0.985f, onClick = onClick) else Modifier)
+            .then(
+                if (onClick != null) {
+                    Modifier.reelClickable(pressScale = 0.985f) {
+                        haptics.tap()
+                        onClick()
+                    }
+                } else Modifier,
+            )
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -695,7 +738,7 @@ fun ReelGroup(
         if (title != null) {
             Text(
                 title.uppercase(),
-                style = ReelType.mono(10f, FontWeight.W500),
+                style = ReelType.meta(FontWeight.W500),
                 color = c.ink2,
                 modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 6.dp),
             )
@@ -752,7 +795,7 @@ fun ReelField(
         Column(
             modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
         ) {
-            Text(label.uppercase(), style = ReelType.mono(9.5f, FontWeight.W500), color = c.ink2)
+            Text(label.uppercase(), style = ReelType.micro(FontWeight.W500), color = c.ink2)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     if (value.isEmpty()) {
@@ -800,3 +843,15 @@ val REEL_NAV_RAIL_WIDTH = 76.dp
 @Composable
 fun Modifier.reelScreen(): Modifier =
     this.fillMaxSize().background(Reel.colors.bg).statusBarsPadding()
+
+/**
+ * Consumes pointer events in an overlay's empty space so taps cannot reach the screen still
+ * composed underneath. Runs in the Final pass so children handle their own clicks/scrolls first.
+ */
+fun Modifier.reelBlockTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
+        }
+    }
+}

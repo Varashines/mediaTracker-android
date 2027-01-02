@@ -1,9 +1,20 @@
 package com.vara.mediatracker.ui.reel
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
+import com.vara.mediatracker.data.model.EpisodeEntity
+import com.vara.mediatracker.data.model.MediaItemEntity
+import com.vara.mediatracker.ui.common.LibraryCore
+import org.junit.After
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.util.Locale
+import java.util.TimeZone
 
 /** Guards against clipping/crowding on Android's larger font-size settings. */
 class ReelLargeFontScreenshotTest {
@@ -12,11 +23,83 @@ class ReelLargeFontScreenshotTest {
         deviceConfig = DeviceConfig.PIXEL_5.copy(fontScale = 1.3f),
     )
 
+    private lateinit var previousLocale: Locale
+    private lateinit var previousZone: TimeZone
+
+    @Before
+    fun pinFormatting() {
+        previousLocale = Locale.getDefault()
+        previousZone = TimeZone.getDefault()
+        Locale.setDefault(Locale.US)
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+    }
+
+    @After
+    fun restoreFormatting() {
+        Locale.setDefault(previousLocale)
+        TimeZone.setDefault(previousZone)
+    }
+
     @Test
     fun componentBoardLargeFont() {
         paparazzi.snapshot {
             ReelTheme(themeMode = 2, directionIndex = ULTRAVIOLET_DIRECTION) {
                 ComponentBoard()
+            }
+        }
+    }
+
+    @Test
+    fun floatingNavBarLargeFont() {
+        paparazzi.snapshot {
+            ReelTheme(themeMode = 1, directionIndex = ULTRAVIOLET_DIRECTION) {
+                Box(Modifier.reelScreen()) {
+                    ReelNavBar(
+                        selected = REEL_TAB_HOME,
+                        onSelect = {},
+                        onSearch = {},
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun comingSoonLargeFont() {
+        val tv = MediaItemEntity(
+            id = "tv_1",
+            title = "Severance",
+            type = "TV",
+            network = "Apple TV+",
+            timezone = "UTC",
+        )
+        val film = MediaItemEntity(
+            id = "movie_1",
+            title = "Dune",
+            type = "Movie",
+            releaseDate = "2021-10-22",
+        )
+        val ep = EpisodeEntity(
+            uniqueId = "tv_1_s2_e1",
+            showId = "tv_1",
+            seasonNumber = 2,
+            episodeNumber = 1,
+            name = "Hello, Ms. Cobel",
+            runtime = 48,
+            airDate = "2026-03-01",
+            airstamp = "2026-03-01T12:00:00Z",
+        )
+        val core = LibraryCore(
+            loaded = true,
+            items = listOf(tv, film),
+            episodesByShow = mapOf("tv_1" to listOf(ep)),
+        )
+        paparazzi.snapshot {
+            ReelTheme(themeMode = 2, directionIndex = PEONY_DIRECTION) {
+                Box(Modifier.fillMaxSize()) {
+                    ReelComingSoon(items = listOf(tv, film), core = core, onBack = {}, onOpen = {})
+                }
             }
         }
     }

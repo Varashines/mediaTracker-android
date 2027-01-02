@@ -24,6 +24,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -393,7 +394,6 @@ private fun ReelDetailBody(
         val wasRewatching = live.state.equals("Re-watching", ignoreCase = true)
         val isRewatching = next.equals("Re-watching", ignoreCase = true)
         val taste = live.taste
-        haptics.toggle()
         live = live.copy(state = next, lastStateChangeDate = now, lastInteractionDate = now)
         container.appScope.launch {
             db.mediaDao().updateState(item.id, next, now)
@@ -437,7 +437,6 @@ private fun ReelDetailBody(
     fun setTaste(next: String) {
         val now = TrackingLogic.isoNow()
         val state = live.state
-        haptics.toggle()
         live = live.copy(taste = next, lastInteractionDate = now)
         container.appScope.launch {
             db.mediaDao().updateTaste(item.id, next, now)
@@ -451,7 +450,6 @@ private fun ReelDetailBody(
     }
 
     fun setEpisodeWatched(episode: EpisodeEntity, watched: Boolean) {
-        haptics.tap()
         container.appScope.launch {
             TrackingLogic.markEpisodeWatched(container, episode, watched) { updated ->
                 uiScope.launch { live = updated }
@@ -461,7 +459,6 @@ private fun ReelDetailBody(
 
     fun setSeasonWatched(watched: Boolean) {
         if (seasonEpisodes.isEmpty()) return
-        haptics.toggle()
         container.appScope.launch {
             TrackingLogic.markSeasonWatched(
                 container = container,
@@ -478,7 +475,6 @@ private fun ReelDetailBody(
             val ep = nextTrackable ?: return
             setEpisodeWatched(ep, true)
         } else {
-            haptics.toggle()
             container.appScope.launch {
                 TrackingLogic.toggleMovieWatched(container, live) { updated ->
                     uiScope.launch { live = updated }
@@ -674,7 +670,7 @@ private fun ReelDetailBody(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .padding(start = 12.dp, top = 8.dp)
-                                .size(42.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.45f))
                                 .reelClickable(pressScale = 0.86f, onClick = onBack),
@@ -688,7 +684,7 @@ private fun ReelDetailBody(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(44.dp)
                                     .clip(CircleShape)
                                     .background(Color.Black.copy(alpha = 0.45f))
                                     .reelClickable(pressScale = 0.86f) { shareCardOpen = true },
@@ -699,7 +695,7 @@ private fun ReelDetailBody(
                             Box {
                                 Box(
                                     modifier = Modifier
-                                        .size(42.dp)
+                                        .size(44.dp)
                                         .clip(CircleShape)
                                         .background(Color.Black.copy(alpha = 0.45f))
                                         .reelClickable(pressScale = 0.86f) { overflowOpen = true },
@@ -707,11 +703,9 @@ private fun ReelDetailBody(
                                 ) {
                                     Icon(Icons.Outlined.MoreVert, "More", tint = Color.White, modifier = Modifier.size(20.dp))
                                 }
-                                DropdownMenu(
+                                ReelMenu(
                                     expanded = overflowOpen,
                                     onDismissRequest = { overflowOpen = false },
-                                    containerColor = c.surface,
-                                    shape = ReelShapes.field,
                                 ) {
                                     OverflowItem(
                                         icon = Icons.Outlined.MoreVert,
@@ -911,6 +905,13 @@ private fun ReelDetailBody(
                 val total = seasonTotal(currentSeason)
                 val watched = seasonWatched(currentSeason)
                 val allWatched = seasonEpisodes.isNotEmpty() && seasonEpisodes.all { it.isWatched }
+                val canPickSeason = seasons.size > 1
+                if (!canPickSeason) seasonPickerOpen = false
+                val seasonChevronRotation by animateFloatAsState(
+                    targetValue = if (seasonPickerOpen) 180f else 0f,
+                    animationSpec = tween(ReelMotion.QUICK),
+                    label = "seasonChevron",
+                )
                 Row(
                     modifier = Modifier.tabEnter(page).fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -926,15 +927,21 @@ private fun ReelDetailBody(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(barShape)
-                                .background(if (seasonPickerOpen) c.surface else c.s2)
+                                .background(if (seasonPickerOpen && canPickSeason) c.surface else c.s2)
                                 .then(
-                                    if (seasonPickerOpen) Modifier.border(1.dp, c.pri, barShape)
+                                    if (seasonPickerOpen && canPickSeason) Modifier.border(1.dp, c.pri, barShape)
                                     else Modifier,
                                 )
-                                .reelClickable(pressScale = 0.98f, role = Role.Button) {
-                                    haptics.tap()
-                                    seasonPickerOpen = !seasonPickerOpen
-                                }
+                                .then(
+                                    if (canPickSeason) {
+                                        Modifier.reelClickable(pressScale = 0.98f, role = Role.Button) {
+                                            haptics.tap()
+                                            seasonPickerOpen = !seasonPickerOpen
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 .padding(start = 8.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(9.dp),
@@ -949,7 +956,7 @@ private fun ReelDetailBody(
                                 Text(currentSeason.toString(), style = ReelType.display(21f), color = c.onPri)
                             }
                             Column(Modifier.weight(1f)) {
-                                Text("SEASON $currentSeason", style = ReelType.mono(9f), color = c.ink2)
+                                Text("SEASON $currentSeason", style = ReelType.micro(), color = c.ink2)
                                 Text(
                                     "$watched of $total watched",
                                     style = ReelType.body(12.5f, FontWeight.W600),
@@ -958,29 +965,30 @@ private fun ReelDetailBody(
                                     modifier = Modifier.padding(top = 1.dp),
                                 )
                             }
-                            Icon(
-                                Icons.Outlined.KeyboardArrowDown,
-                                contentDescription = "Choose season",
-                                tint = if (seasonPickerOpen) c.pri else c.ink2,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .graphicsLayer { rotationZ = if (seasonPickerOpen) 180f else 0f },
-                            )
+                            if (canPickSeason) {
+                                Icon(
+                                    Icons.Outlined.KeyboardArrowDown,
+                                    contentDescription = "Choose season",
+                                    tint = if (seasonPickerOpen) c.pri else c.ink2,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .graphicsLayer { rotationZ = seasonChevronRotation },
+                                )
+                            }
                         }
-                        val menuWidth = with(LocalDensity.current) { seasonBarWidthPx.toDp() }
-                        DropdownMenu(
-                            expanded = seasonPickerOpen,
-                            onDismissRequest = { seasonPickerOpen = false },
-                            offset = DpOffset(0.dp, 6.dp),
-                            containerColor = c.surface,
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.width(menuWidth),
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .height(260.dp)
-                                    .verticalScroll(rememberScrollState()),
+                        if (canPickSeason) {
+                            val menuWidth = with(LocalDensity.current) { seasonBarWidthPx.toDp() }
+                            val menuHeight = minOf(260.dp, 56.dp * seasons.size + 8.dp)
+                            ReelMenu(
+                                expanded = seasonPickerOpen,
+                                onDismissRequest = { seasonPickerOpen = false },
+                                modifier = Modifier.width(menuWidth),
                             ) {
+                                Column(
+                                    modifier = Modifier
+                                        .height(menuHeight)
+                                        .verticalScroll(rememberScrollState()),
+                                ) {
                             seasons.forEach { s ->
                                 val sWatched = seasonWatched(s)
                                 val sTotal = seasonTotal(s)
@@ -1026,7 +1034,7 @@ private fun ReelDetailBody(
                                         )
                                         Text(
                                             "$sTotal episodes · $sWatched watched".uppercase(),
-                                            style = ReelType.mono(9f),
+                                            style = ReelType.micro(),
                                             color = if (selected) c.onPc.copy(alpha = 0.75f) else c.ink2,
                                             modifier = Modifier.padding(top = 2.dp),
                                         )
@@ -1057,6 +1065,7 @@ private fun ReelDetailBody(
                                         )
                                     }
                                 }
+                            }
                             }
                             }
                         }
@@ -1111,7 +1120,7 @@ private fun ReelDetailBody(
                         }
                         Text(
                             "$watched / $total",
-                            style = ReelType.mono(9.5f),
+                            style = ReelType.meta(FontWeight.Medium),
                             color = c.ink2,
                             modifier = Modifier.padding(start = 4.dp),
                         )
@@ -1225,7 +1234,7 @@ private fun ReelDetailBody(
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             pair.forEach { (label, value) ->
                                 Column(Modifier.weight(1f)) {
-                                    Text(label.uppercase(), style = ReelType.mono(9.5f), color = c.ink2)
+                                    Text(label.uppercase(), style = ReelType.meta(FontWeight.Medium), color = c.ink2)
                                     Text(
                                         value,
                                         style = ReelType.body(12.5f, FontWeight.W600),

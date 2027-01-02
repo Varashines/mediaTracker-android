@@ -2,6 +2,7 @@ package com.vara.mediatracker.ui.reel
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -104,7 +105,6 @@ fun ReelHome(
 
     fun markFeatured() {
         val item = featured ?: return
-        haptics.tap()
         container.appScope.launch {
             if (item.isTv()) {
                 val ep = featuredEpisode ?: return@launch
@@ -129,7 +129,7 @@ fun ReelHome(
             if (cloudConnected) {
                 Box(
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .background(c.s2)
                         .reelClickable(enabled = !syncing, pressScale = 0.88f) { syncNow() },
@@ -158,6 +158,34 @@ fun ReelHome(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = navBottom + 88.dp),
         ) {
+        if (!home.loaded) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp)) {
+                    ReelSkeleton(Modifier.fillMaxWidth().height(190.dp), shape = ReelShapes.card)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ReelSkeleton(Modifier.weight(1f).height(44.dp), shape = ReelShapes.buttonSmall)
+                        ReelSkeleton(Modifier.size(44.dp), shape = CircleShape)
+                        ReelSkeleton(Modifier.size(44.dp), shape = CircleShape)
+                    }
+                    ReelSkeleton(Modifier.padding(top = 24.dp).width(170.dp).height(24.dp), shape = RoundedCornerShape(8.dp))
+                    Row(
+                        modifier = Modifier.padding(top = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        repeat(3) {
+                            Column {
+                                ReelSkeleton(Modifier.width(104.dp).height(156.dp), shape = ReelShapes.poster)
+                                ReelSkeleton(Modifier.padding(top = 8.dp).width(82.dp).height(12.dp), shape = RoundedCornerShape(4.dp))
+                                ReelSkeleton(Modifier.padding(top = 5.dp).width(60.dp).height(9.dp), shape = RoundedCornerShape(4.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if (featured != null) {
             item {
                 Box(Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) {

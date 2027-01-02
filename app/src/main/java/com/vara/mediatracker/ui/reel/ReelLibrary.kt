@@ -132,7 +132,7 @@ fun ReelLibrary(
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(Modifier.reelScreen()) {
         ReelPageHeader(
-            kicker = "${core.items.size} titles · $finished finished",
+            kicker = if (!core.loaded) "Loading library…" else "${core.items.size} titles · $finished finished",
             title = "Library",
         ) {
             Box {
@@ -157,7 +157,7 @@ fun ReelLibrary(
                     ) {
                         Text(
                             filters.activeCount.toString(),
-                            style = ReelType.mono(8.5f, FontWeight.W600),
+                            style = ReelType.micro(FontWeight.W600),
                             color = c.onTer,
                         )
                     }
@@ -218,7 +218,9 @@ fun ReelLibrary(
             }
         }
 
-        if (core.loaded && core.items.isEmpty()) {
+        if (!core.loaded) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ReelSpinner() }
+        } else if (core.items.isEmpty()) {
             ReelEmptyState(
                 title = "Your library is empty",
                 body = "Search TMDB to add your first film or show — or pair with the Mac app from Settings to bring your library across.",
@@ -528,7 +530,7 @@ private fun GroupHeader(name: String, count: Int) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        Text("$count", style = ReelType.mono(10f), color = c.ink2, modifier = Modifier.padding(bottom = 2.dp))
+        Text("$count", style = ReelType.meta(FontWeight.Medium), color = c.ink2, modifier = Modifier.padding(bottom = 2.dp))
     }
 }
 
@@ -594,7 +596,7 @@ private fun LibraryListRow(item: MediaItemEntity, core: LibraryCore, onClick: ()
                 .background(pillBg)
                 .padding(horizontal = 8.dp, vertical = 4.dp)
         ) {
-            Text(stateLabel(item.state).uppercase(), style = ReelType.mono(9f, FontWeight.W600), color = pillFg, maxLines = 1)
+            Text(stateLabel(item.state).uppercase(), style = ReelType.micro(FontWeight.W600), color = pillFg, maxLines = 1)
         }
     }
 }

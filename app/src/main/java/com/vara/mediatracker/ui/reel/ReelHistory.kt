@@ -145,7 +145,7 @@ fun ReelHistory(
                     item(key = "day_$day") {
                         Text(
                             historyDayLabel(day).uppercase(),
-                            style = ReelType.mono(10f, FontWeight.W600),
+                            style = ReelType.meta(),
                             color = c.ink2,
                             modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
                         )
@@ -235,7 +235,7 @@ private fun TimelineEntry(
             }
             Text(
                 detail.uppercase(),
-                style = ReelType.mono(9.5f),
+                style = ReelType.meta(FontWeight.Medium),
                 color = c.ink2,
                 modifier = Modifier.padding(top = 1.dp),
             )

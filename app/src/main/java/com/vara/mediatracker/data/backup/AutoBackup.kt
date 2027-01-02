@@ -43,6 +43,15 @@ object AutoBackupStore {
     fun lastBackupMillis(context: Context): Long =
         prefs(context).getLong(KEY_LAST, 0L)
 
+    /** Human label for the chosen SAF folder (last path segment), or null when unset. */
+    fun folderDisplayName(context: Context): String? {
+        val uri = folderUri(context) ?: return null
+        val tree = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull() ?: return "Selected folder"
+        val path = tree.substringAfter(':', tree).trim('/')
+        val last = path.split('/').lastOrNull()?.takeIf { it.isNotBlank() }
+        return last?.let { Uri.decode(it) } ?: "Selected folder"
+    }
+
     fun recordBackup(context: Context, millis: Long) {
         prefs(context).edit().putLong(KEY_LAST, millis).apply()
     }

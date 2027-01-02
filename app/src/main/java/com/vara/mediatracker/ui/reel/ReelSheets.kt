@@ -68,13 +68,16 @@ fun ReelAvatar(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val c = Reel.colors
     Box(
         modifier = modifier
-            .size(38.dp)
-            .clip(CircleShape)
-            .background(c.ter)
+            .size(44.dp)
             .then(if (onClick != null) Modifier.reelClickable(pressScale = 0.98f, onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Text("M", style = ReelType.display(19f), color = c.onTer)
+        Box(
+            modifier = Modifier.size(38.dp).clip(CircleShape).background(c.ter),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("M", style = ReelType.display(19f), color = c.onTer)
+        }
     }
 }
 
@@ -194,7 +197,7 @@ fun RemindersSheet(
                     .padding(13.dp)
             ) {
                 Column {
-                    Text("NEXT RELEASE", style = ReelType.mono(9.5f), color = c.ink2)
+                    Text("NEXT RELEASE", style = ReelType.meta(FontWeight.Medium), color = c.ink2)
                     Text(release.title, style = ReelType.body(14f, FontWeight.W600), color = c.ink, modifier = Modifier.padding(top = 3.dp))
                     Text(
                         "${release.subtitle} · ${release.key.substringAfterLast('@')}",
