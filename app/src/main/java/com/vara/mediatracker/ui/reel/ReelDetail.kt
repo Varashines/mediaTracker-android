@@ -551,11 +551,16 @@ private fun ReelDetailBody(
                         .atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
                 )
             }.orEmpty()
-            primaryLabel = when {
-                reminderPaused -> if (day.isNotBlank()) "Reminders paused · $day" else "Reminders paused"
-                nextRelease != null -> if (day.isNotBlank()) "Reminder set · $day" else "Reminder set"
-                else -> if (day.isNotBlank()) "Remind me · $day" else "Remind me"
+            val episodeAndDay = listOfNotNull(
+                episodeCode(nextTrackable),
+                day.takeIf { it.isNotBlank() },
+            ).joinToString(" · ")
+            val lead = when {
+                reminderPaused -> "Reminders paused"
+                nextRelease != null -> "Reminder set"
+                else -> "Remind me"
             }
+            primaryLabel = listOf(lead, episodeAndDay).filter { it.isNotBlank() }.joinToString(" · ")
             primaryEnabled = true
             onPrimary = { remindersOpen = true }
         }
