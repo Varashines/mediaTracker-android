@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -713,40 +714,6 @@ private fun ReelDetailBody(
                                     shape = ReelShapes.field,
                                 ) {
                                     OverflowItem(
-                                        icon = Icons.Outlined.Check,
-                                        text = primaryLabel,
-                                        enabled = primaryEnabled,
-                                        highlighted = true,
-                                        onClick = {
-                                            overflowOpen = false
-                                            onPrimary()
-                                        },
-                                    )
-                                    OverflowItem(
-                                        icon = Icons.Outlined.Notifications,
-                                        text = if (nextRelease != null) "Reminders & snooze" else "Reminders",
-                                        onClick = {
-                                            overflowOpen = false
-                                            remindersOpen = true
-                                        },
-                                    )
-                                    OverflowItem(
-                                        icon = Icons.Outlined.Share,
-                                        text = "Share card",
-                                        onClick = {
-                                            overflowOpen = false
-                                            shareCardOpen = true
-                                        },
-                                    )
-                                    OverflowItem(
-                                        icon = Icons.Outlined.Folder,
-                                        text = "Add to collection",
-                                        onClick = {
-                                            overflowOpen = false
-                                            collectionsOpen = true
-                                        },
-                                    )
-                                    OverflowItem(
                                         icon = Icons.Outlined.MoreVert,
                                         text = "Remove from library",
                                         danger = true,
@@ -1009,6 +976,11 @@ private fun ReelDetailBody(
                             shape = RoundedCornerShape(20.dp),
                             modifier = Modifier.width(menuWidth),
                         ) {
+                            Column(
+                                modifier = Modifier
+                                    .height(260.dp)
+                                    .verticalScroll(rememberScrollState()),
+                            ) {
                             seasons.forEach { s ->
                                 val sWatched = seasonWatched(s)
                                 val sTotal = seasonTotal(s)
@@ -1085,6 +1057,7 @@ private fun ReelDetailBody(
                                         )
                                     }
                                 }
+                            }
                             }
                         }
                     }

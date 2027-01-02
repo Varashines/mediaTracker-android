@@ -348,19 +348,19 @@ fun ReelNavBar(
     ) {
         Row(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
                 .shadow(10.dp, pillShape)
                 .clip(pillShape)
                 .background(c.dock.copy(alpha = 1f))
                 .border(1.dp, c.line, pillShape)
                 .padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             navItems.forEach { item ->
                 val on = item.tab == selected
                 val pillBg = animateColorAsState(
-                    if (on) c.pc else Color.Transparent,
+                    if (on) c.pri else Color.Transparent,
                     tween(ReelMotion.QUICK),
                     label = "navPill",
                 ).value
@@ -368,35 +368,41 @@ fun ReelNavBar(
                 Row(
                     modifier = Modifier
                         .height(44.dp)
+                        .shadow(
+                            elevation = if (on) 6.dp else 0.dp,
+                            shape = itemShape,
+                            ambientColor = c.pri,
+                            spotColor = c.pri,
+                        )
                         .clip(itemShape)
                         .background(pillBg)
                         .then(
-                            if (on) Modifier.border(1.dp, c.pri.copy(alpha = 0.38f), itemShape)
+                            if (on) Modifier.border(1.dp, c.onPri.copy(alpha = 0.22f), itemShape)
                             else Modifier,
                         )
                         .semantics {
                             this.selected = on
                             stateDescription = item.label
                         }
-                        .reelClickable(pressScale = 0.92f, role = Role.Tab) {
+                        .reelClickable(pressScale = 0.88f, role = Role.Tab) {
                             haptics.tap()
                             onSelect(item.tab)
                         }
-                        .padding(horizontal = if (on) 16.dp else 13.dp),
+                        .padding(horizontal = if (on) 16.dp else 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         item.icon,
                         contentDescription = item.label,
-                        tint = if (on) c.onPc else c.ink2,
+                        tint = if (on) c.onPri else c.ink2,
                         modifier = Modifier.size(21.dp),
                     )
                     if (on) {
                         Spacer(Modifier.width(7.dp))
                         Text(
                             item.label,
-                            style = ReelType.body(12.5f, FontWeight.W600),
-                            color = c.onPc,
+                            style = ReelType.body(12.5f, FontWeight.Bold),
+                            color = c.onPri,
                             maxLines = 1,
                         )
                     }
@@ -409,8 +415,8 @@ fun ReelNavBar(
                 .size(50.dp)
                 .shadow(10.dp, CircleShape)
                 .clip(CircleShape)
-                .background(if (searching) c.pc else c.dock.copy(alpha = 1f))
-                .border(1.dp, if (searching) c.pri.copy(alpha = 0.35f) else c.line, CircleShape)
+                .background(if (searching) c.pri else c.dock.copy(alpha = 1f))
+                .border(1.dp, if (searching) c.onPri.copy(alpha = 0.22f) else c.line, CircleShape)
                 .reelClickable(pressScale = 0.88f, shape = CircleShape, role = Role.Button) {
                     haptics.tap()
                     onSearch()
@@ -420,7 +426,7 @@ fun ReelNavBar(
             Icon(
                 Icons.Outlined.Search,
                 contentDescription = "Search",
-                tint = if (searching) c.pri else c.ink2,
+                tint = if (searching) c.onPri else c.ink2,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -496,8 +502,8 @@ private fun RailItem(
         modifier = Modifier
             .fillMaxWidth()
             .clip(itemShape)
-            .background(if (selected) c.pc else Color.Transparent)
-            .then(if (selected) Modifier.border(1.dp, c.pri.copy(alpha = 0.32f), itemShape) else Modifier)
+            .background(if (selected) c.pri else Color.Transparent)
+            .then(if (selected) Modifier.border(1.dp, c.onPri.copy(alpha = 0.22f), itemShape) else Modifier)
             .semantics { this.selected = selected }
             .reelClickable(pressScale = 0.93f, role = Role.Tab, onClick = onClick)
             .padding(vertical = 7.dp),
@@ -507,13 +513,13 @@ private fun RailItem(
         Icon(
             icon,
             contentDescription = label,
-            tint = if (selected) c.onPc else c.ink2,
+            tint = if (selected) c.onPri else c.ink2,
             modifier = Modifier.size(21.dp),
         )
         Text(
             label,
             style = ReelType.body(9.5f, FontWeight.W600),
-            color = if (selected) c.onPc else c.ink2,
+            color = if (selected) c.onPri else c.ink2,
             maxLines = 1,
         )
     }
