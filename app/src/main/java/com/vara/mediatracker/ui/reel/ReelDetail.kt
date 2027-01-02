@@ -534,6 +534,7 @@ private fun ReelDetailBody(
     val allKnownWatched = ordered.isNotEmpty() && ordered.all { it.isWatched }
     val nextAirsAt = nextTrackable?.let { HomeEligibility.episodeInstant(live, it) }
     val nextHasAired = nextAirsAt == null || !nextAirsAt.after(java.util.Date())
+    val showAirReminderCta = isTv && nextTrackable != null && !nextHasAired
     val primaryLabel: String
     val primaryEnabled: Boolean
     val onPrimary: () -> Unit
@@ -543,16 +544,20 @@ private fun ReelDetailBody(
             primaryEnabled = true
             onPrimary = { markNextOrMovie() }
         }
-        isTv && nextTrackable != null -> {
+        showAirReminderCta -> {
             val day = nextAirsAt?.let {
-                LocaleDates.shortMonthDay(
+                LocaleDates.weekdayDate(
                     java.time.Instant.ofEpochMilli(it.time)
                         .atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
                 )
             }.orEmpty()
-            primaryLabel = "${episodeCode(nextTrackable)} airs $day"
-            primaryEnabled = false
-            onPrimary = {}
+            primaryLabel = when {
+                reminderPaused -> if (day.isNotBlank()) "Reminders paused · $day" else "Reminders paused"
+                nextRelease != null -> if (day.isNotBlank()) "Reminder set · $day" else "Reminder set"
+                else -> if (day.isNotBlank()) "Remind me · $day" else "Remind me"
+            }
+            primaryEnabled = true
+            onPrimary = { remindersOpen = true }
         }
         isTv && allKnownWatched && totalEpisodes > 0 && watchedTotal >= totalEpisodes -> {
             primaryLabel = "Everything watched"
@@ -782,20 +787,7 @@ private fun ReelDetailBody(
                     genres.take(4).forEach { genre ->
                         PillButton(text = genre, bg = c.s2, fg = c.ink, onClick = { pickerOpen = true })
                     }
-                    if (isTv && nextTrackable != null && !nextHasAired) {
-                        val target = HomeEligibility.episodeInstant(live, nextTrackable)
-                        val countdown = rememberCountdownText(target)
-                        if (countdown != null) {
-                            PillButton(
-                                text = "${episodeCode(nextTrackable)} · $countdown",
-                                bg = c.s2,
-                                fg = c.ink,
-                                icon = Icons.Outlined.Timer,
-                                onClick = { remindersOpen = true },
-                            )
-                        }
-                    }
-                    if (nextRelease != null || reminderPaused) {
+                    if ((nextRelease != null || reminderPaused) && !showAirReminderCta) {
                         PillButton(
                             text = if (reminderPaused) "Reminders paused" else "Reminders on",
                             bg = if (reminderPaused) c.tc else c.sc,
@@ -816,13 +808,15 @@ private fun ReelDetailBody(
                         text = primaryLabel,
                         onClick = onPrimary,
                         enabled = primaryEnabled,
-                        icon = Icons.Outlined.Check,
+                        icon = if (showAirReminderCta) Icons.Outlined.Notifications else Icons.Outlined.Check,
                         modifier = Modifier.weight(1f),
                     )
-                    ReelIconBtn(
-                        Icons.Outlined.Notifications, { remindersOpen = true },
-                        style = IconBtnStyle.Tonal, size = 48.dp, contentDescription = "Reminders"
-                    )
+                    if (!showAirReminderCta) {
+                        ReelIconBtn(
+                            Icons.Outlined.Notifications, { remindersOpen = true },
+                            style = IconBtnStyle.Tonal, size = 48.dp, contentDescription = "Reminders"
+                        )
+                    }
                     ReelIconBtn(
                         Icons.Outlined.Folder, { collectionsOpen = true },
                         style = IconBtnStyle.Soft, size = 48.dp, contentDescription = "Add to collection"
